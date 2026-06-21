@@ -62,7 +62,10 @@ export const participants = pgTable("participants", {
   id: uuid("id").primaryKey().defaultRandom(),
   // PII is never stored raw — only salted hashes (ARCHITECTURE.md A7 / DESIGN §7.4).
   phoneHash: text("phone_hash").notNull().unique(),
-  upiVpaHash: text("upi_vpa_hash"),
+  // P0-2: nullable-unique — two participants can never register the same VPA
+  // (closes the "two participants same VPA both paid" race, #8). Postgres
+  // treats NULLs as distinct, so participants without a VPA are unconstrained.
+  upiVpaHash: text("upi_vpa_hash").unique(),
   college: text("college"),
   collegeType: text("college_type"),
   year: integer("year"),
@@ -131,21 +134,47 @@ export const attempts = pgTable(
   ],
 );
 
-export const completions = pgTable("completions", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  attemptId: uuid("attempt_id")
-    .notNull()
-    .unique()
-    .references(() => attempts.id),
-  payloadChecksum: text("payload_checksum").notNull(),
-  durationS: integer("duration_s").notNull(),
-  attentionPass: boolean("attention_pass").notNull(),
-  arm: text("arm"),
-  rawPayload: jsonb("raw_payload").notNull(),
-  verifiedAt: timestamp("verified_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const completions = pgTable(
+  "completions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    attemptId: uuid("attempt_id")
+      .notNull()
+      .unique()
+      .references(() => attempts.id),
+    // P0-2: identity columns denormalized from the attempt/participant so dedup
+    // is enforced by the DB (race-safe), not a read-before-write guard.
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id),
+    studyId: uuid("study_id")
+      .notNull()
+      .references(() => studies.id),
+    // Nullable: the runner may not supply a fingerprint. Used by isDeviceSeen.
+    deviceFingerprint: text("device_fingerprint"),
+    // Denormalized completion token (the attempt's one-time token).
+    token: text("token").notNull(),
+    payloadChecksum: text("payload_checksum").notNull(),
+    durationS: integer("duration_s").notNull(),
+    attentionPass: boolean("attention_pass").notNull(),
+    arm: text("arm"),
+    rawPayload: jsonb("raw_payload").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // P0-2: one completion per participant per study, enforced at the DB so a
+    // concurrent duplicate that beats verifyCompletion's read-before-write guard
+    // is rejected with a unique violation (→ duplicate_completion, no payout).
+    uniqueIndex("completions_participant_study_idx").on(
+      t.participantId,
+      t.studyId,
+    ),
+    // Supports the isDeviceSeen join (P1-4): device dups within a study.
+    index("completions_device_study_idx").on(t.deviceFingerprint, t.studyId),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // Double-entry ledger (ARCHITECTURE.md A4) — journal is APPEND-ONLY.

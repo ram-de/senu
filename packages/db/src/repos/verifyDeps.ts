@@ -86,11 +86,22 @@ export function createVerifyDeps(
     },
 
     async isDeviceSeen(deviceFingerprint, studyId) {
-      // Device fingerprint is not persisted on completions in Phase 1; this is a
-      // wiring point. Until a device column exists it always reports unseen.
-      void deviceFingerprint;
-      void studyId;
-      return false;
+      // P1-4: device_fingerprint is now denormalized onto completions, so this
+      // is a real lookup — any prior verified completion in this study with a
+      // matching fingerprint counts as a device dup (#8). An empty/falsy
+      // fingerprint is treated as unseen (callers already skip those).
+      if (!deviceFingerprint) return false;
+      const [row] = await db
+        .select({ id: completions.id })
+        .from(completions)
+        .where(
+          and(
+            eq(completions.deviceFingerprint, deviceFingerprint),
+            eq(completions.studyId, studyId),
+          ),
+        )
+        .limit(1);
+      return Boolean(row);
     },
 
     async isPhoneSeen(phoneHash, studyId) {
