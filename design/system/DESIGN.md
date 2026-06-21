@@ -176,7 +176,12 @@ underline-wipes + row-expand only.
 
 **Sidira and Senu are separate companies.** Sidira is an arm's-length paying
 customer, not "us." The product NEVER co-mingles their accounts, data, or money.
-Three distinct surfaces, three distinct logins:
+Three distinct surfaces, three distinct logins.
+
+**App shape:** only **participants need a mobile app** (mobile-first installable PWA).
+The **Sidira customer portal** and the **Senu platform admin** are **desktop web apps**
+— cleanest as one role-gated web app (customer area vs operator area), not two
+codebases. So: 1 participant mobile PWA + 1 role-scoped web app.
 
 - **Participant** (mobile PWA) — no install, single-column, thumb-first. Warm
   maroon-and-marigold, Gen-Z, zero temple/rangoli clip-art. **English default, Tamil
@@ -196,25 +201,53 @@ Three distinct surfaces, three distinct logins:
 > them as distinct accounts with distinct ledgers.** Never build a screen that shows a
 > customer's study budget and Senu's platform revenue in the same view.
 
-## 7.1 Customer onboarding — experiment flow (Sidira customer portal)
+## 7.1 Customer onboarding — study-creation flow (Sidira customer portal)
 
 Phase-1 customer onboarding = a lean study-creation flow (BYO task) inside the
-**Sidira customer portal**, not a self-serve public marketplace. Onboarding **Split
-the Loot**:
-1. **New Study** — title, research intent, task type (game).
-2. **Task source = Bring Your Own Task** — paste the task URL; Senu wires
-   `?participant_id=SENU_TOKEN` + completion redirect `senu.sidira.ai/complete?token=…`;
-   a "test link" verifies the round-trip.
-3. **Audience** — TN colleges (city, type, year, language, min reputation) + target
-   sample size.
-4. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
+**Sidira customer portal**, not a self-serve public marketplace. **Not every study is
+an A/B test** (see §7.3). Onboarding **Split the Loot**:
+1. **New Study** — title, research intent.
+2. **Study type** — **Data collection** (single condition, observational) OR
+   **Experiment** (A/B / multi-arm, randomized). Drives steps 3 & 6–7.
+3. **Task source = Bring Your Own Task** —
+   - *Data collection:* paste one task URL.
+   - *Experiment:* **define arms** — each arm = a task URL OR one URL + an arm param
+     (`?arm=…`), a **name** (neutral "Arm A / Arm B" to stay blinded, or
+     "control / treatment"), and a **split %** (default 50/50).
+   Senu wires `?participant_id=SENU_TOKEN` (+ `&arm=…` per arm) + completion redirect
+   `senu.sidira.ai/complete?token=…`; a "test link" verifies each arm's round-trip.
+4. **Audience** — TN colleges (city, type, year, language, min reputation) + target
+   sample size (per arm for experiments).
+5. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
    signals that release the bonus.
-5. **Review, fund & launch** — full cost breakdown (per-completion price ×
+6. **Review, fund & launch** — full cost breakdown (per-completion price ×
    sample) shown line-itemed (§7.2); the budget is **held against Sidira's prepaid
    balance**; launch is blocked if the balance is short ("Add funds"). → live to pool.
-6. **Monitor** — the completions console scoped to the study, with **spend-to-date vs
-   budget** (customer sees its own spend, not Senu's fee).
-7. **Export → Sidira** — anonymized dataset feeds the simulation engine.
+7. **Monitor** — completions scoped to the study + **spend-to-date vs budget**
+   (customer's own spend, not Senu's fee). For experiments, **arm assignment counts /
+   balance** (the labels Sidira gave; Senu stays blind to meaning if blinded).
+8. **Export → Sidira** — anonymized dataset, **tagged with `arm`** for experiments;
+   Sidira de-blinds and analyzes.
+
+## 7.3 Study types, experiment arms & blinding
+
+- **Data collection** (default, most early studies): one condition, everyone plays the
+  same task; Senu collects behavior. No treatment/control — those concepts don't exist
+  here. Don't render an arm column for these.
+- **Experiment**: 2+ arms. The **manipulation lives inside the task** (decisionlab.click),
+  not Senu. The **customer defines & names the arms**; **Senu randomizes** participants
+  into arms, **routes** each to the right variant (arm URL / param + token), **records
+  the assignment**, and **tags every exported row** with its arm.
+- **Who knows what:**
+  - **Senu knows the *assignment*** (which participant got which arm) — it must, to
+    balance arms and label data. It does NOT need to know what the arms *mean*.
+  - **Sidira knows the *meaning*** (which arm is the change) — it designed and named
+    them. In Split the Loot, only Sidira knows Control = standard, Treatment = its mod.
+- **Blinding (supported, default-on for experiments):** Sidira may name arms neutrally
+  ("Arm A / Arm B") and keep the A↔control / B↔treatment mapping to itself. Then **Senu
+  and participants stay blind** to which arm is the treatment; only Sidira can de-blind
+  at analysis. Removes operator/participant bias; matches Sidira's blinded methodology.
+  Senu is a **blind, faithful randomize-route-tag engine.**
 
 Deferred (NOT here): AI Task Builder, template library, self-serve researcher signup,
 reputation marketplace. Those return only when an external buyer is validated.
@@ -262,6 +295,10 @@ in Senu's app code — but the user must **never feel handed off** to a random s
 - **In-app browser overlay** — the game opens full-screen *inside* Senu, wrapped by a
   thin Senu header ("Split the Loot · a Senu task" + ✕). PWA = managed overlay; native
   wrapper = Android Custom Tab / iOS `SFSafariViewController`. No raw-browser cliff.
+- **Arm routing (experiments):** at launch Senu randomizes the participant into an arm
+  (§7.3) and appends it — `…?participant_id=TOKEN&arm=A` (or routes to that arm's URL).
+  The assignment is recorded server-side and rides into the exported dataset. Data-
+  collection studies have no arm.
 - **Completion is server-verified, never page-trusted** — a one-time signed token
   bound to (user · study · attempt) launches as `…?participant_id=TOKEN`; completion
   arrives via redirect/postback to `senu.sidira.ai/complete?token=…&code=…` (or
