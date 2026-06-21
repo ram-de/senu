@@ -64,6 +64,8 @@ export interface PayoutRecord {
   state: PayoutState;
   utr: string | null;
   idempotencyKey: string;
+  /** The provider-side payout id once `createPayout` has run; null before. */
+  providerRef?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,4 +218,67 @@ export interface CompletionServiceDeps {
   /** Fraud flags are written OUTSIDE the money txn (on a rejected attempt there
    * is no money mutation to bind them to). */
   flagFraud(attemptId: string, kind: FraudKind): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// Payout state-machine persistence (build #4 — the money-OUT engine)
+// ---------------------------------------------------------------------------
+
+/** Settlement ledger accounts the payout state machine posts against (A4). */
+export interface SettlementAccountIds {
+  /**
+   * Payout liability — the SAME account `applyCompletion` credited when it
+   * recognized the cost (the money Senu owes the participant until paid).
+   */
+  payout: string;
+  /**
+   * Cash / bank-out — the source account money actually leaves from when a
+   * payout settles (RazorpayX-funded). Debited as the liability clears.
+   */
+  cash: string;
+}
+
+/**
+ * The payout state-machine seam (build #4). The `created → processing` advance is
+ * a plain row update; the terminal advances (`processing → paid|failed|reversed`)
+ * MUST post a ledger settlement in the SAME DB transaction as the state change,
+ * so we can never end up "marked paid but the books didn't move" (A4). Hence the
+ * terminal transition runs inside `transaction(fn)`, whose tx handle extends
+ * `LedgerTx` so `postInTx` writes through the same Postgres transaction.
+ */
+export interface PayoutStore {
+  /** Read a payout by id (no lock) — used to decide processability. */
+  getById(payoutId: string): Promise<PayoutRecord | null>;
+  /** Read a payout by its provider-side ref (the webhook references this). */
+  getByProviderRef(providerRef: string): Promise<PayoutRecord | null>;
+  /**
+   * Advance `created → processing` and persist the provider ref. A no-op (returns
+   * false) if the row is not in `created` (idempotent / state guard) — so two
+   * racing processors can never both create a provider payout.
+   */
+  markProcessing(payoutId: string, providerRef: string): Promise<boolean>;
+  /**
+   * Apply a terminal transition (`paid` / `failed` / `reversed`) AND post its
+   * ledger settlement atomically. `fn` receives the locked current row + a tx
+   * handle; it decides whether the transition is legal (never advance backward,
+   * idempotent on replay) and returns the outcome. Returning `null` from `fn`
+   * means "no-op" and the transaction still commits cleanly.
+   */
+  transition<T>(
+    payoutId: string,
+    fn: (current: PayoutRecord, tx: PayoutTx) => Promise<T>,
+  ): Promise<T>;
+  /**
+   * Sweep payouts stuck in `created` with no provider ref (the durable
+   * fast-path-miss recovery, build #6). Bounded by `limit`.
+   */
+  listCreatedWithoutProviderRef(limit: number): Promise<PayoutRecord[]>;
+  /** List `processing` payouts (with a provider ref) for the reconciler poll. */
+  listProcessing(limit: number): Promise<PayoutRecord[]>;
+}
+
+/** Tx handle for a terminal transition: ledger writes + the state/utr update. */
+export interface PayoutTx extends LedgerTx {
+  /** Persist the terminal state (+ utr on `paid`). */
+  setState(payoutId: string, state: PayoutState, utr: string | null): Promise<void>;
 }

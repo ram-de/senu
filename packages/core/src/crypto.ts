@@ -75,3 +75,23 @@ export function checksumPayload(payload: unknown): string {
 export function hashPii(value: string, salt: string): string {
   return createHash("sha256").update(`${salt}:${value}`).digest("hex");
 }
+
+/**
+ * Verify a Razorpay webhook signature (build #4). Razorpay signs the RAW request
+ * body with HMAC-SHA256 using the webhook secret and sends the hex digest in the
+ * `X-Razorpay-Signature` header. We recompute over the raw bytes (NOT a re-
+ * serialized parse — re-serialization would change the bytes and break the MAC)
+ * and compare in constant time. A bad/missing signature ⇒ reject; an unsigned
+ * webhook can never move the payout state machine.
+ */
+export function verifyRazorpayWebhook(
+  secret: string,
+  rawBody: string,
+  presented: string,
+): boolean {
+  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(presented, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
