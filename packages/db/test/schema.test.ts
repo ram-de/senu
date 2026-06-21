@@ -9,6 +9,7 @@ import {
   fraudKindEnum,
   ledgerBookEnum,
   ledgerDirectionEnum,
+  otpCodes,
   participants,
   payoutStateEnum,
   studyModeEnum,
@@ -90,23 +91,47 @@ describe("db schema dedup constraints (P0-2)", () => {
     expect(pCols.phoneHash.notNull).toBe(true);
   });
 
-  it("the latest migration adds the unique(participant,study) + vpa constraints", () => {
+  it("otp_codes stores only a hashed code (no raw-code column), keyed by phone_hash", () => {
+    const oc = getTableColumns(otpCodes);
+    // PK on phone_hash; a salted code HASH, never the raw code; expiry + attempts.
+    expect(oc.phoneHash.primary).toBe(true);
+    expect(oc.codeHash.name).toBe("code_hash");
+    expect(oc.codeHash.notNull).toBe(true);
+    expect(oc.expiresAt.notNull).toBe(true);
+    expect(oc.attempts.notNull).toBe(true);
+    // There is no plaintext "code" column — only the hash.
+    expect(Object.keys(oc)).not.toContain("code");
+  });
+
+  // The dedup constraints were introduced by an earlier migration; later
+  // migrations (e.g. otp tables) append on top, so scan ALL migration SQL for the
+  // constraint text rather than assuming it lives in the most recent file.
+  it("the migrations add the unique(participant,study) + vpa constraints", () => {
     const journal = JSON.parse(
       readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
     ) as { entries: { tag: string }[] };
-    const latest = journal.entries[journal.entries.length - 1];
-    expect(latest).toBeDefined();
-    const sql = readFileSync(
-      join(migrationDir, `${latest!.tag}.sql`),
-      "utf8",
-    );
-    expect(sql).toContain(
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain(
       'CREATE UNIQUE INDEX "completions_participant_study_idx"',
     );
-    expect(sql).toContain('"participant_id","study_id"');
-    expect(sql).toContain('ADD COLUMN "device_fingerprint" text');
-    expect(sql).toContain(
+    expect(allSql).toContain('"participant_id","study_id"');
+    expect(allSql).toContain('ADD COLUMN "device_fingerprint" text');
+    expect(allSql).toContain(
       'ADD CONSTRAINT "participants_upi_vpa_hash_unique" UNIQUE("upi_vpa_hash")',
     );
+  });
+
+  it("the otp tables migration creates otp_codes + otp_requests", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain('CREATE TABLE "otp_codes"');
+    expect(allSql).toContain('"code_hash" text NOT NULL');
+    expect(allSql).toContain('CREATE TABLE "otp_requests"');
   });
 });
