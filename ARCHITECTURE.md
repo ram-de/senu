@@ -120,13 +120,18 @@ reconcile`. The webhook `POST /api/payouts/webhook` verifies the Razorpay HMAC
 signature over the **raw body** (`RAZORPAYX_WEBHOOK_SECRET`) before any state change.
 
 **Ledger settlement (A4).** `applyCompletion` posts a COST txn per completion: debit
-`cost`, **credit `payout` liability** (we owe the participant). The state machine
-clears that liability on a terminal:
-- **paid:** debit `payout` liability, **credit `cash` / bank-out** — the money left;
-  net of cost + settlement leaves the payout book flat per payout.
-- **failed / reversed:** the money never left, so we unwind the liability the same
-  way (debit `payout`, credit `cash`); the contra `cash` leg keeps
-  Σdebits==Σcredits and nets against the (absent) real cash movement.
+`cost`, **credit `payout` liability** (we owe the participant). The terminal then
+settles ONLY when money actually moved:
+- **paid:** debit `payout` liability, **credit `cash` / bank-out** — the money left,
+  so the per-payout liability nets to zero against the real bank outflow. A `paid`
+  claim **without a UTR** is held (no settlement) and the reconciler re-polls — the
+  UTR is the proof the money moved.
+- **failed / reversed:** **ledger no-op.** The money never left, so we post nothing:
+  crediting `cash` would book a *phantom* bank outflow (breaking reconciliation vs the
+  RazorpayX statement) and falsely clear the payable. The earned liability stays
+  **outstanding** for retry / manual resolution; the payout row is terminally
+  `failed`/`reversed` so ops can act. (The machine only allows `processing → reversed`,
+  never `paid → reversed`, so there is never a prior cash settlement to unwind.)
 
 New ledger account introduced: **`cash` book — "RazorpayX cash / bank-out"** (seeded
 idempotently alongside `cost` + `payout`).

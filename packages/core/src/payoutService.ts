@@ -99,7 +99,15 @@ export interface ApplyTerminalDeps {
 
 export type TerminalOutcome =
   | { status: "applied"; from: PayoutState; to: TerminalPayoutState }
-  | { status: "noop"; reason: "not_found" | "already_terminal" | "not_processing"; state?: PayoutState };
+  | {
+      status: "noop";
+      reason:
+        | "not_found"
+        | "already_terminal"
+        | "not_processing"
+        | "paid_without_utr";
+      state?: PayoutState;
+    };
 
 /**
  * Apply a terminal transition AND post its ledger settlement atomically (A4).
@@ -112,15 +120,20 @@ export type TerminalOutcome =
  *    recorded processing) ⇒ no-op `not_processing`; the reconciler retries.
  *
  * Settlement postings (the liability `applyCompletion` credited per completion):
- *  - paid:     DEBIT payout-liability, CREDIT cash/bank-out — the money left, so
- *              clear what we owed against the cash that funded it.
- *  - failed /  DEBIT payout-liability, CREDIT cash/bank-out as well — but here the
- *    reversed: money NEVER left, so we are unwinding the liability the cost txn
- *              created (the participant is no longer owed via this payout). Net of
- *              cost + reversal leaves the payout book flat; cash is untouched in
- *              reality and the contra cash leg keeps Σdebits==Σcredits.
+ *  - paid:     DEBIT payout-liability, CREDIT cash/bank-out — the money actually
+ *              left RazorpayX, so clear what we owed against the cash that funded
+ *              it. A `paid` claim WITHOUT a UTR is held (no settlement) and the
+ *              reconciler re-polls — UTR is the proof money moved.
+ *  - failed /  LEDGER NO-OP. The money never left, so we post NOTHING: crediting
+ *    reversed:  cash would book a phantom bank outflow (breaking reconciliation)
+ *              and falsely clear the payable. The earned completion liability
+ *              stays OUTSTANDING for retry / manual resolution; the payout row is
+ *              terminal `failed`/`reversed` so ops can act. (The machine only
+ *              allows `processing → reversed`, never `paid → reversed`, so there is
+ *              never a prior cash settlement to unwind here.)
  *
- * Either both the state change and the ledger settlement commit, or neither.
+ * Either both the state change and the (paid-only) ledger settlement commit, or
+ * neither.
  */
 export async function applyTerminalTransition(
   payoutId: string,
@@ -145,7 +158,17 @@ export async function applyTerminalTransition(
       return { status: "noop", reason: "not_processing", state: current.state };
     }
 
-    await postSettlement(tx, to, current, deps.accounts);
+    // A `paid` claim without a UTR isn't proof the money moved — hold and let the
+    // reconciler re-poll rather than settle blind against cash.
+    if (to === "paid" && !utr) {
+      return { status: "noop", reason: "paid_without_utr", state: current.state };
+    }
+
+    // Ledger settlement is posted ONLY for `paid` (money actually left). `failed`
+    // and `reversed` are ledger no-ops — the earned liability stays outstanding.
+    if (to === "paid") {
+      await postSettlement(tx, current, deps.accounts);
+    }
     await tx.setState(payoutId, to, to === "paid" ? utr : null);
     return { status: "applied", from: current.state, to };
   });
@@ -153,20 +176,16 @@ export async function applyTerminalTransition(
 
 async function postSettlement(
   tx: PayoutTx,
-  to: TerminalPayoutState,
   payout: PayoutRecord,
   accounts: SettlementAccountIds,
 ): Promise<void> {
-  const kind = to === "paid" ? "payout_settlement" : `payout_${to}`;
   // Convention (ledger.ts): debit increases an account's signed balance, credit
   // decreases it. The cost txn CREDITED the payout-liability account (−amount).
-  // On every terminal we DEBIT the liability (+amount) so the per-payout
-  // liability nets to zero, and CREDIT cash to keep the txn balanced. For `paid`
-  // cash genuinely funds it; for failed/reversed the money never left, so this
-  // is a pure unwind of the liability (the contra cash leg only exists to keep
-  // Σdebits==Σcredits and nets out against the eventual real cash movement).
+  // On `paid` we DEBIT the liability (+amount) so the per-payout liability nets to
+  // zero, and CREDIT cash (−amount) to record the real bank outflow that funded
+  // it. This posting is reached only for `paid` (money genuinely left).
   await postInTx(tx, {
-    kind,
+    kind: "payout_settlement",
     ref: payout.idempotencyKey,
     legs: [
       { accountId: accounts.payout, direction: "debit", amountPaise: payout.amountPaise },

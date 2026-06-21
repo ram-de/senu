@@ -82,7 +82,7 @@ describe("handlePayoutWebhook — event mapping + settlement", () => {
     expect(ledger.balances.get("acct_cash")).toBe(-AMOUNT);
   });
 
-  it("payout.failed → failed, reverses the liability", async () => {
+  it("payout.failed → failed, leaves the liability outstanding (no phantom cash)", async () => {
     const { store, payouts, ledger } = seedProcessing();
     ledger.balances.set("acct_payout", -AMOUNT); // the cost-txn liability.
     const raw = webhookBody("payout.failed", "pout_RZP_1");
@@ -90,7 +90,9 @@ describe("handlePayoutWebhook — event mapping + settlement", () => {
 
     expect(res.status).toBe(200);
     expect(payouts.get("po1")!.state).toBe("failed");
-    expect(ledger.balances.get("acct_payout")).toBe(0n);
+    // Money never left → ledger no-op: liability still owed, cash untouched.
+    expect(ledger.balances.get("acct_payout")).toBe(-AMOUNT);
+    expect(ledger.balances.get("acct_cash") ?? 0n).toBe(0n);
   });
 
   it("payout.reversed → reversed", async () => {

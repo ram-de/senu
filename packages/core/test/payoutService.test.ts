@@ -124,7 +124,7 @@ describe("applyTerminalTransition — settlement + reversal (A4)", () => {
     expect(ledger.balances.get("acct_payout")).toBe(0n);
   });
 
-  it("failed: reverses the liability (money never left) and balances", async () => {
+  it("failed: ledger NO-OP — money never left, liability stays OUTSTANDING (no phantom cash)", async () => {
     const { store, payouts, ledger } = seedProcessing("po2", "tok2");
     ledger.balances.set("acct_payout", -AMOUNT); // the cost-txn liability.
 
@@ -136,13 +136,14 @@ describe("applyTerminalTransition — settlement + reversal (A4)", () => {
     expect(out.status).toBe("applied");
     expect(payouts.get("po2")!.state).toBe("failed");
     expect(payouts.get("po2")!.utr).toBeNull();
-    expect(ledger.txns[0]!.kind).toBe("payout_failed");
-    // Liability unwound to zero; the contra cash leg keeps Σdebits==Σcredits.
-    expect(ledger.balances.get("acct_payout")).toBe(0n);
-    expect(ledger.balances.get("acct_cash")).toBe(-AMOUNT);
+    // No settlement txn at all: the earned liability remains owed for retry, and
+    // cash is UNTOUCHED — crediting it would book a phantom bank outflow.
+    expect(ledger.txns).toHaveLength(0);
+    expect(ledger.balances.get("acct_payout")).toBe(-AMOUNT);
+    expect(ledger.balances.get("acct_cash") ?? 0n).toBe(0n);
   });
 
-  it("reversed: unwinds the liability", async () => {
+  it("reversed: ledger NO-OP — liability stays outstanding, cash untouched", async () => {
     const { store, payouts, ledger } = seedProcessing("po3", "tok3");
     ledger.balances.set("acct_payout", -AMOUNT);
 
@@ -153,8 +154,26 @@ describe("applyTerminalTransition — settlement + reversal (A4)", () => {
 
     expect(out.status).toBe("applied");
     expect(payouts.get("po3")!.state).toBe("reversed");
-    expect(ledger.txns[0]!.kind).toBe("payout_reversed");
-    expect(ledger.balances.get("acct_payout")).toBe(0n);
+    expect(ledger.txns).toHaveLength(0);
+    expect(ledger.balances.get("acct_payout")).toBe(-AMOUNT);
+    expect(ledger.balances.get("acct_cash") ?? 0n).toBe(0n);
+  });
+
+  it("paid WITHOUT a UTR: no-op, no settlement — reconciler re-polls (codex P2)", async () => {
+    const { store, payouts, ledger } = seedProcessing("po4", "tok4");
+    ledger.balances.set("acct_payout", -AMOUNT);
+
+    const out = await applyTerminalTransition("po4", "paid", null, {
+      payouts: store,
+      accounts: ACCOUNTS,
+    });
+
+    expect(out.status).toBe("noop");
+    if (out.status === "noop") expect(out.reason).toBe("paid_without_utr");
+    // Still processing, nothing settled — money isn't proven to have moved.
+    expect(payouts.get("po4")!.state).toBe("processing");
+    expect(ledger.txns).toHaveLength(0);
+    expect(ledger.balances.get("acct_payout")).toBe(-AMOUNT);
   });
 
   it("every settlement txn is balanced (Σdebits == Σcredits)", async () => {
@@ -277,7 +296,7 @@ describe("reconcilePayouts — durable backbone (build #6)", () => {
     expect(ledger.txns).toHaveLength(1); // still exactly one settlement.
   });
 
-  it("end-to-end: created → (sweep) processing → (poll, provider failed) failed reverses liability", async () => {
+  it("end-to-end: created → (sweep) processing → (poll, provider failed) failed leaves liability OUTSTANDING", async () => {
     const { store, payouts, ledger } = createFakePayoutStore([
       { id: "po1", amountPaise: AMOUNT, idempotencyKey: "t1" },
     ]);
@@ -289,12 +308,15 @@ describe("reconcilePayouts — durable backbone (build #6)", () => {
     expect(r1.swept).toBe(1);
     const providerRef = payouts.get("po1")!.providerRef!;
 
-    // Provider reports the payout failed; second reconcile reverses the liability.
+    // Provider reports the payout failed; the money never left, so the second
+    // reconcile flips state to `failed` but posts NO ledger settlement — the
+    // earned liability stays outstanding for retry/manual resolution.
     provider.markFailed(providerRef);
     const r2 = await reconcilePayouts(reconcileDeps(store, provider));
 
     expect(r2.failed).toBe(1);
     expect(payouts.get("po1")!.state).toBe("failed");
-    expect(ledger.balances.get("acct_payout")).toBe(0n); // unwound.
+    expect(ledger.balances.get("acct_payout")).toBe(-AMOUNT); // still owed.
+    expect(ledger.balances.get("acct_cash") ?? 0n).toBe(0n); // no phantom outflow.
   });
 });
