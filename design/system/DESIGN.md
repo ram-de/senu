@@ -211,10 +211,12 @@ an A/B test** (see §7.3). Onboarding **Split the Loot**:
    **Experiment** (A/B / multi-arm, randomized). Drives steps 3 & 6–7.
 3. **Task source = Bring Your Own Task** —
    - *Data collection:* paste one task URL.
-   - *Experiment:* **define arms** — each arm = a task URL OR one URL + an arm param
-     (`?arm=…`), a **name** (neutral "Arm A / Arm B" to stay blinded, or
-     "control / treatment"), and a **split %** (default 50/50).
-   Senu wires `?participant_id=SENU_TOKEN` (+ `&arm=…` per arm) + completion redirect
+   - *Experiment:* choose **who assigns the arm** — **the task** (Mode A: it self-
+     randomizes & reports the arm back, e.g. Split the Loot) or **Senu** (Mode B: we
+     randomize & route). Then **define arms** — each arm = a task URL OR one URL + an arm
+     param (`?arm=…`), a **name** (neutral "Arm A / Arm B" to stay blinded, or
+     "control / treatment"), and a **split %** (default 50/50; Mode B only).
+   Senu wires `?participant_id=SENU_TOKEN` (+ `&arm=…` in Mode B) + completion redirect
    `senu.sidira.ai/complete?token=…`; a "test link" verifies each arm's round-trip.
 4. **Audience** — TN colleges (city, type, year, language, min reputation) + target
    sample size (per arm for experiments).
@@ -234,20 +236,31 @@ an A/B test** (see §7.3). Onboarding **Split the Loot**:
 - **Data collection** (default, most early studies): one condition, everyone plays the
   same task; Senu collects behavior. No treatment/control — those concepts don't exist
   here. Don't render an arm column for these.
-- **Experiment**: 2+ arms. The **manipulation lives inside the task** (decisionlab.click),
-  not Senu. The **customer defines & names the arms**; **Senu randomizes** participants
-  into arms, **routes** each to the right variant (arm URL / param + token), **records
-  the assignment**, and **tags every exported row** with its arm.
+- **Experiment**: 2+ arms. The experiment logic lives **inside the task**
+  (decisionlab.click). **Where the randomization happens is a per-study choice** — Senu
+  supports both modes (set at onboarding: "who assigns the arm?"):
+  - **Mode A — task assigns** (default for self-contained tasks like **Split the
+    Loot**): the task itself flips the coin, runs the arm, and **reports the arm back**
+    in the completion payload. Senu sends all participants to the one URL and just
+    **records + tags** the data with the reported arm. **Senu does NOT randomize here.**
+  - **Mode B — Senu assigns**: when arms are separate URLs / a `?arm=` param and the
+    task does *not* self-randomize. Sidira declares the arms + split %; **Senu flips the
+    coin per participant, routes** to the right variant, records the assignment. Choose
+    this to guarantee balanced/stratified assignment across the panel.
+- Senu's **guaranteed** job either way = **identity + traffic + payment + data capture &
+  arm-tagging.** Randomization is Senu's job **only in Mode B**.
 - **Who knows what:**
-  - **Senu knows the *assignment*** (which participant got which arm) — it must, to
-    balance arms and label data. It does NOT need to know what the arms *mean*.
-  - **Sidira knows the *meaning*** (which arm is the change) — it designed and named
-    them. In Split the Loot, only Sidira knows Control = standard, Treatment = its mod.
-- **Blinding (supported, default-on for experiments):** Sidira may name arms neutrally
-  ("Arm A / Arm B") and keep the A↔control / B↔treatment mapping to itself. Then **Senu
-  and participants stay blind** to which arm is the treatment; only Sidira can de-blind
-  at analysis. Removes operator/participant bias; matches Sidira's blinded methodology.
-  Senu is a **blind, faithful randomize-route-tag engine.**
+  - **Sidira knows the *meaning*** (which arm is the change) — it built & named the
+    task. In Mode A it owns the randomization too. For Split the Loot, only Sidira knows
+    Control = standard, Treatment = its mod.
+  - **Senu never needs the *meaning*.** In Mode A it doesn't even assign — it records
+    the arm the task reports. In Mode B it assigns by neutral label and still doesn't
+    know which arm is treatment.
+- **Blinding:** Senu stays blind to which arm is "treatment" in both modes — in Mode A
+  automatically (it only sees the labels the task reports), in Mode B via neutral "Arm
+  A / Arm B" naming with Sidira holding the de-blind mapping. Senu is a **faithful
+  plumbing + payment + data layer; Sidira holds the science** (and, in Mode A, the
+  randomization).
 
 Deferred (NOT here): AI Task Builder, template library, self-serve researcher signup,
 reputation marketplace. Those return only when an external buyer is validated.
@@ -295,10 +308,11 @@ in Senu's app code — but the user must **never feel handed off** to a random s
 - **In-app browser overlay** — the game opens full-screen *inside* Senu, wrapped by a
   thin Senu header ("Split the Loot · a Senu task" + ✕). PWA = managed overlay; native
   wrapper = Android Custom Tab / iOS `SFSafariViewController`. No raw-browser cliff.
-- **Arm routing (experiments):** at launch Senu randomizes the participant into an arm
-  (§7.3) and appends it — `…?participant_id=TOKEN&arm=A` (or routes to that arm's URL).
-  The assignment is recorded server-side and rides into the exported dataset. Data-
-  collection studies have no arm.
+- **Arm routing (experiments, §7.3):** in **Mode B** Senu randomizes the participant
+  and appends the arm — `…?participant_id=TOKEN&arm=A` (or routes to that arm's URL),
+  recording the assignment. In **Mode A** (e.g. Split the Loot) the task self-assigns
+  and **reports its arm back** in the completion payload; Senu just tags the row. Either
+  way the arm rides into the export. Data-collection studies have no arm.
 - **Completion is server-verified, never page-trusted** — a one-time signed token
   bound to (user · study · attempt) launches as `…?participant_id=TOKEN`; completion
   arrives via redirect/postback to `senu.sidira.ai/complete?token=…&code=…` (or
