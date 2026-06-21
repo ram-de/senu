@@ -12,7 +12,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:seed": "node --experimental-strip-types src/seed.ts"
   },
   "dependencies": {
     "@senu/core": "workspace:*",
