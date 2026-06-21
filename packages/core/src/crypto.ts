@@ -8,24 +8,41 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * insignificant whitespace, then HMAC-SHA256 it with the shared per-study secret.
  */
 
-/** Deterministically serialize a JSON value: object keys sorted, no extra space. */
+/**
+ * Deterministically serialize a JSON value: object keys sorted, no extra space.
+ *
+ * We serialize manually rather than building a sorted intermediate object. The
+ * old approach (`out[key] = …`) assigned the value through a property setter,
+ * so a JSON key named `__proto__` (or `constructor`/`prototype`) was either
+ * routed onto the prototype chain or silently dropped from the resulting
+ * object — and therefore vanished from the signed/checksummed string. An
+ * attacker could then inject `{"__proto__": …}` into `payload` without changing
+ * the HMAC or `payload_checksum`. Manual serialization has no assignment sink,
+ * so ALL own enumerable string keys (including the dangerous ones) are faithful.
+ */
 export function canonicalize(value: unknown): string {
-  return JSON.stringify(sortDeep(value));
+  return serialize(value);
 }
 
-function sortDeep(value: unknown): unknown {
+function serialize(value: unknown): string {
+  if (value === null) return "null";
   if (Array.isArray(value)) {
-    return value.map(sortDeep);
+    return `[${value.map(serialize).join(",")}]`;
   }
-  if (value !== null && typeof value === "object") {
+  if (typeof value === "object") {
+    // `Object.keys` returns own enumerable string keys; when a JSON document
+    // contains a literal `"__proto__"` key, `JSON.parse` makes it a real own
+    // data property (not a prototype mutation), so it is included here.
     const obj = value as Record<string, unknown>;
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(obj).sort()) {
-      out[key] = sortDeep(obj[key]);
-    }
-    return out;
+    const keys = Object.keys(obj).sort();
+    const parts = keys.map(
+      (key) => `${JSON.stringify(key)}:${serialize(obj[key])}`,
+    );
+    return `{${parts.join(",")}}`;
   }
-  return value;
+  // Primitives (string / number / boolean) — JSON.stringify handles escaping
+  // and number formatting; matches the previous behaviour byte-for-byte.
+  return JSON.stringify(value);
 }
 
 /** HMAC-SHA256 hex signature over the canonical serialization of `payload`. */
