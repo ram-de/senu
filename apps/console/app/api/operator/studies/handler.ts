@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { rupeesToPaise } from "@senu/core";
+import type { CreateStudyInput, OperatorRepo, StudyListRow } from "@senu/db";
+
+/**
+ * Study-create handler (build #5, DESIGN §7.1 lean study-creation, operator
+ * side). The operator's "New study" form posts the fields; we validate, convert
+ * rupees → integer paise (A3, never a float on the wire), normalize the Mode-A
+ * arm contract, and insert. The ledger accounts are seeded idempotently
+ * out-of-band (`seedDemo`) so a fresh study reuses the shared Phase-1 accounts.
+ *
+ * Pure w.r.t. IO: takes the parsed body + the repo, so it is unit-testable
+ * against an in-memory OperatorRepo with no DB.
+ */
+
+export const createStudySchema = z
+  .object({
+    name: z.string().trim().min(1, "name is required"),
+    title: z.string().trim().min(1).optional(),
+    mode: z.enum(["data_collection", "experiment"]),
+    taskUrl: z.string().trim().url("taskUrl must be a URL"),
+    // Rupees on the wire (the form shows ₹); converted to paise below.
+    priceRupees: z.number().positive("price must be positive"),
+    armField: z.string().trim().min(1).optional(),
+    armValues: z.array(z.string().trim().min(1)).optional(),
+    minTimeS: z.number().int().nonnegative().default(0),
+    hmacSecretRef: z.string().trim().min(1, "hmacSecretRef is required"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === "experiment") {
+      if (!v.armField) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["armField"],
+          message: "experiments must declare an arm field (DESIGN §7.3)",
+        });
+      }
+      if (!v.armValues || v.armValues.length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["armValues"],
+          message: "experiments must declare ≥2 allowed arm values",
+        });
+      }
+    }
+  });
+
+export type CreateStudyBody = z.infer<typeof createStudySchema>;
+
+export function toCreateStudyInput(body: CreateStudyBody): CreateStudyInput {
+  const isExperiment = body.mode === "experiment";
+  return {
+    name: body.name,
+    title: body.title?.length ? body.title : body.name,
+    mode: body.mode,
+    taskUrl: body.taskUrl,
+    // rupeesToPaise validates + rounds to a safe integer Paise; the study row
+    // stores paise as bigint (A3), so widen the validated number.
+    pricePaise: BigInt(rupeesToPaise(body.priceRupees)),
+    armField: isExperiment ? (body.armField ?? null) : null,
+    armValues: isExperiment ? (body.armValues ?? null) : null,
+    minTimeS: body.minTimeS,
+    hmacSecretRef: body.hmacSecretRef,
+  };
+}
+
+export async function handleCreateStudy(
+  raw: unknown,
+  repo: OperatorRepo,
+): Promise<
+  | { status: 200; body: { ok: true; study: StudyListRow } }
+  | { status: 400; body: { ok: false; reason: "invalid"; errors: string[] } }
+> {
+  const parsed = createStudySchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        reason: "invalid",
+        errors: parsed.error.issues.map(
+          (i) => `${i.path.join(".") || "(root)"}: ${i.message}`,
+        ),
+      },
+    };
+  }
+  const study = await repo.createStudy(toCreateStudyInput(parsed.data));
+  return { status: 200, body: { ok: true, study } };
+}

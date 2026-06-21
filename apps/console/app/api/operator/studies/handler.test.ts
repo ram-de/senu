@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { handleCreateStudy, toCreateStudyInput } from "./handler.js";
+import {
+  createFakeOperatorRepo,
+  emptyState,
+} from "../../../../test/fakeOperatorRepo.js";
+
+describe("study-create handler (build #5)", () => {
+  it("creates a data-collection study and converts ₹ → integer paise", async () => {
+    const state = emptyState();
+    const repo = createFakeOperatorRepo(state);
+    const res = await handleCreateStudy(
+      {
+        name: "Reaction Baseline",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/reaction",
+        priceRupees: 30,
+        minTimeS: 45,
+        hmacSecretRef: "REACTION_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.body.ok).toBe(true);
+    expect(res.body.study.pricePaise).toBe(3000n); // ₹30 → 3000 paise
+    expect(res.body.study.title).toBe("Reaction Baseline"); // defaults to name
+    expect(res.body.study.armField).toBeNull();
+    expect(state.studies).toHaveLength(1);
+  });
+
+  it("creates an experiment with the Mode-A arm contract", async () => {
+    const state = emptyState();
+    const repo = createFakeOperatorRepo(state);
+    const res = await handleCreateStudy(
+      {
+        name: "Split the Loot",
+        title: "Split the Loot",
+        mode: "experiment",
+        taskUrl: "https://decisionlab.click/split-the-loot",
+        priceRupees: 50,
+        armField: "arm",
+        armValues: ["A", "B"],
+        minTimeS: 60,
+        hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.body.study.pricePaise).toBe(5000n);
+    expect(res.body.study.armField).toBe("arm");
+    expect(res.body.study.armValues).toEqual(["A", "B"]);
+  });
+
+  it("rejects an experiment with no declared arm contract (400)", async () => {
+    const repo = createFakeOperatorRepo(emptyState());
+    const res = await handleCreateStudy(
+      {
+        name: "Bad experiment",
+        mode: "experiment",
+        taskUrl: "https://decisionlab.click/x",
+        priceRupees: 50,
+        hmacSecretRef: "X_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(400);
+    if (res.status !== 400) throw new Error("unreachable");
+    expect(res.body.reason).toBe("invalid");
+    expect(res.body.errors.join(" ")).toMatch(/arm/i);
+  });
+
+  it("rejects a non-URL task and a non-positive price (400)", async () => {
+    const repo = createFakeOperatorRepo(emptyState());
+    const res = await handleCreateStudy(
+      {
+        name: "Bad",
+        mode: "data_collection",
+        taskUrl: "not-a-url",
+        priceRupees: 0,
+        hmacSecretRef: "X",
+      },
+      repo,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("list reflects created studies (newest first)", async () => {
+    const state = emptyState();
+    const repo = createFakeOperatorRepo(state);
+    await repo.createStudy(
+      toCreateStudyInput({
+        name: "A",
+        mode: "data_collection",
+        taskUrl: "https://x.test/a",
+        priceRupees: 10,
+        minTimeS: 0,
+        hmacSecretRef: "A",
+      }),
+    );
+    await repo.createStudy(
+      toCreateStudyInput({
+        name: "B",
+        mode: "data_collection",
+        taskUrl: "https://x.test/b",
+        priceRupees: 10,
+        minTimeS: 0,
+        hmacSecretRef: "B",
+      }),
+    );
+    const list = await repo.listStudies();
+    expect(list.map((s) => s.name)).toEqual(["B", "A"]);
+  });
+});

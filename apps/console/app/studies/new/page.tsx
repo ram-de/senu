@@ -1,0 +1,178 @@
+"use client";
+
+import { useState } from "react";
+
+/**
+ * New study form (build #5, DESIGN §7.1). Posts to /api/operator/studies which
+ * validates, converts ₹→paise, and inserts the study (+ ensures the shared
+ * ledger accounts). Operator-gated by middleware; the page is a client form.
+ *
+ * Mode A arm contract (DESIGN §7.3): for experiments the operator declares the
+ * arm field name + the comma-separated allowed values the task reports back.
+ */
+export default function NewStudyPage() {
+  const [mode, setMode] = useState<"data_collection" | "experiment">(
+    "data_collection",
+  );
+  const [errors, setErrors] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setErrors([]);
+    const fd = new FormData(e.currentTarget);
+    const armValuesRaw = String(fd.get("armValues") ?? "").trim();
+    const body = {
+      name: String(fd.get("name") ?? ""),
+      title: String(fd.get("title") ?? ""),
+      mode,
+      taskUrl: String(fd.get("taskUrl") ?? ""),
+      priceRupees: Number(fd.get("priceRupees") ?? 0),
+      minTimeS: Number(fd.get("minTimeS") ?? 0),
+      hmacSecretRef: String(fd.get("hmacSecretRef") ?? ""),
+      ...(mode === "experiment"
+        ? {
+            armField: String(fd.get("armField") ?? ""),
+            armValues: armValuesRaw
+              ? armValuesRaw.split(",").map((v) => v.trim()).filter(Boolean)
+              : [],
+          }
+        : {}),
+    };
+    const res = await fetch("/api/operator/studies", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json?.ok) {
+      window.location.href = `/studies/${json.study.id}`;
+      return;
+    }
+    setErrors(json?.errors ?? ["Could not create the study."]);
+    setBusy(false);
+  }
+
+  return (
+    <div className="console">
+      <main className="main" style={{ gridColumn: "1 / -1" }}>
+        <div className="main-head">
+          <div className="h1">
+            New study <span className="sub">DESIGN §7.1 · operator side</span>
+          </div>
+          <a href="/studies" className="btn">
+            ← Studies
+          </a>
+        </div>
+
+        <form className="form-card" onSubmit={submit}>
+          {errors.length > 0 && (
+            <div className="form-err">
+              {errors.map((e, i) => (
+                <div key={i}>{e}</div>
+              ))}
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="name">Internal name</label>
+            <input id="name" name="name" placeholder="Split the Loot" required />
+          </div>
+          <div className="field">
+            <label htmlFor="title">Participant title (optional)</label>
+            <input id="title" name="title" placeholder="defaults to name" />
+          </div>
+
+          <div className="field">
+            <label htmlFor="mode">Study type</label>
+            <select
+              id="mode"
+              name="mode"
+              value={mode}
+              onChange={(e) =>
+                setMode(e.target.value as "data_collection" | "experiment")
+              }
+            >
+              <option value="data_collection">Data collection (one condition)</option>
+              <option value="experiment">Experiment (A/B / multi-arm)</option>
+            </select>
+          </div>
+
+          {mode === "experiment" && (
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor="armField">Arm field (Mode A)</label>
+                <input id="armField" name="armField" placeholder="arm" />
+                <div className="hint">
+                  field the task reports back (§7.3)
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="armValues">Allowed values</label>
+                <input id="armValues" name="armValues" placeholder="A, B" />
+                <div className="hint">comma-separated</div>
+              </div>
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="taskUrl">Task URL (BYO)</label>
+            <input
+              id="taskUrl"
+              name="taskUrl"
+              type="url"
+              placeholder="https://decisionlab.click/split-the-loot"
+              required
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="priceRupees">Per-completion payout (₹)</label>
+              <input
+                id="priceRupees"
+                name="priceRupees"
+                type="number"
+                step="1"
+                min="1"
+                placeholder="50"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="minTimeS">Min time-on-task (s)</label>
+              <input
+                id="minTimeS"
+                name="minTimeS"
+                type="number"
+                step="1"
+                min="0"
+                placeholder="60"
+                defaultValue={0}
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="hmacSecretRef">HMAC secret ref</label>
+            <input
+              id="hmacSecretRef"
+              name="hmacSecretRef"
+              placeholder="SPLIT_THE_LOOT_HMAC"
+              required
+            />
+            <div className="hint">
+              env-var NAME that holds the per-study HMAC secret — the secret
+              itself is never stored (A1).
+            </div>
+          </div>
+
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? "Creating…" : "Create study"}
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}

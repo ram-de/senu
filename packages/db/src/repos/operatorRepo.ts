@@ -1,0 +1,456 @@
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import type { SenuDatabase } from "../client.js";
+import {
+  attempts,
+  completions,
+  fraudFlags,
+  ledgerAccounts,
+  ledgerBalances,
+  payouts,
+  studies,
+} from "../schema.js";
+import type {
+  FraudKind,
+  LedgerBook,
+  PayoutState,
+  StudyMode,
+} from "@senu/core";
+
+/**
+ * Read-side repository for the internal operator console (build #5).
+ *
+ * Every method is a pure DB read EXCEPT `createStudy`, which the operator's
+ * "New study" form calls. The console renders studies, payouts, completions,
+ * the fraud/quality queue, and the money/ledger view from these; all money is
+ * integer paise (A3) and surfaced unformatted so the UI applies the DESIGN.md
+ * ink-vs-payout-green rule (§9) — this layer never decides colour.
+ *
+ * The aggregations (`getStudyStats`, `getMoneyView`) read the cached ledger
+ * balances + grouped counts, never SUM-the-journal where a balance cache exists
+ * (A4). Payout liability per study is summed from the payout rows (the per-study
+ * slice the single ledger balance cache does not break down).
+ */
+
+// ---------------------------------------------------------------------------
+// Value shapes (Drizzle-decoupled so the console doesn't import row types)
+// ---------------------------------------------------------------------------
+
+export interface StudyListRow {
+  id: string;
+  name: string;
+  title: string;
+  mode: StudyMode;
+  taskUrl: string;
+  pricePaise: bigint;
+  armField: string | null;
+  armValues: string[] | null;
+  minTimeS: number;
+  hmacSecretRef: string;
+  createdAt: Date;
+}
+
+export interface CreateStudyInput {
+  name: string;
+  title: string;
+  mode: StudyMode;
+  taskUrl: string;
+  pricePaise: bigint;
+  armField: string | null;
+  armValues: string[] | null;
+  minTimeS: number;
+  hmacSecretRef: string;
+}
+
+/** Per-state payout counts + summed amount for a scope (study or overall). */
+export interface PayoutsByState {
+  state: PayoutState;
+  count: number;
+  amountPaise: bigint;
+}
+
+export interface StudyStats {
+  completions: number;
+  payoutsByState: PayoutsByState[];
+  /** Σ of all completion costs recognized for this study (paise). */
+  totalCostPaise: bigint;
+  /** Σ of payout amounts that have actually settled (`paid`) for this study. */
+  totalPaidPaise: bigint;
+  /**
+   * Outstanding liability = payouts owed but not settled — `created` +
+   * `processing` + `failed` + `reversed`. The `failed`/`reversed` slice is the
+   * build-#4 money that needs manual resolution.
+   */
+  outstandingLiabilityPaise: bigint;
+}
+
+export interface PayoutRow {
+  id: string;
+  studyId: string;
+  studyName: string;
+  participantId: string;
+  amountPaise: bigint;
+  state: PayoutState;
+  utr: string | null;
+  providerRef: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CompletionRow {
+  id: string;
+  studyId: string;
+  studyName: string;
+  attemptToken: string;
+  arm: string | null;
+  durationS: number;
+  attentionPass: boolean;
+  verifiedAt: Date;
+  payoutState: PayoutState | null;
+  amountPaise: bigint | null;
+}
+
+export interface FraudFlagRow {
+  id: string;
+  kind: FraudKind;
+  createdAt: Date;
+  attemptId: string;
+  attemptToken: string;
+  studyId: string;
+  studyName: string;
+}
+
+export interface LedgerBookBalance {
+  book: LedgerBook;
+  accountId: string;
+  name: string;
+  amountPaise: bigint;
+}
+
+export interface MoneyView {
+  /** Cached ledger balances per account, grouped by book (cost/payout/cash). */
+  balances: LedgerBookBalance[];
+  /** Summed cached balance per book. */
+  byBook: Record<LedgerBook, bigint>;
+  /** Per-study cost / paid / outstanding breakdown (the cost breakdown). */
+  perStudy: Array<{
+    studyId: string;
+    studyName: string;
+    completions: number;
+    totalCostPaise: bigint;
+    totalPaidPaise: bigint;
+    outstandingLiabilityPaise: bigint;
+  }>;
+}
+
+export interface OperatorRepo {
+  listStudies(): Promise<StudyListRow[]>;
+  getStudy(studyId: string): Promise<StudyListRow | null>;
+  createStudy(input: CreateStudyInput): Promise<StudyListRow>;
+  getStudyStats(studyId: string): Promise<StudyStats>;
+  listPayouts(opts?: {
+    states?: PayoutState[];
+    limit?: number;
+  }): Promise<PayoutRow[]>;
+  listRecentCompletions(limit?: number): Promise<CompletionRow[]>;
+  listFraudFlags(limit?: number): Promise<FraudFlagRow[]>;
+  getMoneyView(): Promise<MoneyView>;
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+/** A payout is "settled" only in `paid`; everything else is still owed. */
+const SETTLED: PayoutState = "paid";
+/** The terminal-but-unsettled states that need manual operator resolution. */
+export const UNRESOLVED_PAYOUT_STATES: readonly PayoutState[] = [
+  "failed",
+  "reversed",
+] as const;
+
+// ---------------------------------------------------------------------------
+// Implementation
+// ---------------------------------------------------------------------------
+
+export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
+  function toStudyRow(r: typeof studies.$inferSelect): StudyListRow {
+    return {
+      id: r.id,
+      name: r.name,
+      title: r.title,
+      mode: r.mode,
+      taskUrl: r.taskUrl,
+      pricePaise: r.pricePaise,
+      armField: r.armField,
+      armValues: r.armValues,
+      minTimeS: r.minTimeS,
+      hmacSecretRef: r.hmacSecretRef,
+      createdAt: r.createdAt,
+    };
+  }
+
+  /** Group payout rows for a study into per-state {count, Σamount}. */
+  async function payoutsByStateFor(studyId: string): Promise<PayoutsByState[]> {
+    const rows = await db
+      .select({
+        state: payouts.state,
+        count: count(),
+        amountPaise: sql<string>`coalesce(sum(${payouts.amountPaise}), 0)`,
+      })
+      .from(payouts)
+      .innerJoin(completions, eq(payouts.completionId, completions.id))
+      .where(eq(completions.studyId, studyId))
+      .groupBy(payouts.state);
+    return rows.map((r) => ({
+      state: r.state as PayoutState,
+      count: Number(r.count),
+      amountPaise: BigInt(r.amountPaise),
+    }));
+  }
+
+  return {
+    async listStudies() {
+      const rows = await db
+        .select()
+        .from(studies)
+        .orderBy(desc(studies.createdAt));
+      return rows.map(toStudyRow);
+    },
+
+    async getStudy(studyId) {
+      const [row] = await db
+        .select()
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      return row ? toStudyRow(row) : null;
+    },
+
+    async createStudy(input) {
+      const [row] = await db
+        .insert(studies)
+        .values({
+          name: input.name,
+          title: input.title,
+          mode: input.mode,
+          taskUrl: input.taskUrl,
+          pricePaise: input.pricePaise,
+          armField: input.armField,
+          armValues: input.armValues,
+          minTimeS: input.minTimeS,
+          hmacSecretRef: input.hmacSecretRef,
+        })
+        .returning();
+      if (!row) throw new Error("failed to insert study");
+      return toStudyRow(row);
+    },
+
+    async getStudyStats(studyId) {
+      const [{ value: completionCount } = { value: 0 }] = await db
+        .select({ value: count() })
+        .from(completions)
+        .where(eq(completions.studyId, studyId));
+
+      const byState = await payoutsByStateFor(studyId);
+
+      let totalPaid = 0n;
+      let outstanding = 0n;
+      for (const s of byState) {
+        if (s.state === SETTLED) totalPaid += s.amountPaise;
+        else outstanding += s.amountPaise;
+      }
+
+      // Cost = Σ payout amounts ever recognized (one COST txn per completion
+      // credits the payout liability for the completion's price). The total
+      // across all states is the cost recognized.
+      const totalCost = byState.reduce((acc, s) => acc + s.amountPaise, 0n);
+
+      return {
+        completions: Number(completionCount),
+        payoutsByState: byState,
+        totalCostPaise: totalCost,
+        totalPaidPaise: totalPaid,
+        outstandingLiabilityPaise: outstanding,
+      };
+    },
+
+    async listPayouts(opts = {}) {
+      const { states, limit = 200 } = opts;
+      const rows = await db
+        .select({
+          id: payouts.id,
+          participantId: payouts.participantId,
+          amountPaise: payouts.amountPaise,
+          state: payouts.state,
+          utr: payouts.utr,
+          providerRef: payouts.providerRef,
+          createdAt: payouts.createdAt,
+          updatedAt: payouts.updatedAt,
+          studyId: completions.studyId,
+          studyName: studies.name,
+        })
+        .from(payouts)
+        .innerJoin(completions, eq(payouts.completionId, completions.id))
+        .innerJoin(studies, eq(completions.studyId, studies.id))
+        .where(
+          states && states.length
+            ? inArray(payouts.state, states)
+            : sql`true`,
+        )
+        .orderBy(desc(payouts.updatedAt))
+        .limit(limit);
+      return rows.map((r) => ({
+        id: r.id,
+        studyId: r.studyId,
+        studyName: r.studyName,
+        participantId: r.participantId,
+        amountPaise: r.amountPaise,
+        state: r.state as PayoutState,
+        utr: r.utr,
+        providerRef: r.providerRef,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      }));
+    },
+
+    async listRecentCompletions(limit = 100) {
+      const rows = await db
+        .select({
+          id: completions.id,
+          studyId: completions.studyId,
+          studyName: studies.name,
+          attemptToken: completions.token,
+          arm: completions.arm,
+          durationS: completions.durationS,
+          attentionPass: completions.attentionPass,
+          verifiedAt: completions.verifiedAt,
+          payoutState: payouts.state,
+          amountPaise: payouts.amountPaise,
+        })
+        .from(completions)
+        .innerJoin(studies, eq(completions.studyId, studies.id))
+        .leftJoin(payouts, eq(payouts.completionId, completions.id))
+        .orderBy(desc(completions.verifiedAt))
+        .limit(limit);
+      return rows.map((r) => ({
+        id: r.id,
+        studyId: r.studyId,
+        studyName: r.studyName,
+        attemptToken: r.attemptToken,
+        arm: r.arm,
+        durationS: r.durationS,
+        attentionPass: r.attentionPass,
+        verifiedAt: r.verifiedAt,
+        payoutState: (r.payoutState as PayoutState | null) ?? null,
+        amountPaise: r.amountPaise ?? null,
+      }));
+    },
+
+    async listFraudFlags(limit = 200) {
+      const rows = await db
+        .select({
+          id: fraudFlags.id,
+          kind: fraudFlags.kind,
+          createdAt: fraudFlags.createdAt,
+          attemptId: fraudFlags.attemptId,
+          attemptToken: attempts.token,
+          studyId: attempts.studyId,
+          studyName: studies.name,
+        })
+        .from(fraudFlags)
+        .innerJoin(attempts, eq(fraudFlags.attemptId, attempts.id))
+        .innerJoin(studies, eq(attempts.studyId, studies.id))
+        .orderBy(desc(fraudFlags.createdAt))
+        .limit(limit);
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.kind as FraudKind,
+        createdAt: r.createdAt,
+        attemptId: r.attemptId,
+        attemptToken: r.attemptToken,
+        studyId: r.studyId,
+        studyName: r.studyName,
+      }));
+    },
+
+    async getMoneyView() {
+      // Cached ledger balances joined to their account (book + name). Reads the
+      // balance cache, never SUM-the-journal (A4).
+      const balanceRows = await db
+        .select({
+          book: ledgerAccounts.book,
+          accountId: ledgerAccounts.id,
+          name: ledgerAccounts.name,
+          amountPaise: ledgerBalances.amountPaise,
+        })
+        .from(ledgerAccounts)
+        .leftJoin(
+          ledgerBalances,
+          eq(ledgerBalances.accountId, ledgerAccounts.id),
+        )
+        .orderBy(ledgerAccounts.book, ledgerAccounts.name);
+
+      const balances: LedgerBookBalance[] = balanceRows.map((r) => ({
+        book: r.book as LedgerBook,
+        accountId: r.accountId,
+        name: r.name,
+        amountPaise: r.amountPaise ?? 0n,
+      }));
+
+      const byBook: Record<LedgerBook, bigint> = {
+        cost: 0n,
+        payout: 0n,
+        cash: 0n,
+      };
+      for (const b of balances) byBook[b.book] += b.amountPaise;
+
+      // Per-study cost breakdown: completion count + cost/paid/outstanding from
+      // payouts grouped by study + state in one pass.
+      const studyRows = await db
+        .select({ id: studies.id, name: studies.name })
+        .from(studies)
+        .orderBy(desc(studies.createdAt));
+
+      const grouped = await db
+        .select({
+          studyId: completions.studyId,
+          state: payouts.state,
+          count: count(),
+          amountPaise: sql<string>`coalesce(sum(${payouts.amountPaise}), 0)`,
+        })
+        .from(payouts)
+        .innerJoin(completions, eq(payouts.completionId, completions.id))
+        .groupBy(completions.studyId, payouts.state);
+
+      const completionCounts = await db
+        .select({ studyId: completions.studyId, count: count() })
+        .from(completions)
+        .groupBy(completions.studyId);
+      const completionsByStudy = new Map<string, number>(
+        completionCounts.map((r) => [r.studyId, Number(r.count)]),
+      );
+
+      const perStudy = studyRows.map((s) => {
+        let totalCost = 0n;
+        let totalPaid = 0n;
+        let outstanding = 0n;
+        for (const g of grouped) {
+          if (g.studyId !== s.id) continue;
+          const amt = BigInt(g.amountPaise);
+          totalCost += amt;
+          if ((g.state as PayoutState) === SETTLED) totalPaid += amt;
+          else outstanding += amt;
+        }
+        return {
+          studyId: s.id,
+          studyName: s.name,
+          completions: completionsByStudy.get(s.id) ?? 0,
+          totalCostPaise: totalCost,
+          totalPaidPaise: totalPaid,
+          outstandingLiabilityPaise: outstanding,
+        };
+      });
+
+      return { balances, byBook, perStudy };
+    },
+  };
+}
