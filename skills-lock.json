@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "skills": {
+    "design-motion-principles": {
+      "source": "kylezantos/design-motion-principles",
+      "sourceType": "github",
+      "skillPath": "skills/design-motion-principles/SKILL.md",
+      "computedHash": "6410c1844f511249f11f38d30d217cfecf7f595f45a868d74284b6380bab47d7"
+    },
+    "design-taste-frontend": {
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "computedHash": "6d838b246d0e35d0b53f4f23f98ba7a1dd561937e64f7d0c7553b0928e376c3e"
+    },
+    "efficient-fable": {
+      "source": "BuilderIO/skills",
+      "sourceType": "github",
+      "skillPath": "skills/efficient-fable/SKILL.md",
+      "computedHash": "0f92029f08ae7350a9a6655e89a43aff69e1399d64a76267c69f62338e218ac8"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "4eabc66183767153e404b39d1b839b1c37f2d82d86f0a0d7e880a579d8d62336"
+    },
+    "quick-recap": {
+      "source": "BuilderIO/skills",
+      "sourceType": "github",
+      "skillPath": "skills/quick-recap/SKILL.md",
+      "computedHash": "bf44ebbf7a40a09a363ce4df2a4266c18c20780d03782d30408a47c72c819995"
+    },
+    "stay-within-limits": {
+      "source": "BuilderIO/skills",
+      "sourceType": "github",
+      "skillPath": "skills/stay-within-limits/SKILL.md",
+      "computedHash": "6a799245ef7435f15d223be2f06b04a06a5feb74526098649b6263b00c59b3ac"
+    },
+    "visual-plan": {
+      "source": "BuilderIO/skills",
+      "sourceType": "github",
+      "skillPath": "skills/visual-plan/SKILL.md",
+      "computedHash": "1002ea1279790064291935ecfdad0b24289dc400d53f030cbc2265c7fceaf895"
+    },
+    "visual-recap": {
+      "source": "BuilderIO/skills",
+      "sourceType": "github",
+      "skillPath": "skills/visual-recap/SKILL.md",
+      "computedHash": "631872323b6c36b82f6309f3fb65238ffcb48efeed90a5ef52395c6b26c3c938"
+    }
+  }
+}
