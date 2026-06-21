@@ -140,23 +140,26 @@ describe("buildLaunchUrl", () => {
 
 // --- status -----------------------------------------------------------------
 
+// Store that only resolves the ("known", "owner") pair — i.e. a token scoped to
+// its owning participant. Any other (token, participant) returns null.
 function fakeStatusStore(view: AttemptStatusView | null): TaskStatusStore {
   return {
-    async getAttemptStatus(token) {
-      return token === "known" ? view : null;
+    async getAttemptStatus(token, participantId) {
+      return token === "known" && participantId === "owner" ? view : null;
     },
   };
 }
 
 describe("getTaskStatus", () => {
-  it("returns the attempt status + payout state for a known token", async () => {
-    const view: AttemptStatusView = {
-      attemptStatus: "completed",
-      completed: true,
-      amountPaise: 5000n,
-      payoutState: "created",
-    };
-    const res = await getTaskStatus("known", fakeStatusStore(view));
+  const view: AttemptStatusView = {
+    attemptStatus: "completed",
+    completed: true,
+    amountPaise: 5000n,
+    payoutState: "created",
+  };
+
+  it("returns the attempt status + payout state for the owning participant", async () => {
+    const res = await getTaskStatus("known", "owner", fakeStatusStore(view));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.status.completed).toBe(true);
@@ -164,7 +167,15 @@ describe("getTaskStatus", () => {
   });
 
   it("returns unknown_token for an unrecognized token", async () => {
-    const res = await getTaskStatus("nope", fakeStatusStore(null));
+    const res = await getTaskStatus("nope", "owner", fakeStatusStore(null));
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("unknown_token");
+  });
+
+  it("does NOT leak another participant's status by token (IDOR, codex P1)", async () => {
+    // Participant "attacker" knows the real token "known" but it isn't theirs.
+    const res = await getTaskStatus("known", "attacker", fakeStatusStore(view));
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.reason).toBe("unknown_token");

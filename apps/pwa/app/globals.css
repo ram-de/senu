@@ -739,11 +739,19 @@ input.input::placeholder { color: #a39a8d; }
   height: 76px;
   margin: 14px auto 12px;
   border-radius: 50%;
-  border: 3px solid var(--senu-payout);
-  color: var(--senu-payout);
+  /* Default = MAROON "completion verified" stamp. payout-green is reserved for
+     confirmed `paid` money only (§9) and is applied via [data-confirmed] below. */
+  border: 3px solid var(--senu-primary);
+  color: var(--senu-primary);
   display: flex;
   align-items: center;
   justify-content: center;
+  background: rgba(122, 31, 43, 0.05);
+}
+/* CONFIRMED paid → the seal (and only then) earns payout-green (§9). */
+.receipt-inner[data-confirmed="true"] .seal {
+  border-color: var(--senu-payout);
+  color: var(--senu-payout);
   background: rgba(27, 122, 75, 0.05);
 }
 .seal.stamp {
@@ -758,10 +766,14 @@ input.input::placeholder { color: #a39a8d; }
   font-family: var(--senu-font-mono);
   font-size: 8px;
   letter-spacing: 0.14em;
-  color: var(--senu-payout-seal, #0e5235);
+  /* Maroon until paid — payout-green is sacred to confirmed money (§9). */
+  color: var(--senu-primary);
   text-transform: uppercase;
   margin-top: 2px;
   font-weight: 500;
+}
+.receipt-inner[data-confirmed="true"] .seal-verified {
+  color: var(--senu-payout-seal, #0e5235);
 }
 .receipt .amount {
   font-family: var(--senu-font-display);

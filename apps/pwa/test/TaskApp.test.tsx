@@ -140,6 +140,10 @@ describe("PayoutSeal — earned vs paid (DESIGN §5 #1 / §9)", () => {
     const status = screen.getByText(/Money on its way to/);
     // Not confirmed → status line is NOT payout-green (data-confirmed=false).
     expect(status.getAttribute("data-confirmed")).toBe("false");
+    // The SEAL visual itself (border/check/VERIFIED) is gated too (codex P1):
+    // its wrapper is data-confirmed=false, so CSS keeps it MAROON, not green (§9).
+    const sealWrap = screen.getByTestId("payout-seal").closest("[data-confirmed]");
+    expect(sealWrap?.getAttribute("data-confirmed")).toBe("false");
   });
 
   it("reads 'Paid to your UPI' and earns payout-green only when confirmed (§9)", () => {
@@ -148,6 +152,9 @@ describe("PayoutSeal — earned vs paid (DESIGN §5 #1 / §9)", () => {
     );
     const status = screen.getByText("Paid to your UPI");
     expect(status.getAttribute("data-confirmed")).toBe("true");
+    // Only now does the seal visual earn payout-green.
+    const sealWrap = screen.getByTestId("payout-seal").closest("[data-confirmed]");
+    expect(sealWrap?.getAttribute("data-confirmed")).toBe("true");
   });
 });
 

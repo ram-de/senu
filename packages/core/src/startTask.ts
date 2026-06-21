@@ -201,7 +201,17 @@ export interface AttemptStatusView {
 }
 
 export interface TaskStatusStore {
-  getAttemptStatus(token: string): Promise<AttemptStatusView | null>;
+  /**
+   * Resolve attempt status for `token`, but ONLY if the attempt belongs to
+   * `participantId`. Scoping the lookup to the session participant closes an
+   * IDOR: a token is a secret, but possession alone must not let participant A
+   * read participant B's completion/payout state (codex P1). A non-owned or
+   * unknown token returns null (indistinguishable — no token oracle).
+   */
+  getAttemptStatus(
+    token: string,
+    participantId: string,
+  ): Promise<AttemptStatusView | null>;
 }
 
 export type TaskStatusResult =
@@ -210,9 +220,10 @@ export type TaskStatusResult =
 
 export async function getTaskStatus(
   token: string,
+  participantId: string,
   store: TaskStatusStore,
 ): Promise<TaskStatusResult> {
-  const status = await store.getAttemptStatus(token);
+  const status = await store.getAttemptStatus(token, participantId);
   if (!status) return { ok: false, reason: "unknown_token" };
   return { ok: true, status };
 }

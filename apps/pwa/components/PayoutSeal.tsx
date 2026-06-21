@@ -32,12 +32,15 @@ export function PayoutSeal({
       <div className="receipt-screen">
         <div className="receipt">
           <div className="perf" />
-          <div className="receipt-inner">
+          {/* data-confirmed gates payout-green (§9): the seal is a MAROON
+              "completion verified" stamp until the rupees actually land
+              (`paid`), and only then turns payout-green. */}
+          <div className="receipt-inner" data-confirmed={confirmed}>
             <div className="seal stamp" data-testid="payout-seal">
               <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden>
                 <path
                   d="M9 19.5l6.5 6.5L29 11.5"
-                  stroke="#1B7A4B"
+                  stroke="currentColor"
                   strokeWidth="3.2"
                   fill="none"
                   strokeLinecap="round"

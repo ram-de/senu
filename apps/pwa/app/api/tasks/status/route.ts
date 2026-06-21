@@ -26,7 +26,7 @@ export async function GET(request: Request): Promise<Response> {
 
 async function handle(request: Request): Promise<Response> {
   const session = await getSession();
-  if (!session || session.stage !== "participant") {
+  if (!session || session.stage !== "participant" || !session.participantId) {
     return Response.json(
       { ok: false, reason: "no_participant_session" },
       { status: 401 },
@@ -38,7 +38,7 @@ async function handle(request: Request): Promise<Response> {
     return Response.json({ ok: false, reason: "missing_token" }, { status: 400 });
   }
 
-  const result = await getTaskStatus(token, taskStore());
+  const result = await getTaskStatus(token, session.participantId, taskStore());
   if (!result.ok) {
     return Response.json({ ok: false, reason: result.reason }, { status: 404 });
   }

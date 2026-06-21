@@ -213,8 +213,14 @@ function memTaskStore(): MemTaskStore {
       mem.attempts.push({ id, status: "issued", ...input });
       return { id };
     },
-    async getAttemptStatus(token): Promise<AttemptStatusView | null> {
-      const a = mem.attempts.find((x) => x.token === token);
+    async getAttemptStatus(
+      token,
+      participantId,
+    ): Promise<AttemptStatusView | null> {
+      // Scope to the session participant (codex P1 IDOR) — mirror the DB store.
+      const a = mem.attempts.find(
+        (x) => x.token === token && x.participantId === participantId,
+      );
       if (!a) return null;
       const c = mem.completions.find((x) => x.attemptId === a.id);
       return {

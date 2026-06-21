@@ -97,14 +97,24 @@ export function createTaskStore(
     },
 
     // --- TaskStatusStore -------------------------------------------------
-    async getAttemptStatus(token): Promise<AttemptStatusView | null> {
+    async getAttemptStatus(
+      token,
+      participantId,
+    ): Promise<AttemptStatusView | null> {
+      // Scope to the session participant (codex P1 IDOR): a token alone must not
+      // let one participant read another's status. Non-owned/unknown → null.
       const [attempt] = await db
         .select({
           id: attempts.id,
           status: attempts.status,
         })
         .from(attempts)
-        .where(eq(attempts.token, token));
+        .where(
+          and(
+            eq(attempts.token, token),
+            eq(attempts.participantId, participantId),
+          ),
+        );
       if (!attempt) return null;
 
       // The completion (if any) carries the price; the payout carries the state.
