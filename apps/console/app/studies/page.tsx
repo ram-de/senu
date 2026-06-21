@@ -40,6 +40,7 @@ export default async function StudiesPage() {
                 <th>mode</th>
                 <th>arms</th>
                 <th className="num">price</th>
+                <th className="num">target</th>
                 <th className="num">min-time</th>
                 <th>hmac ref</th>
                 <th></th>
@@ -64,6 +65,7 @@ export default async function StudiesPage() {
                       : "—"}
                   </td>
                   <td className="num">{rupees(s.pricePaise)}</td>
+                  <td className="num">{s.targetCompletions ?? "—"}</td>
                   <td className="num">{s.minTimeS}s</td>
                   <td style={{ color: "var(--senu-ink-faint)" }}>
                     {s.hmacSecretRef}

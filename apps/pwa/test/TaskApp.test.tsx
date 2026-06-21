@@ -51,6 +51,53 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
   });
 });
 
+describe("TaskApp — full study greying (build: study budget cap)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({
+            ok: true,
+            tasks: [
+              {
+                studyId: "study_full",
+                title: "Budget Filled Study",
+                pricePaise: 5000,
+                rewardFormatted: "₹50.00",
+                minTimeS: 60,
+                approxMinutes: 1,
+                full: true,
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          ok: true,
+          totalEarnedFormatted: "₹0.00",
+          totalConfirmedFormatted: "₹0.00",
+          entries: [],
+        });
+      }),
+    );
+  });
+
+  it("greys a full card, disables it, shows a Full chip (no reward chip), and a calm notice on tap", async () => {
+    render(<TaskApp tr={tr} name="" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+    const card = screen.getByTestId("task-card") as HTMLButtonElement;
+    // Full → disabled + greyed + "Full" chip, NOT the marigold reward chip.
+    expect(card.disabled).toBe(true);
+    expect(card.getAttribute("data-full")).toBe("true");
+    expect(screen.getByTestId("full-chip").textContent).toContain("Full");
+    expect(screen.queryByTestId("reward-chip")).toBeNull();
+    // A disabled button won't fire onClick; the start() guard also short-circuits.
+    // Assert the card simply never navigates into a brief (stays on the list).
+    fireEvent.click(card);
+    expect(screen.getByTestId("task-card")).toBeTruthy();
+  });
+});
+
 describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
   beforeEach(() => {
     vi.stubGlobal(

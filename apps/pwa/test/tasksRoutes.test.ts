@@ -22,7 +22,21 @@ const fakeStore = {
   getStudyForStart: vi.fn(),
   hasCompletedStudy: vi.fn(async () => false),
   getLiveAttempt: vi.fn(async () => null),
-  createAttempt: vi.fn(async () => ({ id: "attempt_1" })),
+  reserveAttempt: vi.fn(
+    async (input: {
+      token: string;
+      expiresAt: Date;
+    }): Promise<
+      | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+      | { ok: false; reason: "study_full" }
+    > => ({
+      ok: true,
+      id: "attempt_1",
+      token: input.token,
+      expiresAt: input.expiresAt,
+      reused: false,
+    }),
+  ),
   getAttemptStatus: vi.fn(),
   listAvailableStudies: vi.fn(async (): Promise<TaskCard[]> => []),
   listEarnings: vi.fn(async (): Promise<EarningEntry[]> => []),
@@ -44,7 +58,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   fakeStore.hasCompletedStudy.mockResolvedValue(false);
   fakeStore.getLiveAttempt.mockResolvedValue(null);
-  fakeStore.createAttempt.mockResolvedValue({ id: "attempt_1" });
+  fakeStore.reserveAttempt.mockImplementation(
+    async (input: { token: string; expiresAt: Date }) => ({
+      ok: true as const,
+      id: "attempt_1",
+      token: input.token,
+      expiresAt: input.expiresAt,
+      reused: false,
+    }),
+  );
   fakeStore.listAvailableStudies.mockResolvedValue([]);
   fakeStore.listEarnings.mockResolvedValue([]);
 });
@@ -65,6 +87,7 @@ describe("POST /api/tasks/[studyId]/start", () => {
     fakeStore.getStudyForStart.mockResolvedValue({
       id: "study_1",
       taskUrl: "https://decisionlab.click/x",
+      targetCompletions: null,
     });
     const res = await startPost(new Request("http://x"), startCtx("study_1"));
     const body = await res.json();
@@ -87,13 +110,32 @@ describe("POST /api/tasks/[studyId]/start", () => {
     fakeStore.getStudyForStart.mockResolvedValue({
       id: "study_1",
       taskUrl: "https://decisionlab.click/x",
+      targetCompletions: null,
     });
     fakeStore.hasCompletedStudy.mockResolvedValue(true);
     const res = await startPost(new Request("http://x"), startCtx("study_1"));
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body.reason).toBe("already_completed");
-    expect(fakeStore.createAttempt).not.toHaveBeenCalled();
+    expect(fakeStore.reserveAttempt).not.toHaveBeenCalled();
+  });
+
+  it("409s with study_full when the budget cap is reached (no work done)", async () => {
+    session = PARTICIPANT;
+    fakeStore.getStudyForStart.mockResolvedValue({
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/x",
+      targetCompletions: 2,
+    });
+    // The atomic reservation refuses — the study is full.
+    fakeStore.reserveAttempt.mockResolvedValue({
+      ok: false,
+      reason: "study_full",
+    });
+    const res = await startPost(new Request("http://x"), startCtx("study_1"));
+    const body = await res.json();
+    expect(res.status).toBe(409);
+    expect(body.reason).toBe("study_full");
   });
 });
 
@@ -144,16 +186,32 @@ describe("GET /api/tasks/list", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns available tasks with a formatted reward", async () => {
+  it("returns available tasks with a formatted reward + a full flag", async () => {
     session = PARTICIPANT;
     fakeStore.listAvailableStudies.mockResolvedValue([
-      { studyId: "study_1", title: "Split the Loot", pricePaise: 5000n, minTimeS: 60 },
+      {
+        studyId: "study_1",
+        title: "Split the Loot",
+        pricePaise: 5000n,
+        minTimeS: 60,
+        full: false,
+      },
+      {
+        studyId: "study_2",
+        title: "Full Study",
+        pricePaise: 5000n,
+        minTimeS: 60,
+        full: true,
+      },
     ]);
     const res = await listGet();
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.tasks).toHaveLength(1);
+    expect(body.tasks).toHaveLength(2);
     expect(body.tasks[0].rewardFormatted).toBe("₹50.00");
+    expect(body.tasks[0].full).toBe(false);
+    // A full study is flagged so the client greys it / shows "Full".
+    expect(body.tasks[1].full).toBe(true);
   });
 });
 

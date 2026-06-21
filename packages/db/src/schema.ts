@@ -138,6 +138,13 @@ export const studies = pgTable("studies", {
   armField: text("arm_field"),
   armValues: text("arm_values").array(),
   minTimeS: integer("min_time_s").notNull().default(0),
+  // Budget cap (build: study budget cap). The target audience size — the number
+  // of verified completions Sidira is paying for. NULLABLE: null = uncapped (the
+  // pre-cap behaviour). `startTask` reserves a slot at token issuance and refuses
+  // (`study_full`) once `completed + live-issued ≥ target_completions`, so a
+  // student is told "full" BEFORE doing any work, never after. Budget in INK is
+  // derived = target_completions × price_paise (no separate column needed).
+  targetCompletions: integer("target_completions"),
   // Reference (e.g. a secret-manager key id), never the secret itself.
   hmacSecretRef: text("hmac_secret_ref").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })

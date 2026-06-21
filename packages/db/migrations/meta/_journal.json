@@ -36,6 +36,13 @@
       "when": 1782077262205,
       "tag": "0004_high_lester",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1782080288292,
+      "tag": "0005_condemned_starbolt",
+      "breakpoints": true
     }
   ]
 }

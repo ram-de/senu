@@ -190,6 +190,14 @@ export interface OnboardStore {
     participant: CreateParticipantInput,
     consent: Omit<CreateConsentInput, "participantId">,
   ): Promise<{ participantId: string }>;
+  /**
+   * Look up an existing participant by their salted phone hash — the returning
+   * sign-in read. Returns the participant id if a row exists for this phone, or
+   * null for a first-time phone. Used by `/api/otp/verify` to decide whether a
+   * freshly-OTP-verified phone is a RETURNING user (mint a full `participant`
+   * session, skip onboarding) or NEW (stay `verified`, route to onboarding).
+   */
+  getParticipantIdByPhoneHash(phoneHash: string): Promise<string | null>;
 }
 
 /** The DPDP consent copy version this build records (bump when copy changes). */
@@ -206,6 +214,20 @@ export type OnboardResult =
   | { ok: true; participantId: string }
   | { ok: false; errors: ValidationError[] }
   | { ok: false; conflict: "phone" | "vpa" };
+
+/**
+ * Returning-signin lookup (PART A). Given a phone proven by OTP, hash it the same
+ * way onboarding does (salted SHA-256, A7) and check whether a participant already
+ * exists for it. Returns the participant id (returning user) or null (new user).
+ * Pure over the injected store + salt — the route turns this into a session stage.
+ */
+export async function findReturningParticipant(
+  phoneE164: string,
+  deps: { store: OnboardStore; piiSalt: string },
+): Promise<string | null> {
+  const phoneHash = hashPii(phoneE164, deps.piiSalt);
+  return deps.store.getParticipantIdByPhoneHash(phoneHash);
+}
 
 /**
  * The full onboard flow: validate → hash PII → persist participant + consent.

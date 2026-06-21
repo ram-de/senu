@@ -23,6 +23,20 @@ export default async function StudyDetailPage({
   if (!study) notFound();
   const stats = await repo.getStudyStats(studyId);
 
+  // Budget cap (build: study budget cap). Budget is derived = target × price.
+  const capped = stats.targetCompletions !== null;
+  const budgetPaise = capped
+    ? BigInt(stats.targetCompletions as number) * study.pricePaise
+    : null;
+  // Spent = recognized cost so far (one COST txn per completion). Remaining is
+  // budget − spent, floored at 0 so over-recognition never shows negative.
+  const remainingPaise =
+    budgetPaise === null
+      ? null
+      : budgetPaise - stats.totalCostPaise > 0n
+        ? budgetPaise - stats.totalCostPaise
+        : 0n;
+
   return (
     <ConsoleShell
       active="/studies"
@@ -35,6 +49,37 @@ export default async function StudyDetailPage({
       }
     >
       <div className="kpi-strip">
+        <div className="kpi">
+          <div className="k">
+            Filled{" "}
+            {stats.full && (
+              <span className="s-failed" data-testid="study-full-badge">
+                FULL
+              </span>
+            )}
+          </div>
+          <div className="v tnum">
+            {capped
+              ? `${stats.filled} / ${stats.targetCompletions}`
+              : `${stats.filled}`}
+            {!capped && (
+              <span style={{ color: "var(--senu-ink-faint)" }}> · uncapped</span>
+            )}
+          </div>
+        </div>
+        {capped && (
+          <>
+            <div className="kpi">
+              <div className="k">Budget</div>
+              {/* business money → INK */}
+              <div className="v tnum">{rupees(budgetPaise)}</div>
+            </div>
+            <div className="kpi">
+              <div className="k">Budget remaining</div>
+              <div className="v tnum">{rupees(remainingPaise)}</div>
+            </div>
+          </>
+        )}
         <div className="kpi">
           <div className="k">Completions</div>
           <div className="v tnum">{stats.completions}</div>
@@ -105,6 +150,12 @@ export default async function StudyDetailPage({
             <tr>
               <th>min time-on-task</th>
               <td className="tnum">{study.minTimeS}s</td>
+            </tr>
+            <tr>
+              <th>target completions</th>
+              <td className="tnum">
+                {study.targetCompletions ?? "— (uncapped)"}
+              </td>
             </tr>
             <tr>
               <th>arm field / values</th>

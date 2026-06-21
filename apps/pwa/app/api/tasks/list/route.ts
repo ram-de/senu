@@ -34,6 +34,8 @@ export async function GET(): Promise<Response> {
       rewardFormatted: formatPaise(Number(c.pricePaise)),
       minTimeS: c.minTimeS,
       approxMinutes: Math.max(1, Math.round(c.minTimeS / 60)),
+      // Budget full → the card renders greyed/"Full" and can't be started (§cap).
+      full: c.full,
     })),
   });
 }

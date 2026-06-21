@@ -23,6 +23,7 @@ export default function NewStudyPage() {
     setErrors([]);
     const fd = new FormData(e.currentTarget);
     const armValuesRaw = String(fd.get("armValues") ?? "").trim();
+    const targetRaw = String(fd.get("targetCompletions") ?? "").trim();
     const body = {
       name: String(fd.get("name") ?? ""),
       title: String(fd.get("title") ?? ""),
@@ -30,6 +31,8 @@ export default function NewStudyPage() {
       taskUrl: String(fd.get("taskUrl") ?? ""),
       priceRupees: Number(fd.get("priceRupees") ?? 0),
       minTimeS: Number(fd.get("minTimeS") ?? 0),
+      // Optional budget cap — omit the field entirely when blank (= uncapped).
+      ...(targetRaw ? { targetCompletions: Number(targetRaw) } : {}),
       hmacSecretRef: String(fd.get("hmacSecretRef") ?? ""),
       ...(mode === "experiment"
         ? {
@@ -151,6 +154,22 @@ export default function NewStudyPage() {
                 placeholder="60"
                 defaultValue={0}
               />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="targetCompletions">Target completions (optional)</label>
+            <input
+              id="targetCompletions"
+              name="targetCompletions"
+              type="number"
+              step="1"
+              min="1"
+              placeholder="leave blank = uncapped"
+            />
+            <div className="hint">
+              budget cap — verified completions stop at this target audience
+              size; budget = target × payout. Blank means no cap.
             </div>
           </div>
 

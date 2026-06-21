@@ -31,6 +31,8 @@ export interface Task {
   rewardFormatted: string;
   minTimeS: number;
   approxMinutes: number;
+  /** Budget full → greyed card, can't be started (build: study budget cap). */
+  full: boolean;
 }
 
 export interface EarningEntry {
@@ -78,6 +80,8 @@ export function TaskApp({
     entries: EarningEntry[];
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A calm, transient notice (e.g. a study filled up between list-load and start).
+  const [notice, setNotice] = useState<StringKey | null>(null);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -106,14 +110,24 @@ export function TaskApp({
   }, [loadTasks, loadEarnings]);
 
   async function start(task: Task) {
+    // A full study is never startable — guard the client too (the card is greyed,
+    // but a stale tap shouldn't even hit the server).
+    if (task.full) {
+      setNotice("task_full_msg");
+      return;
+    }
     setBusy(true);
+    setNotice(null);
     try {
       const res = await fetch(`/api/tasks/${task.studyId}/start`, {
         method: "POST",
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        // Already completed / no session — refresh the list and bail to it.
+        // The study filled up between list-load and start (race) → calm "full"
+        // message; any other refusal (already completed / no session) just
+        // refreshes the list. Either way we never strand the participant.
+        if (data.reason === "study_full") setNotice("task_full_msg");
         await loadTasks();
         setMode({ kind: "list" });
         return;
@@ -212,7 +226,12 @@ export function TaskApp({
           tr={tr}
           name={name}
           tasks={tasks}
-          onOpen={(task) => setMode({ kind: "brief", task })}
+          notice={notice}
+          onOpen={(task) => {
+            setNotice(null);
+            if (task.full) setNotice("task_full_msg");
+            else setMode({ kind: "brief", task });
+          }}
         />
       ) : (
         <EarningsScreen tr={tr} earnings={earnings} />
@@ -228,11 +247,13 @@ function TasksList({
   tr,
   name,
   tasks,
+  notice,
   onOpen,
 }: {
   tr: (k: StringKey) => string;
   name: string;
   tasks: Task[] | null;
+  notice: StringKey | null;
   onOpen: (t: Task) => void;
 }) {
   return (
@@ -244,6 +265,11 @@ function TasksList({
         {name && <div className="h-sub" style={{ fontSize: 13 }}>{name}</div>}
       </div>
       <div className="scroll app-pad grow" style={{ paddingTop: 4 }}>
+        {notice && (
+          <div className="empty-card" role="status" data-testid="task-notice">
+            {tr(notice)}
+          </div>
+        )}
         {tasks === null ? (
           // Skeleton-first (low-network law, §4) — meaningful layout before data.
           <>
@@ -256,19 +282,34 @@ function TasksList({
           tasks.map((t) => (
             <button
               key={t.studyId}
-              className="task-card"
+              // A full study is greyed + non-interactive — disabled so a student
+              // can't start it (build: study budget cap). Reward chip stays
+              // marigold; no payout-green on these chips (§9).
+              className={`task-card${t.full ? " is-full" : ""}`}
               onClick={() => onOpen(t)}
+              disabled={t.full}
+              aria-disabled={t.full}
               data-testid="task-card"
+              data-full={t.full ? "true" : undefined}
+              style={t.full ? { opacity: 0.55 } : undefined}
             >
               <div className="task-title">{t.title}</div>
               <div className="task-meta">
-                {/* Reward chip in marigold (§2, ≤12%) — never payout-green. */}
-                <span className="pill pill-pay" data-testid="reward-chip">
-                  {t.rewardFormatted}
-                </span>
-                <span className="pill pill-time">
-                  <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
-                </span>
+                {t.full ? (
+                  <span className="pill pill-time" data-testid="full-chip">
+                    {tr("task_full")}
+                  </span>
+                ) : (
+                  <>
+                    {/* Reward chip in marigold (§2, ≤12%) — never payout-green. */}
+                    <span className="pill pill-pay" data-testid="reward-chip">
+                      {t.rewardFormatted}
+                    </span>
+                    <span className="pill pill-time">
+                      <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
+                    </span>
+                  </>
+                )}
               </div>
             </button>
           ))

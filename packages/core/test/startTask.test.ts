@@ -32,14 +32,27 @@ function fakeTaskStore(opts: {
   study?: StartTaskStudy | null;
   completed?: Set<string>; // `${participantId}:${studyId}`
   live?: LiveAttempt | null;
+  /** Pre-existing fill (completed + live-issued) the reservation counts against. */
+  existingFill?: number;
+  /**
+   * Simulate the same-participant reuse the real store does UNDER the lock: the
+   * `getLiveAttempt` pre-check missed (concurrent race), but `reserveAttempt`
+   * finds an existing live attempt and returns it instead of a new slot.
+   */
+  reserveReuse?: LiveAttempt | null;
 }): { store: TaskStore; created: FakeAttempt[] } {
   const created: FakeAttempt[] = [];
   let seq = 0;
   const store: TaskStore = {
     async getStudyForStart(id) {
-      const s = opts.study === undefined
-        ? { id, taskUrl: "https://decisionlab.click/split-the-loot" }
-        : opts.study;
+      const s =
+        opts.study === undefined
+          ? {
+              id,
+              taskUrl: "https://decisionlab.click/split-the-loot",
+              targetCompletions: null,
+            }
+          : opts.study;
       return s && s.id === id ? s : null;
     },
     async hasCompletedStudy(p, s) {
@@ -48,10 +61,37 @@ function fakeTaskStore(opts: {
     async getLiveAttempt() {
       return opts.live ?? null;
     },
-    async createAttempt(input) {
-      const a: FakeAttempt = { id: `attempt_${++seq}`, ...input };
+    async reserveAttempt(input) {
+      // Same-participant reuse UNDER the lock (codex P1): the pre-check missed but
+      // a live attempt exists — return it, write nothing, consume no slot.
+      if (opts.reserveReuse) {
+        return {
+          ok: true,
+          id: opts.reserveReuse.id,
+          token: opts.reserveReuse.token,
+          expiresAt: opts.reserveReuse.expiresAt,
+          reused: true,
+        };
+      }
+      // Mirror the real atomic reservation: a capped study is full when
+      // existingFill + already-created >= target (expired tokens already excluded
+      // by the caller of existingFill). Uncapped inserts unconditionally.
+      if (input.targetCompletions !== null) {
+        const fill = (opts.existingFill ?? 0) + created.length;
+        if (fill >= input.targetCompletions) {
+          return { ok: false, reason: "study_full" };
+        }
+      }
+      const { targetCompletions: _t, now: _n, ...attempt } = input;
+      const a: FakeAttempt = { id: `attempt_${++seq}`, ...attempt };
       created.push(a);
-      return { id: a.id };
+      return {
+        ok: true,
+        id: a.id,
+        token: input.token,
+        expiresAt: input.expiresAt,
+        reused: false,
+      };
     },
   };
   return { store, created };
@@ -60,6 +100,7 @@ function fakeTaskStore(opts: {
 const STUDY: StartTaskStudy = {
   id: "study_1",
   taskUrl: "https://decisionlab.click/split-the-loot",
+  targetCompletions: null,
 };
 
 describe("startTask — token issuance", () => {
@@ -121,6 +162,112 @@ describe("startTask — token issuance", () => {
     expect(res.attemptId).toBe("attempt_live");
     // No new attempt minted.
     expect(created).toHaveLength(0);
+  });
+});
+
+describe("startTask — budget cap reservation (build: study budget cap)", () => {
+  const CAPPED: StartTaskStudy = {
+    id: "study_1",
+    taskUrl: "https://decisionlab.click/split-the-loot",
+    targetCompletions: 2,
+  };
+
+  it("issues normally while the study is under its target (reservation taken)", async () => {
+    const { store, created } = fakeTaskStore({
+      study: CAPPED,
+      existingFill: 1, // 1 of 2 taken; one slot left
+    });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.reused).toBe(false);
+    expect(created).toHaveLength(1);
+  });
+
+  it("refuses (study_full) once filled = target, counting completed + live-issued", async () => {
+    const { store, created } = fakeTaskStore({
+      study: CAPPED,
+      existingFill: 2, // already at target
+    });
+    const res = await startTask(
+      { participantId: "p2", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("study_full");
+    // No reservation written for a full study — the student does no work.
+    expect(created).toHaveLength(0);
+  });
+
+  it("honors a reused reservation: a concurrent same-participant start resumes the existing token, not the minted one (codex P1)", async () => {
+    // getLiveAttempt pre-check misses (race), but reserveAttempt finds the
+    // participant's existing live attempt under the lock and returns it. startTask
+    // MUST surface that persisted token + expiry — the freshly-minted token was
+    // never written, so a launch URL carrying it would 404 at the webhook.
+    const existing: LiveAttempt = {
+      id: "attempt_existing",
+      token: "senu_already_persisted",
+      expiresAt: new Date("2026-06-21T11:00:00Z"),
+    };
+    const { store, created } = fakeTaskStore({
+      study: CAPPED,
+      existingFill: 0,
+      reserveReuse: existing,
+    });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.reused).toBe(true);
+    expect(res.token).toBe("senu_already_persisted");
+    expect(res.attemptId).toBe("attempt_existing");
+    expect(res.expiresAt).toEqual(existing.expiresAt);
+    // Launch URL carries the PERSISTED token, never the minted-but-unwritten one.
+    expect(res.launchUrl).toContain("participant_id=senu_already_persisted");
+    // No new slot burned — the whole point of reuse-under-lock.
+    expect(created).toHaveLength(0);
+  });
+
+  it("the reservation is the guarantee: at N-1, only ONE of two starts issues", async () => {
+    // One slot left (target 2, fill 1). Two starts race the SAME store: the fake
+    // reserveAttempt counts already-created attempts, so the second sees the slot
+    // gone — exactly the atomic count-and-insert the DB does FOR UPDATE.
+    const { store, created } = fakeTaskStore({
+      study: CAPPED,
+      existingFill: 1,
+    });
+    const a = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    const b = await startTask(
+      { participantId: "p2", studyId: "study_1" },
+      store,
+    );
+    expect(a.ok).toBe(true);
+    expect(b.ok).toBe(false);
+    if (!b.ok) expect(b.reason).toBe("study_full");
+    // Exactly one slot consumed — never oversold.
+    expect(created).toHaveLength(1);
+  });
+
+  it("an uncapped (null) study is never full — issues regardless of fill", async () => {
+    const { store, created } = fakeTaskStore({
+      study: STUDY, // targetCompletions: null
+      existingFill: 9999,
+    });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(true);
+    expect(created).toHaveLength(1);
   });
 });
 

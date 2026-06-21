@@ -87,6 +87,9 @@ const en: Dict = {
   tasks_empty: "No tasks right now — we'll notify you on WhatsApp when one's ready.",
   tasks_balance_today: "Today's balance",
   task_time_min: "min",
+  task_full: "Full",
+  task_full_msg:
+    "This one's full — every spot's taken. We'll line up another for you.",
   brief_back: "Back to tasks",
   brief_earn_label: "You'll earn",
   brief_step_1: "The task opens inside Senu — your progress is saved by us.",
@@ -179,6 +182,9 @@ const ta: Dict = {
   tasks_empty: "இப்போது பணிகள் இல்லை — தயாராகும்போது WhatsApp-இல் தெரிவிப்போம்.",
   tasks_balance_today: "இன்றைய இருப்பு",
   task_time_min: "நிமிடம்",
+  task_full: "நிரம்பியது",
+  task_full_msg:
+    "இது நிரம்பிவிட்டது — எல்லா இடங்களும் நிறைந்துவிட்டன. உங்களுக்காக மற்றொன்றை ஏற்பாடு செய்கிறோம்.",
   brief_back: "பணிகளுக்கு திரும்பு",
   brief_earn_label: "நீங்கள் சம்பாதிப்பீர்கள்",
   brief_step_1: "பணி Senu-க்குள் திறக்கும் — உங்கள் முன்னேற்றம் எங்களால் சேமிக்கப்படும்.",

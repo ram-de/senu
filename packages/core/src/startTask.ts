@@ -24,6 +24,13 @@ import { DEFAULT_TOKEN_TTL_MS, issueAttemptToken } from "./tokens.js";
 export interface StartTaskStudy {
   id: string;
   taskUrl: string;
+  /**
+   * The budget cap: max verified completions this study is paying for. `null` =
+   * uncapped (pre-cap behaviour). When set, `startTask` reserves a slot at token
+   * issuance and refuses (`study_full`) once the study is FULL — so a student is
+   * told "full" BEFORE doing any work, never after.
+   */
+  targetCompletions: number | null;
 }
 
 export interface LiveAttempt {
@@ -44,16 +51,58 @@ export interface TaskStore {
     studyId: string,
     now: Date,
   ): Promise<LiveAttempt | null>;
-  /** Persist a freshly-issued `issued` attempt. */
-  createAttempt(input: {
+  /**
+   * ATOMICALLY reserve a slot + persist a freshly-issued `issued` attempt
+   * (build: study budget cap). The store does a count-and-insert in ONE
+   * transaction (the Drizzle impl locks the study row `FOR UPDATE`, counts
+   * `completed + live-issued`, and inserts only if under `targetCompletions`),
+   * so concurrent starts can't oversell the budget — this is the slot
+   * RESERVATION. `targetCompletions === null` means uncapped: insert
+   * unconditionally (pre-cap behaviour, no count). On a full study it returns
+   * `{ ok: false }` and writes NOTHING.
+   *
+   * SAME-PARTICIPANT REUSE IS HANDLED HERE, under the lock: if the participant
+   * already has a live attempt for this study, the store RETURNS IT (reused:true)
+   * instead of inserting a second one. startTask's pre-check (`getLiveAttempt`)
+   * catches the common sequential re-open; this in-transaction re-check closes the
+   * concurrent same-participant race so two near-simultaneous starts can't burn
+   * two budget slots (codex P1).
+   *
+   * Counting uses a GRACE window below `now` (`RESERVATION_GRACE_MS`): an attempt
+   * counts as live-issued if `status = 'issued'` AND `expires_at > now - grace`.
+   * The grace covers the window between an attempt's expiry and the commit of a
+   * completion that was accepted just before expiry — without it, a concurrent
+   * start in that window would see the slot as free and oversell by one when the
+   * in-flight completion lands (codex P0). Truly-abandoned tokens still free their
+   * slot, just `grace` after expiry instead of exactly at it.
+   */
+  reserveAttempt(input: {
     participantId: string;
     studyId: string;
     token: string;
     /** Null at start for a Mode-A experiment (the task declares the arm). */
     arm: string | null;
     expiresAt: Date;
-  }): Promise<{ id: string }>;
+    /** The cap to enforce; null = uncapped (insert unconditionally). */
+    targetCompletions: number | null;
+    /** The current time. The store derives the grace cutoff (now - grace) for
+     * counting live-issued, and uses `now` strictly for the reuse re-check. */
+    now: Date;
+  }): Promise<
+    | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+    | { ok: false; reason: "study_full" }
+  >;
 }
+
+/**
+ * Grace below `now` for counting a slot as still reserved after its token's
+ * expiry. Must exceed the worst-case latency between a completion being ACCEPTED
+ * by `verifyCompletion` (which happens before expiry) and its row COMMITTING — so
+ * a completion racing expiry never lets a concurrent start oversell the budget
+ * (codex P0). 10 minutes dwarfs real commit latency (sub-second) while being
+ * negligible against the 2h token TTL.
+ */
+export const RESERVATION_GRACE_MS = 10 * 60 * 1000;
 
 export interface StartTaskInput {
   participantId: string;
@@ -65,7 +114,10 @@ export interface StartTaskInput {
   randomToken?: () => string;
 }
 
-export type StartTaskReason = "study_not_found" | "already_completed";
+export type StartTaskReason =
+  | "study_not_found"
+  | "already_completed"
+  | "study_full";
 
 export interface StartTaskFailure {
   ok: false;
@@ -156,22 +208,39 @@ export async function startTask(
     ...(input.randomToken ? { randomToken: input.randomToken } : {}),
   });
 
-  const attempt = await store.createAttempt({
+  // ATOMIC reservation (build: study budget cap). The store counts
+  // `completed + live-issued` and inserts the attempt in one transaction, so two
+  // concurrent starts at N-1 can never both reserve the Nth+1 slot. A full study
+  // refuses HERE, at token issuance, before the participant does any work — the
+  // reservation is the guarantee; we never reject a COMPLETED task for being
+  // over-cap (a student who did the work is always paid — see verifyCompletion).
+  // Uncapped (targetCompletions === null) inserts unconditionally, exactly as
+  // before. This also closes the known startTask reuse race (#11): the
+  // count-and-insert is atomic, not a read-before-write guard.
+  const reserved = await store.reserveAttempt({
     participantId: input.participantId,
     studyId: input.studyId,
     token: issued.token,
     arm: null, // Mode A: arm declared by the task at completion (§7.3).
     expiresAt: issued.expiresAt,
+    targetCompletions: study.targetCompletions,
+    now: now(),
   });
 
+  if (!reserved.ok) return { ok: false, reason: reserved.reason };
+
+  // Use the token/expiry the store actually persisted: on a concurrent
+  // same-participant race it may have returned an EXISTING live attempt
+  // (reused) rather than the freshly-minted token, so the launch URL must carry
+  // the persisted token — not `issued.token`, which was never written.
   return {
     ok: true,
-    attemptId: attempt.id,
-    token: issued.token,
-    expiresAt: issued.expiresAt,
+    attemptId: reserved.id,
+    token: reserved.token,
+    expiresAt: reserved.expiresAt,
     taskUrl: study.taskUrl,
-    launchUrl: buildLaunchUrl(study.taskUrl, issued.token, completeBaseUrl),
-    reused: false,
+    launchUrl: buildLaunchUrl(study.taskUrl, reserved.token, completeBaseUrl),
+    reused: reserved.reused,
   };
 }
 
@@ -238,6 +307,14 @@ export interface TaskCard {
   title: string;
   pricePaise: bigint;
   minTimeS: number;
+  /**
+   * True when the study's budget is full (completed + live-issued ≥ target) —
+   * the participant can't start it (build: study budget cap). The card is shown
+   * greyed with a calm "Full" state, never started. Always false for an
+   * uncapped study. The reward chip still renders marigold, never
+   * payout-green (DESIGN §9).
+   */
+  full: boolean;
 }
 
 export interface TaskListStore {
