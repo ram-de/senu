@@ -77,6 +77,33 @@ export const participants = pgTable("participants", {
     .defaultNow(),
 });
 
+// WhatsApp OTP codes (ARCHITECTURE.md A2). The raw 6-digit code is NEVER stored —
+// only its salted hash + expiry + an attempt counter. Keyed by phone_hash (the
+// raw phone never lands here either). One active code per phone (PK on phone_hash).
+export const otpCodes = pgTable("otp_codes", {
+  phoneHash: text("phone_hash").primaryKey(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Per-phone request log for OTP rate-limiting (anti-pump). Append-only; a window
+// query over created_at counts recent requests. Indexed for the window scan.
+export const otpRequests = pgTable(
+  "otp_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    phoneHash: text("phone_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("otp_requests_phone_created_idx").on(t.phoneHash, t.createdAt)],
+);
+
 export const consents = pgTable("consents", {
   id: uuid("id").primaryKey().defaultRandom(),
   participantId: uuid("participant_id")
@@ -277,6 +304,9 @@ export const fraudFlags = pgTable("fraud_flags", {
 export type Participant = typeof participants.$inferSelect;
 export type NewParticipant = typeof participants.$inferInsert;
 export type Consent = typeof consents.$inferSelect;
+export type OtpCode = typeof otpCodes.$inferSelect;
+export type NewOtpCode = typeof otpCodes.$inferInsert;
+export type OtpRequest = typeof otpRequests.$inferSelect;
 export type Study = typeof studies.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;
 export type NewAttempt = typeof attempts.$inferInsert;

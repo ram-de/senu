@@ -1,0 +1,466 @@
+/* Senu participant PWA — onboarding styles.
+ * Tokens + component rules transcribed from design/system/tokens.css and the
+ * participant frames in design/mock/index.html ("The Festival Ledger").
+ * Rules honored: maroon brand, marigold <=12%, payout-green SACRED (NOT used in
+ * onboarding), Anek + Martian Mono, hairline/inset depth (no drop-shadows on
+ * chrome/inputs), 44px+ taps, frequency-gated motion, NO lime anywhere. */
+
+:root {
+  --senu-bg: #FBF9F4;
+  --senu-surface: #FFFFFF;
+  --senu-surface-sunk: #F1EEE6;
+  --senu-ink: #1A1714;
+  --senu-ink-muted: #6B6358;
+  --senu-hairline: rgba(26, 23, 20, 0.10);
+  --senu-primary: #7A1F2B;
+  --senu-primary-press: #5E1620;
+  --senu-accent: #F2A516;          /* marigold — <=12% of screen, never payout */
+  --senu-payout: #1B7A4B;          /* SACRED — confirmed money only (not onboarding) */
+  --senu-error: #C8362A;
+  --senu-warn: #C77A12;
+
+  --senu-font-display: "Anek Latin", "Anek Tamil", system-ui, sans-serif;
+  --senu-font-body: "Anek Latin", "Anek Tamil", "Mukta Malar", system-ui, sans-serif;
+  --senu-font-mono: "Martian Mono", ui-monospace, "SFMono-Regular", monospace;
+  --senu-tnum: "tnum" 1;
+
+  --senu-r-card: 12px;
+  --senu-r-input: 12px;
+  --senu-r-pill: 9999px;
+  --senu-tap-min: 44px;
+  --senu-tap-primary: 56px;
+
+  --senu-dur-instant: 120ms;
+  --senu-ease-quint: cubic-bezier(.22, 1, .36, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--senu-bg);
+  color: var(--senu-ink);
+  font-family: var(--senu-font-body);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Mobile-first single column, thumb-first; centered on larger screens. */
+.app-shell {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--senu-bg);
+}
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.app-pad { padding: 20px; }
+.grow { flex: 1 1 auto; }
+.spacer { margin-top: auto; }
+
+/* maroon header band (OTP, can be reused) */
+.maroon-head {
+  background: var(--senu-primary);
+  color: #fff;
+  padding: 24px 20px 22px;
+  border-radius: 0 0 16px 16px;
+}
+.maroon-head .h-title { color: #fff; }
+.maroon-head .h-sub { color: rgba(255, 255, 255, 0.78); }
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--senu-ink-muted);
+  font-family: var(--senu-font-display);
+}
+.h-title {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 24px;       /* under the 44px / 700 cap */
+  line-height: 1.15;
+  color: var(--senu-ink);
+}
+.h-sub {
+  font-size: 14px;
+  color: var(--senu-ink-muted);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* inputs — sunk wells, hairline, inset (no drop-shadow) */
+.field { margin-top: 16px; }
+.field > label {
+  font-size: 13px;
+  color: var(--senu-ink-muted);
+  font-weight: 500;
+  display: block;
+  margin-bottom: 6px;
+}
+.input, select.input, input.input {
+  width: 100%;
+  height: 48px;
+  border-radius: var(--senu-r-input);
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  box-shadow: inset 0 1px 2px rgba(26, 23, 20, 0.04);
+  padding: 0 14px;
+  font-size: 15px;
+  color: var(--senu-ink);
+  font-family: var(--senu-font-body);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  appearance: none;
+  outline: none;
+}
+input.input::placeholder { color: #a39a8d; }
+.input:focus, input.input:focus, select.input:focus {
+  border-color: var(--senu-primary);
+  box-shadow: inset 0 1px 2px rgba(26, 23, 20, 0.04), 0 0 0 3px rgba(122, 31, 43, 0.12);
+}
+/* Martian Mono for the VPA (machine-verified cue, DESIGN §3/§6) */
+.input.mono {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.phone-prefixed { display: flex; gap: 10px; }
+.phone-prefix {
+  height: 48px;
+  min-width: 56px;
+  border-radius: var(--senu-r-input);
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--senu-font-mono);
+  font-weight: 500;
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+}
+.field-error {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--senu-error);
+  font-weight: 500;
+}
+
+/* primary maroon CTA pill (>=56px) */
+.btn {
+  height: var(--senu-tap-primary);
+  min-height: var(--senu-tap-primary);
+  border-radius: var(--senu-r-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  border: none;
+  width: 100%;
+  text-decoration: none;
+  transition: background var(--senu-dur-instant) var(--senu-ease-quint);
+}
+.btn-primary { background: var(--senu-primary); color: #fff; }
+.btn-primary:active { background: var(--senu-primary-press); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-ghost {
+  background: transparent;
+  color: var(--senu-primary);
+  border: 1px solid var(--senu-hairline);
+}
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--senu-primary);
+  font-family: var(--senu-font-body);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 8px;
+  min-height: var(--senu-tap-min);
+}
+.link-btn:disabled { color: var(--senu-ink-muted); cursor: default; }
+
+/* OTP — six Martian-Mono coin-slot cells, maroon focus ring */
+.otp-cells {
+  display: flex;
+  gap: 9px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.otp-cell {
+  flex: 1;
+  height: 56px;
+  border-radius: 10px;
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+  box-shadow: inset 0 1px 2px rgba(26, 23, 20, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--senu-ink);
+}
+.otp-cell.focus {
+  border-color: var(--senu-primary);
+  box-shadow: inset 0 1px 2px rgba(26, 23, 20, 0.04), 0 0 0 3px rgba(122, 31, 43, 0.14);
+}
+.otp-hidden-input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 1px;
+  height: 1px;
+}
+.resend {
+  font-size: 13px;
+  color: var(--senu-ink-muted);
+  text-align: center;
+  margin-top: 18px;
+  font-weight: 400;
+}
+.resend .t {
+  font-family: var(--senu-font-mono);
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+}
+.trust-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--senu-ink-muted);
+  font-weight: 500;
+}
+
+/* reassurance + razorpay badge + consent (UPI step) */
+.reassure {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--senu-ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--senu-font-display);
+}
+.trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--senu-ink-muted);
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--senu-hairline);
+  background: var(--senu-surface);
+}
+.consent-row {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  cursor: pointer;
+}
+.cbox {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex: 0 0 24px;
+  border: 1.5px solid var(--senu-primary);
+  background: var(--senu-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--senu-dur-instant);
+}
+.cbox.on { background: var(--senu-primary); }
+.consent-row .txt {
+  font-size: 13px;
+  color: var(--senu-ink);
+  line-height: 1.5;
+  font-weight: 400;
+}
+.consent-row .txt b { font-weight: 600; }
+
+/* tick on a valid VPA (maroon — payout-green is reserved for confirmed money) */
+.input-wrap { position: relative; }
+.input.with-tick { padding-right: 44px; }
+.input-tick {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--senu-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* splash */
+.splash {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 24px;
+}
+.splash .wordmark { width: 168px; height: auto; margin-bottom: 6px; }
+.splash .word-ta {
+  font-family: var(--senu-font-display);
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--senu-ink-muted);
+  margin-top: 4px;
+}
+.splash .tag {
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--senu-ink);
+  margin-top: 26px;
+}
+.splash .sub {
+  font-size: 14px;
+  color: var(--senu-ink-muted);
+  margin-top: 4px;
+  font-weight: 400;
+}
+.splash-lang {
+  display: inline-flex;
+  margin-top: 28px;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-pill);
+  overflow: hidden;
+  background: var(--senu-surface);
+}
+.splash-lang button {
+  border: none;
+  background: transparent;
+  padding: 10px 20px;
+  min-height: var(--senu-tap-min);
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--senu-ink-muted);
+  cursor: pointer;
+}
+.splash-lang button.on { background: var(--senu-primary); color: #fff; }
+.splash-foot {
+  padding: 18px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+  font-weight: 400;
+}
+.splash-foot .ta {
+  color: var(--senu-ink);
+  font-family: var(--senu-font-display);
+  font-weight: 500;
+}
+
+/* home (placeholder) */
+.home-head { padding: 20px; }
+.passbook-total {
+  margin: 0 20px;
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card);
+  padding: 16px;
+}
+.passbook-total .lab { font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
+/* Empty state — ₹0 in muted ink, NOT payout-green (no money is confirmed yet). */
+.passbook-total .big {
+  font-family: var(--senu-font-mono);
+  font-weight: 500;
+  font-size: 32px;
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+  line-height: 1;
+  margin-top: 6px;
+}
+.empty-card {
+  margin: 16px 20px 0;
+  border: 1px dashed var(--senu-hairline);
+  border-radius: var(--senu-r-card);
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--senu-ink-muted);
+  font-size: 14px;
+  font-weight: 400;
+  background: var(--senu-surface);
+}
+.bottom-nav {
+  display: flex;
+  align-items: stretch;
+  background: var(--senu-surface);
+  border-top: 1px solid var(--senu-hairline);
+  height: 58px;
+  flex: 0 0 58px;
+}
+.bottom-nav a {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--senu-ink-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+.bottom-nav a.active { color: var(--senu-primary); }
+
+.form-error {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(200, 54, 42, 0.08);
+  border: 1px solid rgba(200, 54, 42, 0.2);
+  color: var(--senu-error);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

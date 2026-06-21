@@ -1,12 +1,8 @@
-import { SENU_TOKENS } from "@senu/ui";
+import { OnboardingFlow } from "../components/OnboardingFlow";
 
-// Placeholder home page only. Participant screens (onboarding, task runner,
-// passbook) are NOT in this PR — see PLAN.md sequencing.
-export default function Home() {
-  return (
-    <main style={{ color: SENU_TOKENS.color.ink, padding: 24 }}>
-      <h1>Senu</h1>
-      <p>Participant PWA — scaffold. Screens land in a later PR.</p>
-    </main>
-  );
+// Participant onboarding PWA (DESIGN.md §8): splash → phone → WhatsApp OTP →
+// college → UPI + DPDP consent/18+ → home placeholder. The flow is a client
+// wizard; the OTP/onboard API routes hold all trust + money logic server-side.
+export default function Page() {
+  return <OnboardingFlow />;
 }
