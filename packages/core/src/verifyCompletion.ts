@@ -94,6 +94,11 @@ export interface NormalizedCompletion {
    * invent a threshold here; wire the z-score when the distribution is captured.
    */
   borderline: boolean;
+  /** The study's BASE payout in paise (build #7), when the study carries it —
+   * the per-study source of truth for the completion's base amount. */
+  basePaise?: bigint;
+  /** The study's EFFORT-BONUS in paise (build #7), when the study carries it. */
+  bonusPaise?: bigint;
 }
 
 export interface VerifySuccess {
@@ -253,6 +258,11 @@ export async function verifyCompletion(
       // No soft borderline signal exists at verify time yet (z-score TODO above);
       // a completion that cleared every hard gate is clean → auto-release bonus.
       borderline: false,
+      // Per-study economics (build #7): the completion pays THIS study's base +
+      // bonus. Undefined when a (test) study record omits them → handler falls
+      // back to the env amounts.
+      ...(study.pricePaise !== undefined ? { basePaise: study.pricePaise } : {}),
+      ...(study.bonusPaise !== undefined ? { bonusPaise: study.bonusPaise } : {}),
     },
   };
 }

@@ -388,7 +388,10 @@ function EarningsScreen({
   } | null;
 }) {
   const entries = earnings?.entries ?? [];
-  const hasConfirmed = entries.some((e) => e.confirmed);
+  // Build #7: base + bonus are independent payout legs — a bonus can settle
+  // before its base. The confirmed-money bar reflects EITHER leg being paid, so
+  // it never hides real confirmed money (which `totalConfirmedFormatted` counts).
+  const hasConfirmed = entries.some((e) => e.confirmed || e.bonus?.confirmed);
   return (
     <>
       <div className="app-pad" style={{ paddingBottom: 6 }}>
@@ -442,8 +445,17 @@ function EarningsScreen({
                     data-testid="tape-bonus-row"
                     data-confirmed={e.bonus.confirmed}
                   >
-                    <span className="tape-seal pending" aria-hidden>
-                      <span className="dot" />
+                    <span
+                      className={`tape-seal${e.bonus.confirmed ? "" : " pending"}`}
+                      aria-hidden
+                    >
+                      {/* Green seal ONLY once the bonus itself settles (§9);
+                          ink dot while held / on its way. */}
+                      {e.bonus.confirmed ? (
+                        <SealCheckIcon />
+                      ) : (
+                        <span className="dot" />
+                      )}
                     </span>
                     <div className="meta">
                       <div className="t">{tr("earnings_bonus")}</div>

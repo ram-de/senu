@@ -87,14 +87,17 @@ export async function handleCompletion(
     return { status: 422, body: { ok: false, reason: verified.reason } };
   }
 
-  // Build #7: the bonus auto-releases on a clean + quality-ok completion (the
-  // predicate scales to many completions — no operator in the clean path); a
-  // borderline one is withheld to the operator queue.
-  const bonusPaise = deps.bonusPaise ?? 0n;
+  // Build #7: pay THIS study's base + effort-bonus. The per-study amounts flow
+  // through verify (`normalized.basePaise/bonusPaise`); the env amounts are only
+  // a fallback for fakes/tests that omit study economics. The bonus auto-releases
+  // on a clean + quality-ok completion (scales to many completions — no operator
+  // in the clean path); a borderline one is withheld to the operator queue.
+  const basePaise = verified.normalized.basePaise ?? deps.amountPaise;
+  const bonusPaise = verified.normalized.bonusPaise ?? deps.bonusPaise ?? 0n;
   const result = await applyCompletion(
     {
       normalized: verified.normalized,
-      basePaise: deps.amountPaise,
+      basePaise,
       bonusPaise,
       bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
       accounts: deps.accounts,

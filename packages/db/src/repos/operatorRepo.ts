@@ -58,6 +58,8 @@ export interface CreateStudyInput {
   mode: StudyMode;
   taskUrl: string;
   pricePaise: bigint;
+  /** Effort-bonus in paise (build #7); 0 ⇒ base-only study. */
+  bonusPaise: bigint;
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
@@ -287,6 +289,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
           mode: input.mode,
           taskUrl: input.taskUrl,
           pricePaise: input.pricePaise,
+          bonusPaise: input.bonusPaise,
           armField: input.armField,
           armValues: input.armValues,
           minTimeS: input.minTimeS,

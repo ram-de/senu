@@ -50,6 +50,15 @@ export interface StudyRecord {
   minTimeS: number;
   /** The HMAC secret material itself (resolved from `hmacSecretRef` upstream). */
   hmacSecret: string;
+  /**
+   * The study's BASE payout in integer paise (build #7). Optional so in-memory
+   * verify fakes may omit it; when present it is the source of truth for the
+   * completion's base amount (the env amount is only a fallback).
+   */
+  pricePaise?: bigint;
+  /** The study's discretionary EFFORT-BONUS in integer paise (build #7). 0/absent
+   * ⇒ base-only. Source of truth for the bonus leg (env is only a fallback). */
+  bonusPaise?: bigint;
 }
 
 export interface AttemptRecord {

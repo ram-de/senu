@@ -29,6 +29,35 @@ describe("study-create handler (build #5)", () => {
     expect(state.studies).toHaveLength(1);
   });
 
+  it("maps the effort-bonus ₹ → bonusPaise, defaulting to 0 when omitted (build #7)", () => {
+    // With a bonus: ₹20 → 2000 paise on the study input.
+    expect(
+      toCreateStudyInput({
+        name: "Split the Loot",
+        title: "Split the Loot",
+        mode: "experiment",
+        taskUrl: "https://decisionlab.click/split-the-loot",
+        priceRupees: 30,
+        bonusRupees: 20,
+        armField: "arm",
+        armValues: ["A", "B"],
+        minTimeS: 60,
+        hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
+      }).bonusPaise,
+    ).toBe(2000n);
+    // Omitted ⇒ base-only study (bonusPaise 0).
+    expect(
+      toCreateStudyInput({
+        name: "Reaction Baseline",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/reaction",
+        priceRupees: 30,
+        minTimeS: 45,
+        hmacSecretRef: "REACTION_HMAC",
+      }).bonusPaise,
+    ).toBe(0n);
+  });
+
   it("creates an experiment with the Mode-A arm contract", async () => {
     const state = emptyState();
     const repo = createFakeOperatorRepo(state);
