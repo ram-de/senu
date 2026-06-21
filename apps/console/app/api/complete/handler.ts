@@ -1,0 +1,109 @@
+import {
+  applyCompletion,
+  verifyCompletion,
+  type ApplyCompletionDeps,
+  type LedgerAccountIds,
+  type VerifyCompletionDeps,
+} from "@senu/core";
+
+/**
+ * Pure completion-webhook handler (ARCHITECTURE.md A1). This is the ONLY
+ * payout/data authority: it runs `verifyCompletion` then, only on success,
+ * `applyCompletion`. A bad signature or any failed check returns 4xx with the
+ * reason and writes NO row and enqueues NO payout. Success returns 200.
+ *
+ * Kept free of Next.js types so it is unit-testable with in-memory fakes and no
+ * DB/network. `route.ts` adapts the real `Request` and wires Drizzle-backed deps.
+ */
+
+export const SIGNATURE_HEADER = "x-senu-signature";
+
+export interface CompletionHandlerDeps {
+  verify: VerifyCompletionDeps;
+  apply: ApplyCompletionDeps;
+  /** Per-completion payout amount in integer paise. */
+  amountPaise: bigint;
+  /** Ledger account ids for the cost txn. */
+  accounts: LedgerAccountIds;
+  now?: () => Date;
+}
+
+export interface HandlerRequest {
+  rawBody: string;
+  signature: string | null;
+}
+
+export interface HandlerResponse {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+export async function handleCompletion(
+  req: HandlerRequest,
+  deps: CompletionHandlerDeps,
+): Promise<HandlerResponse> {
+  if (!req.signature) {
+    return { status: 400, body: { ok: false, reason: "missing_signature" } };
+  }
+
+  const verified = await verifyCompletion(
+    {
+      rawBody: req.rawBody,
+      signature: req.signature,
+      ...(deps.now ? { now: deps.now } : {}),
+    },
+    deps.verify,
+  );
+
+  if (!verified.ok) {
+    // Persist a fraud flag if the verification asked for one. No row, no payout.
+    if (verified.flag) {
+      await deps.apply.completion.flagFraud(
+        verified.flag.attemptId,
+        verified.flag.kind,
+      );
+    }
+    // P2 — close the token oracle. `unknown_token` and `bad_signature` are both
+    // auth-shaped (401) and MUST be indistinguishable in the response body, or a
+    // caller can probe which tokens exist by watching the reason change. Collapse
+    // both to a single opaque `unauthorized` reason. (Internal logging, if added,
+    // may keep `verified.reason` to tell them apart — just not the wire body.)
+    if (
+      verified.reason === "bad_signature" ||
+      verified.reason === "unknown_token"
+    ) {
+      return { status: 401, body: { ok: false, reason: "unauthorized" } };
+    }
+    if (verified.reason === "malformed_body") {
+      return { status: 400, body: { ok: false, reason: verified.reason } };
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  const result = await applyCompletion(
+    {
+      normalized: verified.normalized,
+      amountPaise: deps.amountPaise,
+      accounts: deps.accounts,
+    },
+    deps.apply,
+  );
+
+  // A concurrent duplicate beat the read-before-write guard and lost the unique
+  // race in the DB (P0-2). The money transaction rolled back: no row, no payout.
+  // Surface it like the verify-time duplicate (422), opaque and payout-free.
+  if (result.duplicate) {
+    return { status: 422, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      completionId: result.completionId,
+      payoutId: result.payout.id,
+      payoutState: result.payout.state,
+      payoutCreated: result.payoutCreated,
+    },
+  };
+}
