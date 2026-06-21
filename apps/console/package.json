@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "reconcile": "node --experimental-strip-types scripts/reconcile.ts"
   },
   "dependencies": {
     "@senu/core": "workspace:*",
