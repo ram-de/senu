@@ -34,16 +34,26 @@ export const DEMO_HMAC_SECRET_REF = "SPLIT_THE_LOOT_HMAC";
 /** Default per-completion payout: ₹50 = 5000 paise (DESIGN §7.2 illustrative). */
 export const DEMO_PRICE_PAISE = 5000n;
 
-/** The two Phase-1 ledger accounts applyCompletion needs (A4). */
+/**
+ * The Phase-1 ledger accounts (A4):
+ *  - `cost`   — the expense Senu recognizes per completion.
+ *  - `payout` — the liability owed to the participant until paid.
+ *  - `cash`   — the cash / bank-out source money leaves from when a payout
+ *               settles (build #4). The payout state machine debits the payout
+ *               liability and credits this account on `paid`, and unwinds the
+ *               liability against it on `failed`/`reversed` so the books balance.
+ */
 export const LEDGER_ACCOUNT_SEEDS = [
   { book: "cost" as const, name: "Sidira study cost" },
   { book: "payout" as const, name: "Participant payout liability" },
+  { book: "cash" as const, name: "RazorpayX cash / bank-out" },
 ];
 
 export interface SeedResult {
   studyId: string;
   costAccountId: string;
   payoutAccountId: string;
+  cashAccountId: string;
   /** True when this run inserted the study (false on a re-seed). */
   studyCreated: boolean;
 }
@@ -110,11 +120,12 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
 
   const costAccountId = accountIds.cost;
   const payoutAccountId = accountIds.payout;
-  if (!costAccountId || !payoutAccountId) {
+  const cashAccountId = accountIds.cash;
+  if (!costAccountId || !payoutAccountId || !cashAccountId) {
     throw new Error("ledger accounts missing after seed");
   }
 
-  return { studyId, costAccountId, payoutAccountId, studyCreated };
+  return { studyId, costAccountId, payoutAccountId, cashAccountId, studyCreated };
 }
 
 /** CLI entrypoint: `pnpm --filter @senu/db db:seed`. */
@@ -126,7 +137,8 @@ async function main(): Promise<void> {
   // eslint-disable-next-line no-console
   console.log(
     `[seed] study ${result.studyId} (${result.studyCreated ? "created" : "exists"}) · ` +
-      `cost ${result.costAccountId} · payout ${result.payoutAccountId}`,
+      `cost ${result.costAccountId} · payout ${result.payoutAccountId} · ` +
+      `cash ${result.cashAccountId}`,
   );
 }
 

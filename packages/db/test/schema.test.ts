@@ -12,9 +12,11 @@ import {
   otpCodes,
   participants,
   payoutStateEnum,
+  payouts,
   studies,
   studyModeEnum,
 } from "../src/schema.js";
+import { LEDGER_ACCOUNT_SEEDS } from "../src/seed.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationDir = join(here, "..", "migrations");
@@ -134,6 +136,44 @@ describe("db schema dedup constraints (P0-2)", () => {
     expect(allSql).toContain('CREATE TABLE "otp_codes"');
     expect(allSql).toContain('"code_hash" text NOT NULL');
     expect(allSql).toContain('CREATE TABLE "otp_requests"');
+  });
+});
+
+// Build #4: payout state machine — provider_ref column + the cash/bank-out seed.
+describe("db schema payouts (state machine, build #4)", () => {
+  const cols = getTableColumns(payouts);
+
+  it("payouts carries a nullable provider_ref for the RazorpayX payout id", () => {
+    expect(cols.providerRef.name).toBe("provider_ref");
+    expect(cols.providerRef.notNull).toBe(false);
+  });
+
+  it("idempotency_key stays unique (A6: token-keyed, never double-pay)", () => {
+    expect(cols.idempotencyKey.isUnique).toBe(true);
+    expect(cols.idempotencyKey.notNull).toBe(true);
+  });
+
+  it("the seed introduces the cash/bank-out ledger account for settlement", () => {
+    const cash = LEDGER_ACCOUNT_SEEDS.find((a) => a.book === "cash");
+    expect(cash).toBeDefined();
+    expect(cash!.name).toBe("RazorpayX cash / bank-out");
+    // All three Phase-1 books are seeded: cost, payout, cash.
+    expect(LEDGER_ACCOUNT_SEEDS.map((a) => a.book).sort()).toEqual([
+      "cash",
+      "cost",
+      "payout",
+    ]);
+  });
+
+  it("a migration adds the payouts provider_ref column + state index", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain('ALTER TABLE "payouts" ADD COLUMN "provider_ref" text');
+    expect(allSql).toContain('CREATE INDEX "payouts_state_idx"');
   });
 });
 

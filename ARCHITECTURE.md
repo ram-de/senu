@@ -74,6 +74,79 @@ PHASE 2 — MARKETPLACE BACK OFFICE (only after Sidira ingests real data / exter
 - **#14 export contract** → versioned schema, attempt states, rejected rows, payout states,
   consent version, token lifecycle, export snapshots, reproducibility (ticket #9).
 
+## Payout state machine + durable reconciler (build #4 / #6)
+
+The money-OUT engine. A payout is an async state machine; terminal states arrive
+asynchronously (webhook + reconciler), never synchronously on creation.
+
+```
+created ──processPayout──▶ processing ──┬─ payout.processed ─▶ paid
+  (applyCompletion        (provider.createPayout,             (UTR)
+   wrote payout +          providerRef persisted)        ├─ payout.failed   ─▶ failed
+   ledger COST txn)                                       └─ payout.reversed ─▶ reversed
+```
+
+**Provider seam (`PayoutProvider`).** `createPayout` / `getPayout`, env-selected via
+`SENU_PAYOUT_PROVIDER`. `DevPayoutProvider` is deterministic + no-network (tests +
+local). `RazorpayXPayoutProvider` is the real client (RazorpayX Payouts to a UPI
+fund account), wired only at the app edge with `RAZORPAYX_KEY_ID` /
+`RAZORPAYX_KEY_SECRET` / `RAZORPAYX_ACCOUNT_NUMBER`. **Production HARD-FAILS** if
+real creds are absent — real money never runs on the dev seam (mirrors the build-#2
+`requireSecret` rule). KYC/creds are a founder unblocker; the seam is fully testable
+without them.
+
+**Idempotency (token → key → state guards → webhook replay).**
+- A6: the completion token is the provider idempotency key (Razorpay
+  `X-Payout-Idempotency` header). Same token ⇒ same provider payout, never a second.
+- `processPayout` only acts on a payout in `created` and advances via a
+  state-guarded UPDATE (`WHERE state='created'`); a racing processor gets 0 rows and
+  makes no second provider call.
+- Terminal transitions are monotonic: `applyTerminalTransition` only fires from
+  `processing`, never advances backward, and is a clean no-op on a replayed /
+  out-of-order webhook (same event twice = one settlement).
+
+**Durable queue / reconciler (closes #6, NO new infra — no Redis).** The post-commit
+`payout.process` enqueue is the *fast path*; the **reconciler is the durable
+guarantee**, a re-runnable sweep over the DB (the durable backbone):
+1. **sweep** `created` payouts with no `provider_ref` (a lost enqueue / crash between
+   commit and enqueue / brand-new payout) → `processPayout`. Idempotent via the
+   state guard.
+2. **poll** `processing` payouts via `provider.getPayout` → apply terminal state +
+   settlement. Idempotent + monotonic, so racing the webhook never double-settles.
+
+Triggered by `POST /api/payouts/reconcile` (internal/cron, optional
+`SENU_RECONCILE_TOKEN` bearer guard) and the CLI `pnpm --filter @senu/console
+reconcile`. The webhook `POST /api/payouts/webhook` verifies the Razorpay HMAC
+signature over the **raw body** (`RAZORPAYX_WEBHOOK_SECRET`) before any state change.
+
+**Ledger settlement (A4).** `applyCompletion` posts a COST txn per completion: debit
+`cost`, **credit `payout` liability** (we owe the participant). The terminal then
+settles ONLY when money actually moved:
+- **paid:** debit `payout` liability, **credit `cash` / bank-out** — the money left,
+  so the per-payout liability nets to zero against the real bank outflow. A `paid`
+  claim **without a UTR** is held (no settlement) and the reconciler re-polls — the
+  UTR is the proof the money moved.
+- **failed / reversed:** **ledger no-op.** The money never left, so we post nothing:
+  crediting `cash` would book a *phantom* bank outflow (breaking reconciliation vs the
+  RazorpayX statement) and falsely clear the payable. The earned liability stays
+  **outstanding** for retry / manual resolution; the payout row is terminally
+  `failed`/`reversed` so ops can act. (The machine only allows `processing → reversed`,
+  never `paid → reversed`, so there is never a prior cash settlement to unwind.)
+
+New ledger account introduced: **`cash` book — "RazorpayX cash / bank-out"** (seeded
+idempotently alongside `cost` + `payout`).
+
+**RazorpayX status → state mapping (deviation note).**
+`processed → paid` · `reversed → reversed` · `cancelled|rejected|failed → failed` ·
+`queued|pending|scheduled|processing → processing` · unknown → `processing` (kept
+in-flight, never a premature terminal).
+
+**Assumption — fund account.** The raw VPA is never persisted (A7), so the
+participant's RazorpayX `fund_account_id` is resolved at the edge
+(`resolveFundAccountRef`); Phase-1 wiring uses `RAZORPAYX_FUND_ACCOUNT_ID` as a demo
+handle until per-participant fund-account creation lands in a later build. The dev
+provider ignores the value.
+
 ## Sequencing (codex sequencing fix, adopted)
 
 ```

@@ -269,26 +269,36 @@ export const ledgerBalances = pgTable("ledger_balances", {
 // Payouts (RazorpayX async state machine, A3 #3)
 // ---------------------------------------------------------------------------
 
-export const payouts = pgTable("payouts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  completionId: uuid("completion_id")
-    .notNull()
-    .references(() => completions.id),
-  participantId: uuid("participant_id")
-    .notNull()
-    .references(() => participants.id),
-  amountPaise: bigint("amount_paise", { mode: "bigint" }).notNull(),
-  state: payoutStateEnum("state").notNull().default("created"),
-  utr: text("utr"),
-  // A6: keyed by the completion token so a retry/replay never double-pays.
-  idempotencyKey: text("idempotency_key").notNull().unique(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const payouts = pgTable(
+  "payouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    completionId: uuid("completion_id")
+      .notNull()
+      .references(() => completions.id),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id),
+    amountPaise: bigint("amount_paise", { mode: "bigint" }).notNull(),
+    state: payoutStateEnum("state").notNull().default("created"),
+    utr: text("utr"),
+    // The RazorpayX provider-side payout id, set when the state machine advances
+    // `created → processing` (build #4). Null until the provider has created the
+    // payout; the reconciler polls `getPayout(providerRef)` to advance terminals.
+    providerRef: text("provider_ref"),
+    // A6: keyed by the completion token so a retry/replay never double-pays.
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  // The reconciler sweeps by state (`created` with no providerRef, `processing`
+  // to poll), so index it for those scans (build #6 durable backbone).
+  (t) => [index("payouts_state_idx").on(t.state)],
+);
 
 // ---------------------------------------------------------------------------
 // Fraud flags (cash-grade baseline, #8)
