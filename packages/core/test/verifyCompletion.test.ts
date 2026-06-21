@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checksumPayload, verifyCompletion } from "../src/index.js";
+import {
+  checksumPayload,
+  shouldAutoReleaseBonus,
+  verifyCompletion,
+  type NormalizedCompletion,
+} from "../src/index.js";
 import { createFakeVerifyDeps } from "./fakes.js";
 import { SECRET, makeAttempt, makeBody, makeStudy, signed } from "./builders.js";
 
@@ -243,5 +248,39 @@ describe("verifyCompletion", () => {
     const badBody = makeBody({ token: attempt.token, arm: "Z" });
     const badRes = await verifyCompletion(signed(badBody), deps);
     expect(badRes).toEqual({ ok: false, reason: "arm_invalid" });
+  });
+});
+
+// Build #7: the bonus auto-release predicate. A completion reaching this point has
+// already cleared every HARD gate (attention, duration floor, dedup), so a clean
+// completion normalizes with `borderline: false` and auto-releases the bonus.
+describe("shouldAutoReleaseBonus (build #7)", () => {
+  it("a clean verified completion normalizes borderline:false → auto-release", async () => {
+    const study = makeStudy();
+    const attempt = makeAttempt();
+    const deps = createFakeVerifyDeps({ study, attempt });
+    const res = await verifyCompletion(signed(makeBody({ token: attempt.token })), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.normalized.borderline).toBe(false);
+      expect(shouldAutoReleaseBonus(res.normalized)).toBe(true);
+    }
+  });
+
+  it("a borderline completion withholds the bonus (the operator-review path)", () => {
+    const n: NormalizedCompletion = {
+      attemptId: "a",
+      participantId: "p",
+      studyId: "s",
+      token: "t",
+      arm: null,
+      durationS: 60,
+      attentionPass: true,
+      payloadChecksum: "x",
+      rawPayload: {},
+      deviceFingerprint: null,
+      borderline: true,
+    };
+    expect(shouldAutoReleaseBonus(n)).toBe(false);
   });
 });

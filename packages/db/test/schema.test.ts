@@ -5,18 +5,21 @@ import { getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
   attemptStatusEnum,
+  bonusReviewActionEnum,
+  bonusReviews,
   completions,
   fraudKindEnum,
   ledgerBookEnum,
   ledgerDirectionEnum,
   otpCodes,
   participants,
+  payoutLegEnum,
   payoutStateEnum,
   payouts,
   studies,
   studyModeEnum,
 } from "../src/schema.js";
-import { LEDGER_ACCOUNT_SEEDS } from "../src/seed.js";
+import { DEMO_BONUS_PAISE, LEDGER_ACCOUNT_SEEDS } from "../src/seed.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationDir = join(here, "..", "migrations");
@@ -33,9 +36,10 @@ describe("db schema enums", () => {
     expect(ledgerDirectionEnum.enumValues).toEqual(["debit", "credit"]);
   });
 
-  it("payout states cover the full async state machine", () => {
+  it("payout states cover the full async state machine (incl. held bonus, build #7)", () => {
     expect(payoutStateEnum.enumValues).toEqual([
       "created",
+      "held",
       "approved",
       "processing",
       "paid",
@@ -222,5 +226,69 @@ describe("db schema studies (task-play loop)", () => {
     expect(allSql).toContain(
       'ALTER TABLE "studies" ADD COLUMN "price_paise" bigint NOT NULL',
     );
+  });
+});
+
+// Build #7: effort-bonus split (base + bonus), a held payout state, the payout
+// leg, and the bonus-review audit table.
+describe("db schema effort-bonus (build #7)", () => {
+  const studyCols = getTableColumns(studies);
+  const payoutCols = getTableColumns(payouts);
+  const reviewCols = getTableColumns(bonusReviews);
+
+  it("studies has bonus_paise alongside the existing price_paise (base)", () => {
+    expect(studyCols.bonusPaise.name).toBe("bonus_paise");
+    expect(studyCols.bonusPaise.notNull).toBe(true);
+    // price_paise keeps its meaning — the BASE leg.
+    expect(studyCols.pricePaise.name).toBe("price_paise");
+  });
+
+  it("payouts carries a leg (base/bonus), defaulting base", () => {
+    expect(payoutCols.leg.name).toBe("leg");
+    expect(payoutCols.leg.notNull).toBe(true);
+    expect(payoutLegEnum.enumValues).toEqual(["base", "bonus"]);
+  });
+
+  it("the held state sits between created and approved (no premature settle)", () => {
+    const states = payoutStateEnum.enumValues;
+    expect(states).toContain("held");
+    expect(states.indexOf("held")).toBe(states.indexOf("created") + 1);
+  });
+
+  it("bonus_reviews is an immutable operator audit (approve_bonus / reflag)", () => {
+    expect(bonusReviewActionEnum.enumValues).toEqual([
+      "approve_bonus",
+      "reflag",
+    ]);
+    expect(reviewCols.completionId.notNull).toBe(true);
+    expect(reviewCols.action.notNull).toBe(true);
+    expect(reviewCols.operator.notNull).toBe(true);
+  });
+
+  it("the demo study seeds a positive effort-bonus so the leg is exercised", () => {
+    expect(DEMO_BONUS_PAISE).toBeGreaterThan(0n);
+  });
+
+  it("the migration adds bonus_paise (default 0), the payout leg, and the unique (completion, leg)", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    // Safe on a non-empty studies table: a default-0 nullable-free add (no backfill).
+    expect(allSql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "bonus_paise" bigint DEFAULT 0 NOT NULL',
+    );
+    expect(allSql).toContain(
+      'ALTER TABLE "payouts" ADD COLUMN "leg" "payout_leg" DEFAULT \'base\' NOT NULL',
+    );
+    expect(allSql).toContain(
+      "ADD VALUE 'held'",
+    );
+    expect(allSql).toContain(
+      'CREATE UNIQUE INDEX "payouts_completion_leg_idx"',
+    );
+    expect(allSql).toContain('CREATE TABLE "bonus_reviews"');
   });
 });

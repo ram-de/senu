@@ -43,6 +43,14 @@ export interface EarningEntry {
   payoutState: string | null;
   confirmed: boolean;
   utr: string | null;
+  // Build #7: the effort-bonus leg. `confirmed` is payout-green eligible ONLY
+  // when the bonus settled (§9); `held` = pending operator review (shown in ink).
+  bonus: {
+    amountFormatted: string;
+    payoutState: string | null;
+    confirmed: boolean;
+    held: boolean;
+  } | null;
 }
 
 interface StartedTask {
@@ -402,26 +410,56 @@ function EarningsScreen({
         ) : (
           <div className="tape">
             {entries.map((e) => (
-              <div className="tape-row" key={e.completionId} data-testid="tape-row">
-                <span
-                  className={`tape-seal${e.confirmed ? "" : " pending"}`}
-                  aria-hidden
-                >
-                  {/* Green seal ONLY on confirmed paid money (§9). */}
-                  {e.confirmed ? <SealCheckIcon /> : <span className="dot" />}
-                </span>
-                <div className="meta">
-                  <div className="t">{e.studyTitle}</div>
-                  <div className="d">
-                    {e.confirmed
-                      ? formatWhen(e.verifiedAt)
-                      : `${formatWhen(e.verifiedAt)} · ${tr("earnings_on_its_way")}`}
+              <div key={e.completionId}>
+                <div className="tape-row" data-testid="tape-row">
+                  <span
+                    className={`tape-seal${e.confirmed ? "" : " pending"}`}
+                    aria-hidden
+                  >
+                    {/* Green seal ONLY on confirmed paid money (§9). */}
+                    {e.confirmed ? <SealCheckIcon /> : <span className="dot" />}
+                  </span>
+                  <div className="meta">
+                    <div className="t">{e.studyTitle}</div>
+                    <div className="d">
+                      {e.confirmed
+                        ? formatWhen(e.verifiedAt)
+                        : `${formatWhen(e.verifiedAt)} · ${tr("earnings_on_its_way")}`}
+                    </div>
+                  </div>
+                  {/* Amount: payout-green only when confirmed; muted ink otherwise. */}
+                  <div className={`amt${e.confirmed ? "" : " pending"}`}>
+                    +{e.amountFormatted}
                   </div>
                 </div>
-                {/* Amount: payout-green only when confirmed; muted ink otherwise. */}
-                <div className={`amt${e.confirmed ? "" : " pending"}`}>
-                  +{e.amountFormatted}
-                </div>
+                {/* Build #7: the effort-bonus leg, shown HONESTLY beneath the base.
+                    A held bonus reads "pending review"; a released-but-unpaid bonus
+                    reads "bonus on its way". Bonus rupees go payout-green ONLY when
+                    the bonus itself settles (`confirmed`, §9) — never before. */}
+                {e.bonus && (
+                  <div
+                    className="tape-row bonus-row"
+                    data-testid="tape-bonus-row"
+                    data-confirmed={e.bonus.confirmed}
+                  >
+                    <span className="tape-seal pending" aria-hidden>
+                      <span className="dot" />
+                    </span>
+                    <div className="meta">
+                      <div className="t">{tr("earnings_bonus")}</div>
+                      <div className="d">
+                        {e.bonus.confirmed
+                          ? tr("earnings_available")
+                          : e.bonus.held
+                            ? tr("earnings_bonus_held")
+                            : tr("earnings_bonus_on_its_way")}
+                      </div>
+                    </div>
+                    <div className={`amt${e.bonus.confirmed ? "" : " pending"}`}>
+                      +{e.bonus.amountFormatted}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

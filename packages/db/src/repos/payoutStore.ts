@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type {
   LedgerLeg,
+  PayoutLeg,
   PayoutRecord,
   PayoutState,
   PayoutStore,
@@ -33,6 +34,19 @@ export function createPayoutStore(db: SenuDatabase): PayoutStore {
         .select()
         .from(payouts)
         .where(eq(payouts.providerRef, providerRef));
+      return row ? toRecord(row) : null;
+    },
+
+    async getBonusByCompletion(completionId) {
+      const [row] = await db
+        .select()
+        .from(payouts)
+        .where(
+          and(
+            eq(payouts.completionId, completionId),
+            eq(payouts.leg, "bonus"),
+          ),
+        );
       return row ? toRecord(row) : null;
     },
 
@@ -141,6 +155,7 @@ function toRecord(row: typeof payouts.$inferSelect): PayoutRecord {
     participantId: row.participantId,
     amountPaise: row.amountPaise,
     state: row.state as PayoutState,
+    leg: row.leg as PayoutLeg,
     utr: row.utr,
     idempotencyKey: row.idempotencyKey,
     providerRef: row.providerRef,

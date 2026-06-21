@@ -345,6 +345,8 @@ function memTaskStore(): MemTaskStore {
           verifiedAt: c.verifiedAt,
           payoutState: c.payoutState,
           utr: c.utr,
+          // Build #7: the in-memory dev store has no bonus leg.
+          bonus: null,
         }));
     },
   };

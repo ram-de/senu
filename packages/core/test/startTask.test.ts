@@ -365,6 +365,7 @@ describe("getEarnings — totals + the payout-green rule (§9)", () => {
       verifiedAt: new Date(),
       payoutState: "paid",
       utr: "UTR1",
+      bonus: null,
     },
     {
       completionId: "c2",
@@ -373,6 +374,7 @@ describe("getEarnings — totals + the payout-green rule (§9)", () => {
       verifiedAt: new Date(),
       payoutState: "created", // in-flight — NOT confirmed money
       utr: null,
+      bonus: null,
     },
   ];
 
@@ -389,5 +391,66 @@ describe("getEarnings — totals + the payout-green rule (§9)", () => {
     expect(isPaid("processing")).toBe(false);
     expect(isPaid("failed")).toBe(false);
     expect(isPaid(null)).toBe(false);
+  });
+});
+
+// Build #7 — the effort-bonus in the passbook, honestly (§9).
+describe("getEarnings — base + bonus states (build #7, §9)", () => {
+  it("a HELD bonus is excluded from earned (not yet owed) and never confirmed", async () => {
+    const view = await getEarnings(
+      "p1",
+      fakeEarningsStore([
+        {
+          completionId: "c1",
+          studyTitle: "Split the Loot",
+          amountPaise: 5000n, // base, paid
+          verifiedAt: new Date(),
+          payoutState: "paid",
+          utr: "UTR1",
+          bonus: { amountPaise: 2000n, payoutState: "held", utr: null },
+        },
+      ]),
+    );
+    // Earned = base only (held bonus is potential, not owed). Confirmed = base.
+    expect(view.totalEarnedPaise).toBe(5000n);
+    expect(view.totalConfirmedPaise).toBe(5000n);
+  });
+
+  it("a released-but-unpaid bonus counts toward earned (ink) but NOT confirmed (not green yet)", async () => {
+    const view = await getEarnings(
+      "p1",
+      fakeEarningsStore([
+        {
+          completionId: "c1",
+          studyTitle: "Split the Loot",
+          amountPaise: 5000n,
+          verifiedAt: new Date(),
+          payoutState: "paid",
+          utr: "UTR1",
+          bonus: { amountPaise: 2000n, payoutState: "processing", utr: null },
+        },
+      ]),
+    );
+    expect(view.totalEarnedPaise).toBe(7000n); // base + released bonus (owed)
+    expect(view.totalConfirmedPaise).toBe(5000n); // bonus not paid → not green
+  });
+
+  it("a PAID bonus is the only bonus state that turns green (confirmed)", async () => {
+    const view = await getEarnings(
+      "p1",
+      fakeEarningsStore([
+        {
+          completionId: "c1",
+          studyTitle: "Split the Loot",
+          amountPaise: 5000n,
+          verifiedAt: new Date(),
+          payoutState: "paid",
+          utr: "UTR1",
+          bonus: { amountPaise: 2000n, payoutState: "paid", utr: "UTR2" },
+        },
+      ]),
+    );
+    expect(view.totalEarnedPaise).toBe(7000n);
+    expect(view.totalConfirmedPaise).toBe(7000n); // base + bonus both green
   });
 });

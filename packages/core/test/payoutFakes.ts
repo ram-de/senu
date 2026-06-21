@@ -1,5 +1,6 @@
 import type {
   LedgerLeg,
+  PayoutLeg,
   PayoutRecord,
   PayoutState,
   PayoutStore,
@@ -27,6 +28,7 @@ export interface SeedPayout {
   participantId?: string;
   amountPaise: bigint;
   state?: PayoutState;
+  leg?: PayoutLeg;
   idempotencyKey: string;
   providerRef?: string | null;
   utr?: string | null;
@@ -45,6 +47,7 @@ export function createFakePayoutStore(seed: SeedPayout[] = []): {
       participantId: s.participantId ?? `part_${s.id}`,
       amountPaise: s.amountPaise,
       state: s.state ?? "created",
+      leg: s.leg ?? "base",
       utr: s.utr ?? null,
       idempotencyKey: s.idempotencyKey,
       providerRef: s.providerRef ?? null,
@@ -62,6 +65,14 @@ export function createFakePayoutStore(seed: SeedPayout[] = []): {
     async getByProviderRef(providerRef) {
       for (const p of payouts.values()) {
         if (p.providerRef === providerRef) return { ...p };
+      }
+      return null;
+    },
+    async getBonusByCompletion(completionId) {
+      for (const p of payouts.values()) {
+        if (p.completionId === completionId && p.leg === "bonus") {
+          return { ...p };
+        }
       }
       return null;
     },

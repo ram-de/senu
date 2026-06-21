@@ -119,6 +119,14 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
               payoutState: "paid",
               confirmed: true,
               utr: "UTR1",
+              // Build #7: base paid, but the bonus is HELD for review — it must
+              // render in ink, never payout-green (§9).
+              bonus: {
+                amountFormatted: "₹20.00",
+                payoutState: "held",
+                confirmed: false,
+                held: true,
+              },
             },
             {
               completionId: "c2",
@@ -128,6 +136,7 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
               payoutState: "created",
               confirmed: false,
               utr: null,
+              bonus: null,
             },
           ],
         });
@@ -151,6 +160,18 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
     expect(pendingAmt.className).toContain("pending");
     expect(rows[1]!.querySelector(".tape-seal")!.className).toContain("pending");
     expect(rows[1]!.textContent).toContain("on its way");
+  });
+
+  it("renders a HELD bonus honestly: shown as effort bonus, ink (never green), 'pending review' (§9)", async () => {
+    render(<TaskApp tr={tr} name="" />);
+    fireEvent.click(screen.getByRole("button", { name: /Earnings/ }));
+    const bonusRow = await screen.findByTestId("tape-bonus-row");
+    // It is NOT confirmed → its amount is muted ink, not payout-green.
+    expect(bonusRow.getAttribute("data-confirmed")).toBe("false");
+    expect(bonusRow.querySelector(".amt")!.className).toContain("pending");
+    expect(bonusRow.textContent).toContain("₹20.00");
+    expect(bonusRow.textContent).toContain("Effort bonus");
+    expect(bonusRow.textContent).toContain("pending review");
   });
 });
 

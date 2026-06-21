@@ -16,6 +16,7 @@ function normalized(token: string): NormalizedCompletion {
     payloadChecksum: "sum",
     rawPayload: { choice: "split" },
     deviceFingerprint: "fp_abc",
+    borderline: false,
   };
 }
 
@@ -147,5 +148,107 @@ describe("completionService.applyCompletion", () => {
     expect(taken.completionState.payoutsByKey.size).toBe(0);
     expect(queue.jobsNamed("payout.process")).toHaveLength(1);
     expect(taken.queue.jobs).toHaveLength(0);
+  });
+});
+
+// Build #7 — the base/bonus split at completion time.
+describe("completionService — effort-bonus split (build #7)", () => {
+  it("AUTO-RELEASES the bonus on a clean completion: two cost legs, two created payouts, two jobs", async () => {
+    const { deps, completionState, ledgerState, queue } = createFakeApplyDeps();
+
+    const res = await applyCompletion(
+      {
+        normalized: normalized("tok_clean"),
+        basePaise: 5000n,
+        bonusPaise: 2000n,
+        bonusAutoRelease: true,
+        accounts: ACCOUNTS,
+      },
+      deps,
+    );
+
+    if (res.duplicate) throw new Error("unexpected duplicate");
+    // Base + bonus payouts both created, both `created` (no operator needed).
+    expect(res.payout.state).toBe("created");
+    expect(res.payout.leg).toBe("base");
+    expect(res.bonusReleased).toBe(true);
+    expect(res.bonusPayout?.state).toBe("created");
+    expect(res.bonusPayout?.leg).toBe("bonus");
+    expect(completionState.payoutsByKey.size).toBe(2);
+
+    // Two cost txns (base + bonus) — both balanced. Liability = base + bonus.
+    expect(ledgerState.txns.map((t) => t.kind)).toEqual([
+      "completion_cost",
+      "bonus_cost",
+    ]);
+    expect(ledgerState.balances.get("acct_cost")).toBe(7000n);
+    expect(ledgerState.balances.get("acct_payout")).toBe(-7000n);
+
+    // Both legs enqueued for settlement — scales without an operator.
+    expect(queue.jobsNamed("payout.process")).toHaveLength(2);
+  });
+
+  it("WITHHOLDS the bonus on a flagged completion: base pays, bonus is HELD with NO ledger backing, no bonus job", async () => {
+    const { deps, completionState, ledgerState, queue } = createFakeApplyDeps();
+
+    const res = await applyCompletion(
+      {
+        normalized: normalized("tok_flagged"),
+        basePaise: 5000n,
+        bonusPaise: 2000n,
+        bonusAutoRelease: false, // borderline → withhold
+        accounts: ACCOUNTS,
+      },
+      deps,
+    );
+
+    if (res.duplicate) throw new Error("unexpected duplicate");
+    // Base auto-pays as today.
+    expect(res.payout.state).toBe("created");
+    expect(res.bonusReleased).toBe(false);
+    // The bonus exists but is HELD — awaiting an operator.
+    expect(res.bonusPayout?.state).toBe("held");
+    expect(res.bonusPayout?.leg).toBe("bonus");
+    expect(completionState.payoutsByKey.size).toBe(2);
+
+    // ONLY the base cost txn posted — a held bonus recognizes NO liability (A4).
+    expect(ledgerState.txns.map((t) => t.kind)).toEqual(["completion_cost"]);
+    expect(ledgerState.balances.get("acct_cost")).toBe(5000n);
+    expect(ledgerState.balances.get("acct_payout")).toBe(-5000n);
+
+    // Only the BASE leg is enqueued; a held bonus is never sent to the provider.
+    expect(queue.jobsNamed("payout.process")).toHaveLength(1);
+  });
+
+  it("no bonus leg when the study has no bonus (bonusPaise = 0)", async () => {
+    const { deps, completionState, ledgerState } = createFakeApplyDeps();
+
+    const res = await applyCompletion(
+      {
+        normalized: normalized("tok_nobonus"),
+        basePaise: 5000n,
+        bonusPaise: 0n,
+        bonusAutoRelease: true,
+        accounts: ACCOUNTS,
+      },
+      deps,
+    );
+
+    if (res.duplicate) throw new Error("unexpected duplicate");
+    expect(res.bonusPayout).toBeNull();
+    expect(completionState.payoutsByKey.size).toBe(1);
+    expect(ledgerState.txns).toHaveLength(1);
+  });
+
+  it("the legacy single `amountPaise` alias still maps to the base leg", async () => {
+    const { deps, ledgerState } = createFakeApplyDeps();
+    const res = await applyCompletion(
+      { normalized: normalized("tok_legacy"), amountPaise: 5000n, accounts: ACCOUNTS },
+      deps,
+    );
+    if (res.duplicate) throw new Error("unexpected duplicate");
+    expect(res.payout.amountPaise).toBe(5000n);
+    expect(res.bonusPayout).toBeNull();
+    expect(ledgerState.balances.get("acct_payout")).toBe(-5000n);
   });
 });

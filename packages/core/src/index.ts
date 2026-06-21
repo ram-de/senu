@@ -6,6 +6,7 @@ export * from "./repos.js";
 export * from "./verifyCompletion.js";
 export * from "./completionService.js";
 export * from "./payoutService.js";
+export * from "./bonusReview.js";
 export * from "./payoutWebhook.js";
 export * from "./startTask.js";
 export * from "./otp.js";

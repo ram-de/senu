@@ -31,8 +31,17 @@ export const DEMO_STUDY_NAME = "Split the Loot";
 /** Env var name that holds the demo study's HMAC secret (the REF, not the secret). */
 export const DEMO_HMAC_SECRET_REF = "SPLIT_THE_LOOT_HMAC";
 
-/** Default per-completion payout: ₹50 = 5000 paise (DESIGN §7.2 illustrative). */
+/** Default per-completion BASE payout: ₹50 = 5000 paise (DESIGN §7.2). The base
+ * auto-releases on a clean completion (build #7). */
 export const DEMO_PRICE_PAISE = 5000n;
+
+/**
+ * Default discretionary EFFORT-BONUS: ₹20 = 2000 paise (build #7, DESIGN §7.1
+ * "₹30 base + up to ₹20 bonus" — we keep the existing ₹50 base and add a ₹20
+ * bonus on top so the demo study exercises the gated bonus leg). Auto-releases on
+ * a clean + quality-ok completion; withheld to the operator on a flagged one.
+ */
+export const DEMO_BONUS_PAISE = 2000n;
 
 /**
  * The Phase-1 ledger accounts (A4):
@@ -96,6 +105,13 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
   let studyCreated = false;
   if (existingStudy) {
     studyId = existingStudy.id;
+    // Idempotently ensure the demo study carries the effort-bonus (build #7) even
+    // when it was seeded before this build — a no-op once set. Safe on the live
+    // demo study (the migration defaulted `bonus_paise` to 0).
+    await db
+      .update(studies)
+      .set({ bonusPaise: DEMO_BONUS_PAISE })
+      .where(eq(studies.id, studyId));
   } else {
     const [row] = await db
       .insert(studies)
@@ -110,6 +126,7 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
         armValues: ["A", "B"],
         minTimeS: 60,
         pricePaise: DEMO_PRICE_PAISE,
+        bonusPaise: DEMO_BONUS_PAISE,
         hmacSecretRef: DEMO_HMAC_SECRET_REF,
       })
       .returning({ id: studies.id });

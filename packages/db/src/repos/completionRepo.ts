@@ -91,7 +91,9 @@ export function createCompletionRepo(db: SenuDatabase): CompletionServiceDeps {
                 participantId: input.participantId,
                 amountPaise: input.amountPaise,
                 idempotencyKey: input.idempotencyKey,
-                state: "created",
+                // Build #7: leg + initial state (a withheld bonus inserts `held`).
+                leg: input.leg ?? "base",
+                state: input.state ?? "created",
               })
               .onConflictDoNothing({ target: payouts.idempotencyKey })
               .returning();
@@ -185,6 +187,7 @@ function toPayoutRecord(row: typeof payouts.$inferSelect): PayoutRecord {
     participantId: row.participantId,
     amountPaise: row.amountPaise,
     state: row.state,
+    leg: row.leg,
     utr: row.utr,
     idempotencyKey: row.idempotencyKey,
   };

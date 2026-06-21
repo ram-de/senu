@@ -48,6 +48,8 @@ function buildDeps(): CompletionHandlerDeps {
     verify: createVerifyDeps(db),
     apply,
     amountPaise: BigInt(requireEnv("SENU_COMPLETION_PRICE_PAISE")),
+    // Build #7: the effort-bonus (paise). Optional — absent/0 ⇒ base-only.
+    bonusPaise: BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0"),
     accounts,
   };
 }

@@ -71,7 +71,8 @@ function fakeCompletionDeps(
             completionId: input.completionId,
             participantId: input.participantId,
             amountPaise: input.amountPaise,
-            state: "created",
+            state: input.state ?? "created",
+            leg: input.leg ?? "base",
             utr: null,
             idempotencyKey: input.idempotencyKey,
           };
