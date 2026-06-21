@@ -24,6 +24,13 @@ export const createStudySchema = z
     armField: z.string().trim().min(1).optional(),
     armValues: z.array(z.string().trim().min(1)).optional(),
     minTimeS: z.number().int().nonnegative().default(0),
+    // Budget cap (build: study budget cap). Optional — omitted/null = uncapped.
+    // A positive integer caps verified completions at the target audience size.
+    targetCompletions: z
+      .number()
+      .int()
+      .positive("target completions must be a positive whole number")
+      .optional(),
     hmacSecretRef: z.string().trim().min(1, "hmacSecretRef is required"),
   })
   .superRefine((v, ctx) => {
@@ -60,6 +67,8 @@ export function toCreateStudyInput(body: CreateStudyBody): CreateStudyInput {
     armField: isExperiment ? (body.armField ?? null) : null,
     armValues: isExperiment ? (body.armValues ?? null) : null,
     minTimeS: body.minTimeS,
+    // null = uncapped (the budget cap is optional, build: study budget cap).
+    targetCompletions: body.targetCompletions ?? null,
     hmacSecretRef: body.hmacSecretRef,
   };
 }

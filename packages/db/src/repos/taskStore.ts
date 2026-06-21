@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import type {
   AttemptStatusView,
   EarningEntry,
@@ -33,10 +33,20 @@ export function createTaskStore(
     // --- TaskStore -------------------------------------------------------
     async getStudyForStart(studyId): Promise<StartTaskStudy | null> {
       const [row] = await db
-        .select({ id: studies.id, taskUrl: studies.taskUrl })
+        .select({
+          id: studies.id,
+          taskUrl: studies.taskUrl,
+          targetCompletions: studies.targetCompletions,
+        })
         .from(studies)
         .where(eq(studies.id, studyId));
-      return row ? { id: row.id, taskUrl: row.taskUrl } : null;
+      return row
+        ? {
+            id: row.id,
+            taskUrl: row.taskUrl,
+            targetCompletions: row.targetCompletions,
+          }
+        : null;
     },
 
     async hasCompletedStudy(participantId, studyId): Promise<boolean> {
@@ -80,20 +90,74 @@ export function createTaskStore(
         : null;
     },
 
-    async createAttempt(input): Promise<{ id: string }> {
-      const [row] = await db
-        .insert(attempts)
-        .values({
-          participantId: input.participantId,
-          studyId: input.studyId,
-          token: input.token,
-          arm: input.arm,
-          status: "issued",
-          expiresAt: input.expiresAt,
-        })
-        .returning({ id: attempts.id });
-      if (!row) throw new Error("failed to insert attempt");
-      return { id: row.id };
+    async reserveAttempt(input) {
+      // Uncapped: no budget check — insert unconditionally (pre-cap behaviour).
+      if (input.targetCompletions === null) {
+        const [row] = await db
+          .insert(attempts)
+          .values({
+            participantId: input.participantId,
+            studyId: input.studyId,
+            token: input.token,
+            arm: input.arm,
+            status: "issued",
+            expiresAt: input.expiresAt,
+          })
+          .returning({ id: attempts.id });
+        if (!row) throw new Error("failed to insert attempt");
+        return { ok: true, id: row.id };
+      }
+
+      // Capped: count-and-insert ATOMICALLY. Lock the study row `FOR UPDATE` so
+      // concurrent starts serialize on it — two students at slot N-1 can never
+      // both reserve the Nth+1 slot (race-safe; also closes the #11 reuse race).
+      // FULL when `completed + live-issued >= target`, where live-issued =
+      // `issued` attempts not yet expired (expired issued tokens free the slot).
+      const target = input.targetCompletions;
+      return db.transaction(async (tx) => {
+        // Lock the study row; serializes concurrent reservations on this study.
+        await tx
+          .select({ id: studies.id })
+          .from(studies)
+          .where(eq(studies.id, input.studyId))
+          .for("update");
+
+        const [completedRow] = await tx
+          .select({ value: sql<number>`count(*)::int` })
+          .from(completions)
+          .where(eq(completions.studyId, input.studyId));
+        const completedCount = completedRow?.value ?? 0;
+
+        const [liveRow] = await tx
+          .select({ value: sql<number>`count(*)::int` })
+          .from(attempts)
+          .where(
+            and(
+              eq(attempts.studyId, input.studyId),
+              eq(attempts.status, "issued"),
+              gt(attempts.expiresAt, input.liveNow),
+            ),
+          );
+        const liveIssuedCount = liveRow?.value ?? 0;
+
+        if (completedCount + liveIssuedCount >= target) {
+          return { ok: false, reason: "study_full" as const };
+        }
+
+        const [row] = await tx
+          .insert(attempts)
+          .values({
+            participantId: input.participantId,
+            studyId: input.studyId,
+            token: input.token,
+            arm: input.arm,
+            status: "issued",
+            expiresAt: input.expiresAt,
+          })
+          .returning({ id: attempts.id });
+        if (!row) throw new Error("failed to insert attempt");
+        return { ok: true as const, id: row.id };
+      });
     },
 
     // --- TaskStatusStore -------------------------------------------------
@@ -152,6 +216,7 @@ export function createTaskStore(
           title: studies.title,
           pricePaise: studies.pricePaise,
           minTimeS: studies.minTimeS,
+          targetCompletions: studies.targetCompletions,
         })
         .from(studies)
         .where(
@@ -161,11 +226,53 @@ export function createTaskStore(
         )
         .orderBy(desc(studies.createdAt));
 
+      // Budget-cap fill per study (build: study budget cap): a card is `full`
+      // when completed + live-issued >= target. Counts are computed only for the
+      // capped studies on the feed (uncapped studies are never full). Grouped
+      // counts so the feed marks a full study greyed instead of letting a student
+      // start it and hit study_full after.
+      const cappedIds = rows
+        .filter((r) => r.targetCompletions !== null)
+        .map((r) => r.studyId);
+
+      const fillByStudy = new Map<string, number>();
+      if (cappedIds.length) {
+        const now = new Date();
+        const completedCounts = await db
+          .select({ studyId: completions.studyId, value: count() })
+          .from(completions)
+          .where(inArray(completions.studyId, cappedIds))
+          .groupBy(completions.studyId);
+        const liveCounts = await db
+          .select({ studyId: attempts.studyId, value: count() })
+          .from(attempts)
+          .where(
+            and(
+              inArray(attempts.studyId, cappedIds),
+              eq(attempts.status, "issued"),
+              gt(attempts.expiresAt, now),
+            ),
+          )
+          .groupBy(attempts.studyId);
+        for (const c of completedCounts) {
+          fillByStudy.set(c.studyId, Number(c.value));
+        }
+        for (const l of liveCounts) {
+          fillByStudy.set(
+            l.studyId,
+            (fillByStudy.get(l.studyId) ?? 0) + Number(l.value),
+          );
+        }
+      }
+
       return rows.map((r) => ({
         studyId: r.studyId,
         title: r.title,
         pricePaise: r.pricePaise,
         minTimeS: r.minTimeS,
+        full:
+          r.targetCompletions !== null &&
+          (fillByStudy.get(r.studyId) ?? 0) >= r.targetCompletions,
       }));
     },
 

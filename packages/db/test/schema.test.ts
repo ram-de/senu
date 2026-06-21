@@ -137,6 +137,25 @@ describe("db schema dedup constraints (P0-2)", () => {
     expect(allSql).toContain('"code_hash" text NOT NULL');
     expect(allSql).toContain('CREATE TABLE "otp_requests"');
   });
+
+  it("a migration adds studies.target_completions as a nullable integer (budget cap)", () => {
+    const sc = getTableColumns(studies);
+    expect(sc.targetCompletions.name).toBe("target_completions");
+    // Nullable: null = uncapped (safe on a non-empty studies table).
+    expect(sc.targetCompletions.notNull).toBe(false);
+
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "target_completions" integer',
+    );
+    // No NOT NULL / default → a clean nullable add (no backfill required).
+    expect(allSql).not.toContain('"target_completions" integer NOT NULL');
+  });
 });
 
 // Build #4: payout state machine — provider_ref column + the cash/bank-out seed.

@@ -53,6 +53,58 @@ describe("study-create handler (build #5)", () => {
     expect(res.body.study.armValues).toEqual(["A", "B"]);
   });
 
+  it("accepts an optional target_completions and stores it as the cap", async () => {
+    const state = emptyState();
+    const repo = createFakeOperatorRepo(state);
+    const res = await handleCreateStudy(
+      {
+        name: "Capped Study",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/capped",
+        priceRupees: 50,
+        targetCompletions: 200,
+        hmacSecretRef: "CAPPED_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.body.study.targetCompletions).toBe(200);
+  });
+
+  it("defaults target_completions to null (uncapped) when omitted", async () => {
+    const repo = createFakeOperatorRepo(emptyState());
+    const res = await handleCreateStudy(
+      {
+        name: "Uncapped",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/uncapped",
+        priceRupees: 50,
+        hmacSecretRef: "UNCAPPED_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.body.study.targetCompletions).toBeNull();
+  });
+
+  it("rejects a non-positive / non-integer target_completions (400)", async () => {
+    const repo = createFakeOperatorRepo(emptyState());
+    const res = await handleCreateStudy(
+      {
+        name: "Bad cap",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/x",
+        priceRupees: 50,
+        targetCompletions: 0,
+        hmacSecretRef: "X",
+      },
+      repo,
+    );
+    expect(res.status).toBe(400);
+  });
+
   it("rejects an experiment with no declared arm contract (400)", async () => {
     const repo = createFakeOperatorRepo(emptyState());
     const res = await handleCreateStudy(

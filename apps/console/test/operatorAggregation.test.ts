@@ -24,6 +24,7 @@ function seed(): FakeState {
     armField: "arm",
     armValues: ["A", "B"],
     minTimeS: 60,
+    targetCompletions: null,
     hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
     createdAt: now,
   });
@@ -82,6 +83,36 @@ describe("study stats aggregation", () => {
       stats.payoutsByState.map((p) => [p.state, p.count]),
     );
     expect(states).toEqual({ paid: 1, processing: 1, failed: 1 });
+  });
+
+  it("uncapped study reports filled = completions, target null, full=false", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const stats = await repo.getStudyStats("study_1");
+    expect(stats.targetCompletions).toBeNull();
+    expect(stats.liveIssued).toBe(0);
+    expect(stats.filled).toBe(3); // 3 completions, 0 live-issued
+    expect(stats.full).toBe(false);
+  });
+
+  it("capped study: filled = completed + live-issued; full when filled >= target", async () => {
+    const s = seed();
+    // Cap the study at 4. 3 completions already; add a live-issued attempt → 4.
+    s.studies[0]!.targetCompletions = 4;
+    s.liveAttempts.push({ id: "att_live", studyId: "study_1" });
+    const repo = createFakeOperatorRepo(s);
+    const stats = await repo.getStudyStats("study_1");
+    expect(stats.targetCompletions).toBe(4);
+    expect(stats.completions).toBe(3);
+    expect(stats.liveIssued).toBe(1);
+    expect(stats.filled).toBe(4);
+    expect(stats.full).toBe(true); // 4 >= 4
+
+    // Lower the cap demand: target 5 with the same fill → not full yet.
+    s.studies[0]!.targetCompletions = 5;
+    const repo2 = createFakeOperatorRepo(s);
+    const stats2 = await repo2.getStudyStats("study_1");
+    expect(stats2.filled).toBe(4);
+    expect(stats2.full).toBe(false); // 4 < 5
   });
 });
 

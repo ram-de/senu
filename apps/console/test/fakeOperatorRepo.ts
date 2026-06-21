@@ -30,6 +30,11 @@ export interface FakeCompletion {
   attentionPass: boolean;
   verifiedAt: Date;
 }
+/** A live-issued attempt holding a reserved budget slot (build: study cap). */
+export interface FakeLiveAttempt {
+  id: string;
+  studyId: string;
+}
 export interface FakePayout {
   id: string;
   completionId: string;
@@ -59,6 +64,7 @@ export interface FakeAccount {
 export interface FakeState {
   studies: FakeStudy[];
   completions: FakeCompletion[];
+  liveAttempts: FakeLiveAttempt[];
   payouts: FakePayout[];
   fraud: FakeFraud[];
   accounts: FakeAccount[];
@@ -69,6 +75,7 @@ export function emptyState(): FakeState {
   return {
     studies: [],
     completions: [],
+    liveAttempts: [],
     payouts: [],
     fraud: [],
     accounts: [],
@@ -122,6 +129,7 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
         armField: input.armField,
         armValues: input.armValues,
         minTimeS: input.minTimeS,
+        targetCompletions: input.targetCompletions,
         hmacSecretRef: input.hmacSecretRef,
         // Monotonic createdAt so list ordering is deterministic in tests even
         // when two studies are created in the same millisecond.
@@ -134,6 +142,13 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
       const completions = state.completions.filter(
         (c) => c.studyId === studyId,
       ).length;
+      const liveIssued = state.liveAttempts.filter(
+        (a) => a.studyId === studyId,
+      ).length;
+      const target =
+        state.studies.find((s) => s.id === studyId)?.targetCompletions ?? null;
+      const filled = completions + liveIssued;
+      const full = target !== null && filled >= target;
       const ps = byState(payoutsForStudy(studyId));
       let totalPaid = 0n;
       let outstanding = 0n;
@@ -144,6 +159,10 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
       const totalCost = ps.reduce((a, s) => a + s.amountPaise, 0n);
       return {
         completions,
+        liveIssued,
+        filled,
+        targetCompletions: target,
+        full,
         payoutsByState: ps,
         totalCostPaise: totalCost,
         totalPaidPaise: totalPaid,

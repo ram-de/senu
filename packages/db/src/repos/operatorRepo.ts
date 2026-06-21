@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { SenuDatabase } from "../client.js";
 import {
   attempts,
@@ -45,6 +45,8 @@ export interface StudyListRow {
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
+  /** Budget cap: target verified completions (null = uncapped). */
+  targetCompletions: number | null;
   hmacSecretRef: string;
   createdAt: Date;
 }
@@ -58,6 +60,8 @@ export interface CreateStudyInput {
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
+  /** Budget cap: target verified completions (null = uncapped). */
+  targetCompletions: number | null;
   hmacSecretRef: string;
 }
 
@@ -70,6 +74,18 @@ export interface PayoutsByState {
 
 export interface StudyStats {
   completions: number;
+  /**
+   * Live-issued attempts: `issued` + unexpired. These hold a reserved budget
+   * slot (build: study budget cap) — counted toward "filled" so the console
+   * shows the same fill the cap enforces.
+   */
+  liveIssued: number;
+  /** completed + live-issued — the budget slots taken (the cap's numerator). */
+  filled: number;
+  /** The study's budget cap, or null when uncapped. */
+  targetCompletions: number | null;
+  /** True when `filled >= targetCompletions` (only meaningful when capped). */
+  full: boolean;
   payoutsByState: PayoutsByState[];
   /** Σ of all completion costs recognized for this study (paise). */
   totalCostPaise: bigint;
@@ -184,6 +200,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
       armField: r.armField,
       armValues: r.armValues,
       minTimeS: r.minTimeS,
+      targetCompletions: r.targetCompletions,
       hmacSecretRef: r.hmacSecretRef,
       createdAt: r.createdAt,
     };
@@ -237,6 +254,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
           armField: input.armField,
           armValues: input.armValues,
           minTimeS: input.minTimeS,
+          targetCompletions: input.targetCompletions,
           hmacSecretRef: input.hmacSecretRef,
         })
         .returning();
@@ -249,6 +267,29 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         .select({ value: count() })
         .from(completions)
         .where(eq(completions.studyId, studyId));
+
+      // The study's budget cap + a live-issued count (issued + unexpired) so the
+      // console shows the same "filled" the cap enforces (build: study budget cap).
+      const [studyRow] = await db
+        .select({ targetCompletions: studies.targetCompletions })
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      const targetCompletions = studyRow?.targetCompletions ?? null;
+
+      const [{ value: liveIssued } = { value: 0 }] = await db
+        .select({ value: count() })
+        .from(attempts)
+        .where(
+          and(
+            eq(attempts.studyId, studyId),
+            eq(attempts.status, "issued"),
+            gt(attempts.expiresAt, new Date()),
+          ),
+        );
+
+      const filled = Number(completionCount) + Number(liveIssued);
+      const full =
+        targetCompletions !== null && filled >= targetCompletions;
 
       const byState = await payoutsByStateFor(studyId);
 
@@ -266,6 +307,10 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
 
       return {
         completions: Number(completionCount),
+        liveIssued: Number(liveIssued),
+        filled,
+        targetCompletions,
+        full,
         payoutsByState: byState,
         totalCostPaise: totalCost,
         totalPaidPaise: totalPaid,

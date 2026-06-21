@@ -24,6 +24,13 @@ import { DEFAULT_TOKEN_TTL_MS, issueAttemptToken } from "./tokens.js";
 export interface StartTaskStudy {
   id: string;
   taskUrl: string;
+  /**
+   * The budget cap: max verified completions this study is paying for. `null` =
+   * uncapped (pre-cap behaviour). When set, `startTask` reserves a slot at token
+   * issuance and refuses (`study_full`) once the study is FULL — so a student is
+   * told "full" BEFORE doing any work, never after.
+   */
+  targetCompletions: number | null;
 }
 
 export interface LiveAttempt {
@@ -44,15 +51,32 @@ export interface TaskStore {
     studyId: string,
     now: Date,
   ): Promise<LiveAttempt | null>;
-  /** Persist a freshly-issued `issued` attempt. */
-  createAttempt(input: {
+  /**
+   * ATOMICALLY reserve a slot + persist a freshly-issued `issued` attempt
+   * (build: study budget cap). The store does a count-and-insert in ONE
+   * transaction (the Drizzle impl locks the study row `FOR UPDATE`, counts
+   * `completed + live-issued`, and inserts only if under `targetCompletions`),
+   * so concurrent starts can't oversell the budget — this is the slot
+   * RESERVATION. `targetCompletions === null` means uncapped: insert
+   * unconditionally (pre-cap behaviour, no count). On a full study it returns
+   * `{ ok: false }` and writes NOTHING.
+   *
+   * `liveNow` is the cutoff for counting live-issued attempts: an attempt is
+   * "live" if `status = 'issued'` AND `expires_at > liveNow`, so expired issued
+   * tokens free their slot.
+   */
+  reserveAttempt(input: {
     participantId: string;
     studyId: string;
     token: string;
     /** Null at start for a Mode-A experiment (the task declares the arm). */
     arm: string | null;
     expiresAt: Date;
-  }): Promise<{ id: string }>;
+    /** The cap to enforce; null = uncapped (insert unconditionally). */
+    targetCompletions: number | null;
+    /** Cutoff for "live-issued": issued attempts with expires_at > liveNow count. */
+    liveNow: Date;
+  }): Promise<{ ok: true; id: string } | { ok: false; reason: "study_full" }>;
 }
 
 export interface StartTaskInput {
@@ -65,7 +89,10 @@ export interface StartTaskInput {
   randomToken?: () => string;
 }
 
-export type StartTaskReason = "study_not_found" | "already_completed";
+export type StartTaskReason =
+  | "study_not_found"
+  | "already_completed"
+  | "study_full";
 
 export interface StartTaskFailure {
   ok: false;
@@ -156,17 +183,30 @@ export async function startTask(
     ...(input.randomToken ? { randomToken: input.randomToken } : {}),
   });
 
-  const attempt = await store.createAttempt({
+  // ATOMIC reservation (build: study budget cap). The store counts
+  // `completed + live-issued` and inserts the attempt in one transaction, so two
+  // concurrent starts at N-1 can never both reserve the Nth+1 slot. A full study
+  // refuses HERE, at token issuance, before the participant does any work — the
+  // reservation is the guarantee; we never reject a COMPLETED task for being
+  // over-cap (a student who did the work is always paid — see verifyCompletion).
+  // Uncapped (targetCompletions === null) inserts unconditionally, exactly as
+  // before. This also closes the known startTask reuse race (#11): the
+  // count-and-insert is atomic, not a read-before-write guard.
+  const reserved = await store.reserveAttempt({
     participantId: input.participantId,
     studyId: input.studyId,
     token: issued.token,
     arm: null, // Mode A: arm declared by the task at completion (§7.3).
     expiresAt: issued.expiresAt,
+    targetCompletions: study.targetCompletions,
+    liveNow: now(),
   });
+
+  if (!reserved.ok) return { ok: false, reason: reserved.reason };
 
   return {
     ok: true,
-    attemptId: attempt.id,
+    attemptId: reserved.id,
     token: issued.token,
     expiresAt: issued.expiresAt,
     taskUrl: study.taskUrl,
@@ -238,6 +278,14 @@ export interface TaskCard {
   title: string;
   pricePaise: bigint;
   minTimeS: number;
+  /**
+   * True when the study's budget is full (completed + live-issued ≥ target) —
+   * the participant can't start it (build: study budget cap). The card is shown
+   * greyed with a calm "Full" state, never started. Always false for an
+   * uncapped study. The reward chip still renders marigold, never
+   * payout-green (DESIGN §9).
+   */
+  full: boolean;
 }
 
 export interface TaskListStore {
