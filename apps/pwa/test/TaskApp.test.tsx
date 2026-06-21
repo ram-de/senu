@@ -1,0 +1,161 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TaskApp } from "../components/TaskApp.js";
+import { TaskRunner } from "../components/TaskRunner.js";
+import { PayoutSeal } from "../components/PayoutSeal.js";
+import { translator } from "../lib/i18n.js";
+
+const tr = translator("en");
+
+afterEach(cleanup);
+
+describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
+  beforeEach(() => {
+    // /api/tasks/list returns one task; /api/earnings returns empty.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({
+            ok: true,
+            tasks: [
+              {
+                studyId: "study_1",
+                title: "Split the Loot",
+                pricePaise: 5000,
+                rewardFormatted: "₹50.00",
+                minTimeS: 60,
+                approxMinutes: 1,
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          ok: true,
+          totalEarnedFormatted: "₹0.00",
+          totalConfirmedFormatted: "₹0.00",
+          entries: [],
+        });
+      }),
+    );
+  });
+
+  it("renders a task card with the title and a marigold reward chip", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+    expect(screen.getByText("Split the Loot")).toBeTruthy();
+    const chip = screen.getByTestId("reward-chip");
+    expect(chip.textContent).toContain("₹50");
+    // The reward chip uses the marigold pay-pill class — never payout-green.
+    expect(chip.className).toContain("pill-pay");
+  });
+});
+
+describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({ ok: true, tasks: [] });
+        }
+        return jsonResponse({
+          ok: true,
+          totalEarnedFormatted: "₹90.00",
+          totalConfirmedFormatted: "₹50.00",
+          entries: [
+            {
+              completionId: "c1",
+              studyTitle: "Mock Checkout",
+              amountFormatted: "₹50.00",
+              verifiedAt: new Date().toISOString(),
+              payoutState: "paid",
+              confirmed: true,
+              utr: "UTR1",
+            },
+            {
+              completionId: "c2",
+              studyTitle: "Trust Game",
+              amountFormatted: "₹40.00",
+              verifiedAt: new Date().toISOString(),
+              payoutState: "created",
+              confirmed: false,
+              utr: null,
+            },
+          ],
+        });
+      }),
+    );
+  });
+
+  it("shows the green seal only on confirmed paid rows; in-flight rows render muted", async () => {
+    render(<TaskApp tr={tr} name="" />);
+    // Switch to the Earnings tab.
+    fireEvent.click(screen.getByRole("button", { name: /Earnings/ }));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("tape-row").length).toBe(2),
+    );
+    const rows = screen.getAllByTestId("tape-row");
+    // Paid row: amount NOT muted (payout-green class, no `pending`).
+    const paidAmt = rows[0]!.querySelector(".amt")!;
+    expect(paidAmt.className).not.toContain("pending");
+    // In-flight row: amount muted + "on its way", seal pending (NOT green, §9).
+    const pendingAmt = rows[1]!.querySelector(".amt")!;
+    expect(pendingAmt.className).toContain("pending");
+    expect(rows[1]!.querySelector(".tape-seal")!.className).toContain("pending");
+    expect(rows[1]!.textContent).toContain("on its way");
+  });
+});
+
+describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
+  it("renders the Senu header, the secured iframe, and a calm reward reminder", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    expect(screen.getByText("Split the Loot")).toBeTruthy();
+    expect(screen.getByText(/A SENU TASK · SECURED/)).toBeTruthy();
+    const frame = screen.getByTestId("runner-frame") as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toContain("participant_id=TOK");
+    // Sandboxed first-party iframe (§8.1 / #12).
+    expect(frame.getAttribute("sandbox")).toContain("allow-scripts");
+    // Calm "₹X when you finish" reminder.
+    expect(screen.getByText(/when you finish/)).toBeTruthy();
+  });
+});
+
+describe("PayoutSeal — earned vs paid (DESIGN §5 #1 / §9)", () => {
+  it("confirms EARNED + 'money on its way' when the payout is NOT yet paid (no green status)", () => {
+    render(
+      <PayoutSeal tr={tr} amountFormatted="₹50.00" confirmed={false} onContinue={() => {}} />,
+    );
+    expect(screen.getByTestId("payout-seal")).toBeTruthy();
+    expect(screen.getByTestId("seal-amount").textContent).toContain("₹50");
+    const status = screen.getByText(/Money on its way to/);
+    // Not confirmed → status line is NOT payout-green (data-confirmed=false).
+    expect(status.getAttribute("data-confirmed")).toBe("false");
+  });
+
+  it("reads 'Paid to your UPI' and earns payout-green only when confirmed (§9)", () => {
+    render(
+      <PayoutSeal tr={tr} amountFormatted="₹50.00" confirmed={true} onContinue={() => {}} />,
+    );
+    const status = screen.getByText("Paid to your UPI");
+    expect(status.getAttribute("data-confirmed")).toBe("true");
+  });
+});
+
+function jsonResponse(body: unknown): Response {
+  return {
+    ok: true,
+    async json() {
+      return body;
+    },
+  } as unknown as Response;
+}

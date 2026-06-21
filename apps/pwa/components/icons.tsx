@@ -45,3 +45,69 @@ export function ShieldIcon({ color = "#6B6358", size = 13 }: { color?: string; s
     </svg>
   );
 }
+
+export function ClockIcon({ color = "#6B6358", size = 11 }: { color?: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 11 11" aria-hidden style={{ verticalAlign: -1 }}>
+      <circle cx="5.5" cy="5.5" r="4.8" fill="none" stroke={color} strokeWidth="1" />
+      <path d="M5.5 3v2.7L7 7" stroke={color} strokeWidth="1" fill="none" />
+    </svg>
+  );
+}
+
+export function BackIcon({ color = "#6B6358", size = 14 }: { color?: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden>
+      <path
+        d="M9 1L3 7l6 6"
+        stroke={color}
+        strokeWidth="1.4"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Circular verified-green seal check — only ever rendered on confirmed money (§9). */
+export function SealCheckIcon({ size = 13 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 13 13" aria-hidden style={{ verticalAlign: -2 }}>
+      <circle cx="6.5" cy="6.5" r="5.5" fill="none" stroke="#1B7A4B" strokeWidth="1.4" />
+      <path d="M4 6.5l2 2 3.5-4" stroke="#1B7A4B" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function TasksNavIcon({ active = false }: { active?: boolean }) {
+  const c = "currentColor";
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
+      <rect x="3" y="3" width="6" height="6" rx="1.5" fill={active ? c : "none"} stroke={c} strokeWidth="1.5" />
+      <rect x="11" y="3" width="6" height="6" rx="1.5" fill="none" stroke={c} strokeWidth="1.5" />
+      <rect x="3" y="11" width="6" height="6" rx="1.5" fill="none" stroke={c} strokeWidth="1.5" />
+      <rect x="11" y="11" width="6" height="6" rx="1.5" fill="none" stroke={c} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function EarningsNavIcon({ active = false }: { active?: boolean }) {
+  const c = "currentColor";
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
+      <rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke={c} strokeWidth="1.5" />
+      <circle cx="10" cy="10" r="2.4" fill={active ? c : "none"} stroke={c} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function ProfileNavIcon() {
+  const c = "currentColor";
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
+      <circle cx="10" cy="7" r="3.2" fill="none" stroke={c} strokeWidth="1.5" />
+      <path d="M3.5 17c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5" fill="none" stroke={c} strokeWidth="1.5" />
+    </svg>
+  );
+}

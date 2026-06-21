@@ -1,0 +1,102 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { StringKey } from "../lib/i18n";
+
+/**
+ * Task runner — the in-app browser overlay (DESIGN §8.1). The external task
+ * (decisionlab.click) runs full-screen INSIDE Senu, wrapped by thin Senu chrome:
+ * a header (task name + "A SENU TASK · SECURED" + ✕), a calm count-up timer, and
+ * a footer reminder of the reward "₹X when you finish". Kept QUIET during play
+ * (§5) — no springs, no marigold sweep mid-task.
+ *
+ * Launch tier (ARCHITECTURE.md #12): Phase 1 is FIRST-PARTY iframe only — the
+ * task loads in a full-screen iframe. Completion is server-verified on return
+ * (the S2S HMAC webhook), never page-trusted: closing the overlay or tapping the
+ * "finished" CTA only triggers a status poll; the runner can NEVER pay.
+ */
+export function TaskRunner({
+  tr,
+  title,
+  reward,
+  launchUrl,
+  onClose,
+  onFinished,
+}: {
+  tr: (k: StringKey) => string;
+  title: string;
+  reward: string;
+  launchUrl: string;
+  onClose: () => void;
+  onFinished: () => void;
+}) {
+  const [elapsed, setElapsed] = useState(0);
+  const startRef = useRef(Date.now());
+
+  // Calm count-up timer (instant tick, no spring — §5 frequency-gated).
+  useEffect(() => {
+    const id = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startRef.current) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // A first-party task can postMessage `task_completed` back; honor it as a
+  // RETURN signal only (it still triggers a server poll, never a payout, §8.1).
+  useEffect(() => {
+    function onMessage(e: MessageEvent) {
+      const d = e.data as { type?: string } | undefined;
+      if (d?.type === "task_completed") onFinished();
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [onFinished]);
+
+  return (
+    <main className="screen runner" data-screen="runner" role="dialog" aria-label={title}>
+      {/* Senu overlay header (§8.1) */}
+      <div className="runner-head">
+        <span className="runner-dot" aria-hidden>
+          <span />
+        </span>
+        <div className="runner-id">
+          <div className="t">{title}</div>
+          <div className="sub">{tr("runner_secured")}</div>
+        </div>
+        <span className="runner-timer tnum" aria-label="elapsed">
+          {formatClock(elapsed)}
+        </span>
+        <button className="runner-close" onClick={onClose} aria-label={tr("runner_close")}>
+          ✕
+        </button>
+      </div>
+
+      {/* External task viewport — first-party iframe (§8.1 / #12) */}
+      <iframe
+        className="runner-frame"
+        src={launchUrl}
+        title={title}
+        // Sandboxed: the task runs but cannot navigate Senu or pop dialogs.
+        sandbox="allow-scripts allow-forms allow-same-origin"
+        data-testid="runner-frame"
+      />
+
+      {/* Senu footer — calm reward reminder + a return CTA (no payout here) */}
+      <div className="runner-foot">
+        <div className="runner-reminder">
+          <span className="amt">{reward}</span>{" "}
+          <span className="lab">{tr("runner_reward_reminder")}</span>
+        </div>
+        <button className="btn btn-primary" onClick={onFinished}>
+          {tr("runner_done_cta")}
+        </button>
+        <div className="runner-secured-foot">{tr("runner_progress_saved")}</div>
+      </div>
+    </main>
+  );
+}
+
+function formatClock(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}

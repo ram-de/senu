@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { EarningEntry, TaskCard } from "@senu/core";
+
+/**
+ * Route-level gate tests for the task-play API (build #3). We mock the session +
+ * store seams so the test asserts the ROUTE's contract: a participant session is
+ * required, the right status codes come back, and the start/status/list/earnings
+ * handlers delegate to the core logic. The core logic itself is covered by
+ * @senu/core's startTask.test.ts.
+ */
+
+// --- mocks ----------------------------------------------------------------
+
+let session: { stage: string; phone: string; participantId?: string } | null =
+  null;
+
+vi.mock("../lib/session", () => ({
+  getSession: async () => session,
+}));
+
+const fakeStore = {
+  getStudyForStart: vi.fn(),
+  hasCompletedStudy: vi.fn(async () => false),
+  getLiveAttempt: vi.fn(async () => null),
+  createAttempt: vi.fn(async () => ({ id: "attempt_1" })),
+  getAttemptStatus: vi.fn(),
+  listAvailableStudies: vi.fn(async (): Promise<TaskCard[]> => []),
+  listEarnings: vi.fn(async (): Promise<EarningEntry[]> => []),
+};
+
+vi.mock("../lib/stores", () => ({
+  taskStore: () => fakeStore,
+}));
+
+import { POST as startPost } from "../app/api/tasks/[studyId]/start/route.js";
+import { GET as statusGet } from "../app/api/tasks/status/route.js";
+import { GET as listGet } from "../app/api/tasks/list/route.js";
+import { GET as earningsGet } from "../app/api/earnings/route.js";
+
+const PARTICIPANT = { stage: "participant", phone: "+91", participantId: "p1" };
+
+beforeEach(() => {
+  session = null;
+  vi.clearAllMocks();
+  fakeStore.hasCompletedStudy.mockResolvedValue(false);
+  fakeStore.getLiveAttempt.mockResolvedValue(null);
+  fakeStore.createAttempt.mockResolvedValue({ id: "attempt_1" });
+  fakeStore.listAvailableStudies.mockResolvedValue([]);
+  fakeStore.listEarnings.mockResolvedValue([]);
+});
+
+function startCtx(studyId: string) {
+  return { params: Promise.resolve({ studyId }) };
+}
+
+describe("POST /api/tasks/[studyId]/start", () => {
+  it("401s without a participant session", async () => {
+    session = { stage: "verified", phone: "+91" }; // not yet a participant
+    const res = await startPost(new Request("http://x"), startCtx("study_1"));
+    expect(res.status).toBe(401);
+  });
+
+  it("issues a token (200) for a participant, with the expiry + launch URL", async () => {
+    session = PARTICIPANT;
+    fakeStore.getStudyForStart.mockResolvedValue({
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/x",
+    });
+    const res = await startPost(new Request("http://x"), startCtx("study_1"));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.token).toMatch(/^senu_/);
+    expect(typeof body.expiresAt).toBe("string");
+    expect(body.launchUrl).toContain("participant_id=");
+  });
+
+  it("404s for a study that doesn't exist", async () => {
+    session = PARTICIPANT;
+    fakeStore.getStudyForStart.mockResolvedValue(null);
+    const res = await startPost(new Request("http://x"), startCtx("nope"));
+    expect(res.status).toBe(404);
+  });
+
+  it("409s a study the participant has already completed (no double-start)", async () => {
+    session = PARTICIPANT;
+    fakeStore.getStudyForStart.mockResolvedValue({
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/x",
+    });
+    fakeStore.hasCompletedStudy.mockResolvedValue(true);
+    const res = await startPost(new Request("http://x"), startCtx("study_1"));
+    const body = await res.json();
+    expect(res.status).toBe(409);
+    expect(body.reason).toBe("already_completed");
+    expect(fakeStore.createAttempt).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/tasks/status", () => {
+  it("401s without a participant session", async () => {
+    const res = await statusGet(new Request("http://x/api/tasks/status?token=t"));
+    expect(res.status).toBe(401);
+  });
+
+  it("returns status + payout state for a known token; confirmed=false for non-paid", async () => {
+    session = PARTICIPANT;
+    fakeStore.getAttemptStatus.mockResolvedValue({
+      attemptStatus: "completed",
+      completed: true,
+      amountPaise: 5000n,
+      payoutState: "created",
+    });
+    const res = await statusGet(
+      new Request("http://x/api/tasks/status?token=known"),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.completed).toBe(true);
+    expect(body.payoutState).toBe("created");
+    // created != paid → NOT payout-green (§9).
+    expect(body.confirmed).toBe(false);
+  });
+
+  it("confirmed=true only when the payout state is paid", async () => {
+    session = PARTICIPANT;
+    fakeStore.getAttemptStatus.mockResolvedValue({
+      attemptStatus: "completed",
+      completed: true,
+      amountPaise: 5000n,
+      payoutState: "paid",
+    });
+    const res = await statusGet(
+      new Request("http://x/api/tasks/status?token=known"),
+    );
+    const body = await res.json();
+    expect(body.confirmed).toBe(true);
+  });
+});
+
+describe("GET /api/tasks/list", () => {
+  it("401s without a participant session", async () => {
+    const res = await listGet();
+    expect(res.status).toBe(401);
+  });
+
+  it("returns available tasks with a formatted reward", async () => {
+    session = PARTICIPANT;
+    fakeStore.listAvailableStudies.mockResolvedValue([
+      { studyId: "study_1", title: "Split the Loot", pricePaise: 5000n, minTimeS: 60 },
+    ]);
+    const res = await listGet();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.tasks).toHaveLength(1);
+    expect(body.tasks[0].rewardFormatted).toBe("₹50.00");
+  });
+});
+
+describe("GET /api/earnings", () => {
+  it("401s without a participant session", async () => {
+    const res = await earningsGet();
+    expect(res.status).toBe(401);
+  });
+
+  it("totals from the ledger/payout rows; payout-green only on paid money (§9)", async () => {
+    session = PARTICIPANT;
+    fakeStore.listEarnings.mockResolvedValue([
+      {
+        completionId: "c1",
+        studyTitle: "Mock Checkout",
+        amountPaise: 5000n,
+        verifiedAt: new Date(),
+        payoutState: "paid",
+        utr: "UTR1",
+      },
+      {
+        completionId: "c2",
+        studyTitle: "Trust Game",
+        amountPaise: 4000n,
+        verifiedAt: new Date(),
+        payoutState: "created",
+        utr: null,
+      },
+    ]);
+    const res = await earningsGet();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    // total earned = 9000 paise; confirmed (paid only) = 5000 paise.
+    expect(body.totalEarnedPaise).toBe(9000);
+    expect(body.totalConfirmedPaise).toBe(5000);
+    expect(body.entries[0].confirmed).toBe(true); // paid
+    expect(body.entries[1].confirmed).toBe(false); // created — NOT green
+  });
+});

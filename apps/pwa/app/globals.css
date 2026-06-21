@@ -461,6 +461,446 @@ input.input::placeholder { color: #a39a8d; }
   font-weight: 500;
 }
 
+/* ============================================================
+   TASK LIST (real Home) — DESIGN §6 component 3 / step 5
+   ============================================================ */
+.scroll { overflow-y: auto; }
+
+/* task card — one soft warm shadow permitted on task cards only (§4) */
+.task-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--senu-surface);
+  border-radius: var(--senu-r-card);
+  border: 1px solid rgba(26, 23, 20, 0.05);
+  box-shadow: 0 2px 8px rgba(26, 23, 20, 0.06); /* the ONE permitted soft shadow */
+  padding: 16px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: transform var(--senu-dur-instant) var(--senu-ease-quint);
+}
+.task-card:active { transform: scale(0.99); }
+.task-card .task-title {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--senu-ink);
+  line-height: 1.2;
+}
+.task-card .task-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--senu-r-pill);
+  padding: 4px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--senu-font-display);
+}
+/* reward chip — marigold ink on a faint marigold wash (≤12%, never payout-green) */
+.pill-pay {
+  background: rgba(242, 165, 22, 0.14);
+  color: #9a6a06;
+  font-feature-settings: var(--senu-tnum);
+}
+.pill-time {
+  background: var(--senu-surface-sunk);
+  color: var(--senu-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* skeleton card (low-network law, §4) */
+.task-card-sk {
+  height: 92px;
+  border-radius: var(--senu-r-card);
+  margin-bottom: 12px;
+  background: linear-gradient(90deg, #efeae0, #f6f2ea, #efeae0);
+}
+
+/* ============================================================
+   TASK BRIEF — DESIGN §6 / step 6
+   ============================================================ */
+.brief-head {
+  background: var(--senu-surface);
+  border-radius: 0 0 16px 16px;
+  border-bottom: 1px solid var(--senu-hairline);
+  padding: 16px 20px 20px;
+}
+.brief-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--senu-ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--senu-font-body);
+  cursor: pointer;
+}
+.brief-earn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--senu-hairline);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--senu-surface);
+}
+.brief-earn .k { color: var(--senu-ink-muted); font-weight: 500; font-size: 14px; }
+/* earn figure in marigold ink — NOT payout-green (nothing confirmed yet) */
+.brief-earn .v {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 600;
+  font-size: 18px;
+  color: #9a6a06;
+}
+.brief-steps { margin-top: 16px; }
+.brief-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--senu-ink);
+  font-weight: 400;
+}
+.brief-step .n {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--senu-surface-sunk);
+  color: var(--senu-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  flex: 0 0 22px;
+}
+
+/* ============================================================
+   TASK RUNNER — in-app overlay (DESIGN §8.1). QUIET during play (§5).
+   ============================================================ */
+.runner { background: var(--senu-surface-sunk); }
+.runner-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 14px;
+  background: var(--senu-surface);
+  border-bottom: 1px solid var(--senu-hairline);
+}
+.runner-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--senu-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+}
+.runner-dot > span { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.runner-id { flex: 1; min-width: 0; line-height: 1.25; }
+.runner-id .t {
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--senu-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.runner-id .sub {
+  font-family: var(--senu-font-mono);
+  font-size: 8.5px;
+  color: var(--senu-ink-muted);
+  letter-spacing: 0.12em;
+}
+.runner-timer {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-size: 12px;
+  color: var(--senu-ink);
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  border-radius: 99px;
+  padding: 4px 10px;
+}
+.runner-close {
+  background: none;
+  border: none;
+  font-size: 17px;
+  color: var(--senu-ink-muted);
+  cursor: pointer;
+  min-width: var(--senu-tap-min);
+  min-height: var(--senu-tap-min);
+}
+.runner-frame { flex: 1 1 auto; width: 100%; border: 0; background: var(--senu-surface); }
+.runner-foot {
+  padding: 12px 14px;
+  background: var(--senu-surface);
+  border-top: 1px solid var(--senu-hairline);
+}
+.runner-reminder { text-align: center; margin-bottom: 10px; }
+/* calm reward reminder — marigold ink, not payout-green */
+.runner-reminder .amt {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 600;
+  color: #9a6a06;
+}
+.runner-reminder .lab { font-size: 13px; color: var(--senu-ink-muted); font-weight: 500; }
+.runner-secured-foot {
+  text-align: center;
+  margin-top: 8px;
+  font-family: var(--senu-font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--senu-ink-muted);
+}
+
+/* ============================================================
+   CHECKING YOUR WORK (DESIGN §8.1 — "checking…" → resolved)
+   ============================================================ */
+.checking {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 24px;
+  gap: 14px;
+}
+.checking-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid var(--senu-surface-sunk);
+  border-top-color: var(--senu-primary);
+  animation: senu-spin 0.8s linear infinite;
+}
+@keyframes senu-spin { to { transform: rotate(360deg); } }
+.checking-title {
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--senu-ink);
+}
+.checking-sub { font-size: 14px; color: var(--senu-ink-muted); font-weight: 400; }
+
+/* ============================================================
+   PAYOUT SEAL + RECEIPT (DESIGN §5 #1 / §6) — 4px sharp corners, perforated top
+   ============================================================ */
+.receipt-screen {
+  flex: 1;
+  background: var(--senu-bg);
+  padding: 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.receipt {
+  background: var(--senu-surface);
+  width: 100%;
+  border-radius: 4px; /* sharp ledger corners — breaks the 12px scale (§4) */
+  border: 1px solid var(--senu-hairline);
+  position: relative;
+  padding: 0 0 18px;
+  /* NO drop-shadow — receipt is hairline only (§4 / refuse list §9) */
+}
+.perf {
+  height: 12px;
+  background: radial-gradient(
+      circle at 6px 12px,
+      transparent 5px,
+      var(--senu-surface) 5.5px
+    )
+    0 0 / 12px 12px repeat-x;
+  background-color: var(--senu-bg);
+  border-radius: 4px 4px 0 0;
+}
+.receipt-inner { padding: 4px 22px 0; text-align: center; }
+.seal {
+  width: 76px;
+  height: 76px;
+  margin: 14px auto 12px;
+  border-radius: 50%;
+  border: 3px solid var(--senu-payout);
+  color: var(--senu-payout);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(27, 122, 75, 0.05);
+}
+.seal.stamp {
+  animation: sealStamp 280ms var(--senu-ease-quint) both;
+}
+@keyframes sealStamp {
+  0% { transform: scale(1.15); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.seal-verified {
+  font-family: var(--senu-font-mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--senu-payout-seal, #0e5235);
+  text-transform: uppercase;
+  margin-top: 2px;
+  font-weight: 500;
+}
+.receipt .amount {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 32px; /* under the 44px cap (§3) */
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+  line-height: 1.1;
+  margin-top: 4px;
+}
+/* "money on its way" vs "Paid" — ink, NOT green, until the rupees actually land */
+.seal-status {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--senu-ink-muted);
+  font-weight: 500;
+}
+/* a CONFIRMED paid seal earns payout-green on the status line (§9) */
+.seal-status[data-confirmed="true"] {
+  color: var(--senu-payout);
+  font-weight: 600;
+}
+
+/* ============================================================
+   EARNINGS / PASSBOOK TAPE (DESIGN §6 component 4 / step 9)
+   ============================================================ */
+.passbook-total {
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card);
+  padding: 16px;
+}
+.passbook-total .lab { font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
+/* TOTAL EARNED in ink — payout-green reserved for confirmed `paid` only (§9) */
+.passbook-total .big {
+  font-family: var(--senu-font-mono);
+  font-weight: 500;
+  font-size: 32px;
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+  line-height: 1;
+  margin-top: 6px;
+}
+.tape {
+  margin-top: 16px;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card);
+  overflow: hidden;
+  background: var(--senu-surface);
+}
+.tape-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.tape-row + .tape-row { border-top: 1px solid var(--senu-hairline); }
+.tape-seal {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--senu-payout);
+  color: var(--senu-payout);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 26px;
+}
+/* an in-flight (not-yet-paid) entry: muted ring + dot, NEVER the green seal (§9) */
+.tape-seal.pending {
+  border-color: var(--senu-hairline);
+  color: var(--senu-ink-muted);
+}
+.tape-seal.pending .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--senu-ink-muted);
+  opacity: 0.5;
+}
+.tape-row .meta { flex: 1; min-width: 0; }
+.tape-row .meta .t {
+  font-size: 14px;
+  color: var(--senu-ink);
+  font-weight: 500;
+  font-family: var(--senu-font-display);
+}
+.tape-row .meta .d {
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+  font-feature-settings: var(--senu-tnum);
+  margin-top: 2px;
+}
+/* amount: payout-green ONLY when confirmed; muted ink for in-flight (§9) */
+.tape-row .amt {
+  font-family: var(--senu-font-mono);
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--senu-payout);
+  font-feature-settings: var(--senu-tnum);
+}
+.tape-row .amt.pending { color: var(--senu-ink-muted); }
+
+/* persistent balance bar — confirmed money only, so payout-green is honest here */
+.balance-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 20px;
+  background: var(--senu-surface);
+  border-top: 1px solid var(--senu-hairline);
+}
+.balance-bar .lab { font-size: 11px; color: var(--senu-ink-muted); font-weight: 500; }
+.balance-bar .amt {
+  font-family: var(--senu-font-mono);
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--senu-payout);
+  font-feature-settings: var(--senu-tnum);
+}
+.balance-bar .seal-mini { display: inline-flex; vertical-align: -2px; margin-right: 4px; }
+
+/* bottom nav buttons (real, tappable) */
+.bottom-nav button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--senu-ink-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--senu-font-body);
+  font-weight: 500;
+}
+.bottom-nav button.active { color: var(--senu-primary); }
+.bottom-nav button:disabled { opacity: 0.5; cursor: default; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+  /* Seal crossfades instead of stamping (§5 reduced-motion). */
+  .seal.stamp { opacity: 1; transform: none; }
 }

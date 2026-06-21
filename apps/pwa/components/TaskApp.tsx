@@ -1,0 +1,478 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import type { StringKey } from "../lib/i18n";
+import { TaskRunner } from "./TaskRunner";
+import { PayoutSeal } from "./PayoutSeal";
+import {
+  BackIcon,
+  ClockIcon,
+  EarningsNavIcon,
+  ProfileNavIcon,
+  SealCheckIcon,
+  TasksNavIcon,
+} from "./icons";
+
+/**
+ * The real participant play loop (DESIGN §6 / §8.1 / flow §8). Replaces the
+ * build-#2 home placeholder. Screens:
+ *
+ *   tasks (list)  → brief → runner (in-app overlay) → checking → seal → earnings
+ *
+ * All money data comes from the server (/api/tasks/list, /api/earnings,
+ * /api/tasks/status). The seal confirms EARNED + "money on its way"; payout-green
+ * is reserved for confirmed `paid` money only (§9) — enforced by the `confirmed`
+ * flag the API returns, never re-derived here.
+ */
+
+export interface Task {
+  studyId: string;
+  title: string;
+  pricePaise: number;
+  rewardFormatted: string;
+  minTimeS: number;
+  approxMinutes: number;
+}
+
+export interface EarningEntry {
+  completionId: string;
+  studyTitle: string;
+  amountFormatted: string;
+  verifiedAt: string;
+  payoutState: string | null;
+  confirmed: boolean;
+  utr: string | null;
+}
+
+interface StartedTask {
+  task: Task;
+  token: string;
+  launchUrl: string;
+}
+
+type Tab = "tasks" | "earnings";
+type Mode =
+  | { kind: "list" }
+  | { kind: "brief"; task: Task }
+  | { kind: "running"; started: StartedTask }
+  | { kind: "checking"; started: StartedTask }
+  | {
+      kind: "seal";
+      title: string;
+      amountFormatted: string;
+      confirmed: boolean;
+    };
+
+export function TaskApp({
+  tr,
+  name,
+}: {
+  tr: (k: StringKey) => string;
+  name: string;
+}) {
+  const [tab, setTab] = useState<Tab>("tasks");
+  const [mode, setMode] = useState<Mode>({ kind: "list" });
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [earnings, setEarnings] = useState<{
+    totalEarnedFormatted: string;
+    totalConfirmedFormatted: string;
+    entries: EarningEntry[];
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadTasks = useCallback(async () => {
+    try {
+      const res = await fetch("/api/tasks/list");
+      const data = await res.json();
+      if (data.ok) setTasks(data.tasks as Task[]);
+      else setTasks([]);
+    } catch {
+      setTasks([]);
+    }
+  }, []);
+
+  const loadEarnings = useCallback(async () => {
+    try {
+      const res = await fetch("/api/earnings");
+      const data = await res.json();
+      if (data.ok) setEarnings(data);
+    } catch {
+      /* leave prior state */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTasks();
+    void loadEarnings();
+  }, [loadTasks, loadEarnings]);
+
+  async function start(task: Task) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/tasks/${task.studyId}/start`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        // Already completed / no session — refresh the list and bail to it.
+        await loadTasks();
+        setMode({ kind: "list" });
+        return;
+      }
+      setMode({
+        kind: "running",
+        started: {
+          task,
+          token: data.token as string,
+          launchUrl: data.launchUrl as string,
+        },
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The runner returns → poll status until a completion resolves (DESIGN §8.1).
+  async function onReturn(started: StartedTask) {
+    setMode({ kind: "checking", started });
+    const resolved = await pollStatus(started.token);
+    if (resolved?.completed) {
+      await loadTasks();
+      await loadEarnings();
+      setMode({
+        kind: "seal",
+        title: started.task.rewardFormatted,
+        amountFormatted: resolved.amountFormatted ?? started.task.rewardFormatted,
+        confirmed: Boolean(resolved.confirmed),
+      });
+    } else {
+      // No completion yet (closed early / webhook pending) — back to the list,
+      // resumable (the attempt is still live).
+      setMode({ kind: "list" });
+    }
+  }
+
+  // ---- render ----------------------------------------------------------
+
+  if (mode.kind === "running") {
+    return (
+      <TaskRunner
+        tr={tr}
+        title={mode.started.task.title}
+        reward={mode.started.task.rewardFormatted}
+        launchUrl={mode.started.launchUrl}
+        onClose={() => setMode({ kind: "list" })}
+        onFinished={() => onReturn(mode.started)}
+      />
+    );
+  }
+
+  if (mode.kind === "checking") {
+    return (
+      <main className="screen" data-screen="checking">
+        <div className="checking">
+          <div className="checking-spinner" aria-hidden />
+          <div className="checking-title">{tr("checking_title")}</div>
+          <div className="checking-sub">{tr("checking_sub")}</div>
+        </div>
+      </main>
+    );
+  }
+
+  if (mode.kind === "seal") {
+    return (
+      <PayoutSeal
+        tr={tr}
+        amountFormatted={mode.amountFormatted}
+        confirmed={mode.confirmed}
+        onContinue={() => {
+          setTab("earnings");
+          setMode({ kind: "list" });
+        }}
+      />
+    );
+  }
+
+  if (mode.kind === "brief") {
+    return (
+      <TaskBrief
+        tr={tr}
+        task={mode.task}
+        busy={busy}
+        onBack={() => setMode({ kind: "list" })}
+        onStart={() => start(mode.task)}
+      />
+    );
+  }
+
+  // mode.kind === "list" → Tasks or Earnings tab
+  return (
+    <main className="screen" data-screen={tab}>
+      {tab === "tasks" ? (
+        <TasksList
+          tr={tr}
+          name={name}
+          tasks={tasks}
+          onOpen={(task) => setMode({ kind: "brief", task })}
+        />
+      ) : (
+        <EarningsScreen tr={tr} earnings={earnings} />
+      )}
+      <BottomNav tr={tr} tab={tab} onTab={setTab} />
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function TasksList({
+  tr,
+  name,
+  tasks,
+  onOpen,
+}: {
+  tr: (k: StringKey) => string;
+  name: string;
+  tasks: Task[] | null;
+  onOpen: (t: Task) => void;
+}) {
+  return (
+    <>
+      <div className="app-pad" style={{ paddingBottom: 8 }}>
+        <div className="h-title" style={{ fontSize: 20 }}>
+          {tr("tasks_title")}
+        </div>
+        {name && <div className="h-sub" style={{ fontSize: 13 }}>{name}</div>}
+      </div>
+      <div className="scroll app-pad grow" style={{ paddingTop: 4 }}>
+        {tasks === null ? (
+          // Skeleton-first (low-network law, §4) — meaningful layout before data.
+          <>
+            <div className="task-card-sk" />
+            <div className="task-card-sk" />
+          </>
+        ) : tasks.length === 0 ? (
+          <div className="empty-card">{tr("tasks_empty")}</div>
+        ) : (
+          tasks.map((t) => (
+            <button
+              key={t.studyId}
+              className="task-card"
+              onClick={() => onOpen(t)}
+              data-testid="task-card"
+            >
+              <div className="task-title">{t.title}</div>
+              <div className="task-meta">
+                {/* Reward chip in marigold (§2, ≤12%) — never payout-green. */}
+                <span className="pill pill-pay" data-testid="reward-chip">
+                  {t.rewardFormatted}
+                </span>
+                <span className="pill pill-time">
+                  <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
+                </span>
+              </div>
+            </button>
+          ))
+        )}
+      </div>
+    </>
+  );
+}
+
+function TaskBrief({
+  tr,
+  task,
+  busy,
+  onBack,
+  onStart,
+}: {
+  tr: (k: StringKey) => string;
+  task: Task;
+  busy: boolean;
+  onBack: () => void;
+  onStart: () => void;
+}) {
+  return (
+    <main className="screen" data-screen="brief">
+      <div className="brief-head">
+        <button className="brief-back" onClick={onBack}>
+          <BackIcon /> {tr("brief_back")}
+        </button>
+        <div className="task-title" style={{ fontSize: 19, marginTop: 12 }}>
+          {task.title}
+        </div>
+      </div>
+      <div className="app-pad scroll grow" style={{ paddingTop: 14 }}>
+        <div className="brief-earn">
+          <span className="k">{tr("brief_earn_label")}</span>
+          {/* Earn figure in marigold ink — not payout-green (nothing confirmed). */}
+          <span className="v">{task.rewardFormatted}</span>
+        </div>
+        <div className="brief-steps">
+          {[tr("brief_step_1"), tr("brief_step_2"), tr("brief_step_3")].map(
+            (s, i) => (
+              <div className="brief-step" key={i}>
+                <span className="n">{i + 1}</span>
+                <span>{s}</span>
+              </div>
+            ),
+          )}
+        </div>
+      </div>
+      <div className="app-pad" style={{ borderTop: "1px solid var(--senu-hairline)" }}>
+        <button className="btn btn-primary" disabled={busy} onClick={onStart}>
+          {busy ? tr("loading") : `${tr("brief_start_cta")} · ~${task.approxMinutes} ${tr("task_time_min")}`}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function EarningsScreen({
+  tr,
+  earnings,
+}: {
+  tr: (k: StringKey) => string;
+  earnings: {
+    totalEarnedFormatted: string;
+    totalConfirmedFormatted: string;
+    entries: EarningEntry[];
+  } | null;
+}) {
+  const entries = earnings?.entries ?? [];
+  const hasConfirmed = entries.some((e) => e.confirmed);
+  return (
+    <>
+      <div className="app-pad" style={{ paddingBottom: 6 }}>
+        <div className="h-title" style={{ fontSize: 20 }}>
+          {tr("earnings_title")}
+        </div>
+      </div>
+      <div className="app-pad scroll grow" style={{ paddingTop: 6 }}>
+        <div className="passbook-total">
+          <div className="lab">{tr("earnings_total_earned")}</div>
+          {/* Total EARNED in ink — payout-green is for confirmed `paid` only (§9). */}
+          <div className="big">{earnings?.totalEarnedFormatted ?? "₹0"}</div>
+        </div>
+
+        {entries.length === 0 ? (
+          <div className="empty-card" style={{ marginLeft: 0, marginRight: 0 }}>
+            {tr("earnings_empty")}
+          </div>
+        ) : (
+          <div className="tape">
+            {entries.map((e) => (
+              <div className="tape-row" key={e.completionId} data-testid="tape-row">
+                <span
+                  className={`tape-seal${e.confirmed ? "" : " pending"}`}
+                  aria-hidden
+                >
+                  {/* Green seal ONLY on confirmed paid money (§9). */}
+                  {e.confirmed ? <SealCheckIcon /> : <span className="dot" />}
+                </span>
+                <div className="meta">
+                  <div className="t">{e.studyTitle}</div>
+                  <div className="d">
+                    {e.confirmed
+                      ? formatWhen(e.verifiedAt)
+                      : `${formatWhen(e.verifiedAt)} · ${tr("earnings_on_its_way")}`}
+                  </div>
+                </div>
+                {/* Amount: payout-green only when confirmed; muted ink otherwise. */}
+                <div className={`amt${e.confirmed ? "" : " pending"}`}>
+                  +{e.amountFormatted}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {hasConfirmed && earnings && (
+        <div className="balance-bar">
+          <span className="lab">{tr("earnings_available")}</span>
+          <span className="amt">
+            <span className="seal-mini">
+              <SealCheckIcon />
+            </span>
+            {earnings.totalConfirmedFormatted}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function BottomNav({
+  tr,
+  tab,
+  onTab,
+}: {
+  tr: (k: StringKey) => string;
+  tab: Tab;
+  onTab: (t: Tab) => void;
+}) {
+  return (
+    <nav className="bottom-nav" aria-label="Primary">
+      <button
+        className={tab === "tasks" ? "active" : ""}
+        aria-current={tab === "tasks" ? "page" : undefined}
+        onClick={() => onTab("tasks")}
+      >
+        <TasksNavIcon active={tab === "tasks"} />
+        {tr("nav_tasks")}
+      </button>
+      <button
+        className={tab === "earnings" ? "active" : ""}
+        aria-current={tab === "earnings" ? "page" : undefined}
+        onClick={() => onTab("earnings")}
+      >
+        <EarningsNavIcon active={tab === "earnings"} />
+        {tr("nav_earnings")}
+      </button>
+      <button disabled>
+        <ProfileNavIcon />
+        {tr("nav_profile")}
+      </button>
+    </nav>
+  );
+}
+
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+interface StatusResult {
+  completed: boolean;
+  confirmed: boolean;
+  amountFormatted: string | null;
+}
+
+/** Poll /api/tasks/status until a completion resolves (or attempts run out). */
+async function pollStatus(token: string): Promise<StatusResult | null> {
+  const tries = 8;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(
+        `/api/tasks/status?token=${encodeURIComponent(token)}`,
+      );
+      const data = await res.json();
+      if (data.ok && data.completed) {
+        return {
+          completed: true,
+          confirmed: Boolean(data.confirmed),
+          amountFormatted: data.amountFormatted ?? null,
+        };
+      }
+    } catch {
+      /* retry */
+    }
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  return { completed: false, confirmed: false, amountFormatted: null };
+}
