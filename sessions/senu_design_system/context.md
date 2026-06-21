@@ -13,10 +13,17 @@ Draft a top-tier design system for Senu via a multi-skill design council, build 
 mock the product flow, get founder approval, then plan-eng-review → tickets → build.
 
 ## In Progress
-- [ ] Design council workflow (5 directions → 3 judges → synthesis)
+- [ ] Product-flow mock build (delegated agent) → then FOUNDER APPROVAL GATE
 
 ## Completed
-(nothing yet)
+- [x] Design council (5 directions → 3 judges → synthesis). Winner: "Mela / The
+      Festival Ledger" (101). → `design/system/COUNCIL.md`
+- [x] Design system v1 built → `design/system/DESIGN.md` + `tokens.css`
+      - Distinct Senu identity (sibling to Sidira, NOT inherit Reading Console)
+      - Maroon #7A1F2B / Marigold #F2A516 (≤12%) / Verified-green #1B7A4B (money only)
+      - Anek Tamil + Martian Mono; bilingual Tamil-primary on money/consent/CTA
+      - Motion "settle then confirm", frequency-gated; Payout Seal hero moment
+      - Lime quarantined to mark-tick + admin; refuse-list (§9)
 
 ## Next Steps (the loop)
 1. Run design council → unified design system spec
