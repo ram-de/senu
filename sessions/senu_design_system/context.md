@@ -30,6 +30,16 @@ Kills the current `app.sidira.ai/senu` + `admin.senu.app` + `senu.sidira.ai` mix
 (co-mingling the separate-company model warns against). Possible friendlier consumer
 domain (senu.in / senu.app) deferred to later.
 
+## Data model clarified (founder Qs, spec v1.5 §7.4)
+- Senu's product = verified-human PANEL + trust/quality/payment/compliance, NOT
+  recording gameplay. Sidira owns Split the Loot → owns the behavioral data.
+- Join model (default): Senu exports panel + quality + arm + token; Sidira joins to
+  its own gameplay. Capture model (optional): task POSTs payload to Senu.
+- Data-collection vs experiment = same export shape + arm column.
+- TODO mock follow-up (after agent a6ee… lands): make the export/monitor payload
+  preview show panel+quality+arm+token (join model), note "+ behavioral payload if
+  capture mode" — don't imply Senu captures the gameplay.
+
 ## Gate round 3 (founder: "overall looks good" + 3 tweaks → applying)
 - **Logo: remove the lime/green tick.** Wordmark "•" = solid maroon disc; mark all-maroon.
   Lime now ONLY the operator/admin live accent (not logo, not participant). Spec v1.4.
