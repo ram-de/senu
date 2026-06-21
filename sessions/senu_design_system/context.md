@@ -30,6 +30,18 @@ Kills the current `app.sidira.ai/senu` + `admin.senu.app` + `senu.sidira.ai` mix
 (co-mingling the separate-company model warns against). Possible friendlier consumer
 domain (senu.in / senu.app) deferred to later.
 
+## Gate round 3 (founder: "overall looks good" + 3 tweaks → applying)
+- **Logo: remove the lime/green tick.** Wordmark "•" = solid maroon disc; mark all-maroon.
+  Lime now ONLY the operator/admin live accent (not logo, not participant). Spec v1.4.
+- **Discount codes** (#21): Senu operator creates (fixed $ or %), customer applies at
+  Review; discount absorbed by Senu's fee (payouts + costs NEVER reduced). e.g. SIDIRA20
+  20% → ₹100→₹80/completion, budget ₹20k→₹16k, payout ₹50 untouched.
+- **Mode-A arm contract** (#20): shared URL can't tell A from B — the task RETURNS a
+  declared `arm` field (values A,B) defined at design time; Senu validates + tags. Mock
+  arms block fixed: one URL + declared arm field, not two identical-URL rows.
+- Open Q: billing currency / FX (USD billing vs ₹ payouts). Spec §10.
+- In flight: logo agent (af6d…) + mock agent (a6ee…). Then final consolidated review.
+
 ## Decisions locked (gate round 2)
 - Logo = English-primary "Se•nu" (Tamil செ•நு secondary). DESIGN.md §1.1.
 - Sidira is a SEPARATE company: 3 surfaces (participant · Sidira customer portal ·
