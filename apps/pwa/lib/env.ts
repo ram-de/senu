@@ -16,20 +16,37 @@ export function requireEnv(name: string): string {
   return v;
 }
 
+export function isProd(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+/**
+ * A secret/salt that MUST be real in production. The hardcoded fallback only
+ * keeps `next dev` runnable without a `.env`; in production a missing var is a
+ * hard failure (codex P0). A fail-open default in prod would let anyone forge a
+ * session cookie (→ OTP bypass) or make PII/OTP hashes deterministic across
+ * default installs, so we refuse to boot the request path without it.
+ */
+function requireSecret(name: string, devFallback: string): string {
+  const v = process.env[name];
+  if (v) return v;
+  if (isProd()) {
+    throw new Error(`${name} must be set in production (no insecure fallback)`);
+  }
+  return devFallback;
+}
+
 export function sessionSecret(): string {
-  // Long enough for HS256. A dev fallback keeps `next dev` runnable without a
-  // .env; production MUST set a real secret.
-  return process.env.SENU_SESSION_SECRET ?? "dev-only-insecure-session-secret-change-me";
+  return requireSecret(
+    "SENU_SESSION_SECRET",
+    "dev-only-insecure-session-secret-change-me",
+  );
 }
 
 export function piiSalt(): string {
-  return process.env.SENU_PII_SALT ?? "dev-only-pii-salt";
+  return requireSecret("SENU_PII_SALT", "dev-only-pii-salt");
 }
 
 export function otpSalt(): string {
-  return process.env.SENU_OTP_SALT ?? "dev-only-otp-salt";
-}
-
-export function isProd(): boolean {
-  return process.env.NODE_ENV === "production";
+  return requireSecret("SENU_OTP_SALT", "dev-only-otp-salt");
 }

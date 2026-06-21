@@ -121,6 +121,21 @@ describe("validateOnboard", () => {
       expect(res.errors).toContain("invalid_year");
     }
   });
+
+  it("rejects over-long college/city free text (codex P2)", () => {
+    const long = "x".repeat(121);
+    const res = validateOnboard(validSubmission({ college: long, city: long }));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.errors).toContain("college_too_long");
+      expect(res.errors).toContain("city_too_long");
+    }
+  });
+
+  it("accepts a 120-char college name (boundary)", () => {
+    const res = validateOnboard(validSubmission({ college: "x".repeat(120) }));
+    expect(res.ok).toBe(true);
+  });
 });
 
 describe("onboardParticipant", () => {

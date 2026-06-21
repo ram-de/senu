@@ -22,6 +22,10 @@ export type Lang = "en" | "ta";
 const YEAR_MIN = 1;
 const YEAR_MAX = 6;
 
+/** Cap on free-text fields (college/city) — DB columns are unbounded `text`, so
+ * bound user-controlled storage here (codex P2). Generous for long college names. */
+const MAX_TEXT_LEN = 120;
+
 // --- Phone (India +91) ---------------------------------------------------
 
 /**
@@ -77,9 +81,11 @@ export interface OnboardSubmission {
 
 export type ValidationError =
   | "college_required"
+  | "college_too_long"
   | "invalid_college_type"
   | "invalid_year"
   | "city_required"
+  | "city_too_long"
   | "invalid_vpa"
   | "consent_required"
   | "under_18";
@@ -103,6 +109,7 @@ export function validateOnboard(input: OnboardSubmission): OnboardValidation {
 
   const college = (input.college ?? "").trim();
   if (!college) errors.push("college_required");
+  else if (college.length > MAX_TEXT_LEN) errors.push("college_too_long");
 
   if (!COLLEGE_TYPES.includes(input.collegeType as CollegeType)) {
     errors.push("invalid_college_type");
@@ -118,6 +125,7 @@ export function validateOnboard(input: OnboardSubmission): OnboardValidation {
 
   const city = (input.city ?? "").trim();
   if (!city) errors.push("city_required");
+  else if (city.length > MAX_TEXT_LEN) errors.push("city_too_long");
 
   const upiVpa = normalizeVpa(input.upiVpa ?? "");
   if (!isValidVpa(upiVpa)) errors.push("invalid_vpa");

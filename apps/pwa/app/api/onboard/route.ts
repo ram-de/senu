@@ -19,6 +19,15 @@ export async function POST(request: Request): Promise<Response> {
   if (!session) {
     return Response.json({ ok: false, reason: "no_session" }, { status: 401 });
   }
+  // Onboarding requires a freshly OTP-verified session, not an already-onboarded
+  // `participant` one (codex P2). A participant session re-hitting onboard would
+  // otherwise fall through to DB-conflict behavior instead of a clean rejection.
+  if (session.stage !== "verified") {
+    return Response.json(
+      { ok: false, reason: "wrong_session_stage" },
+      { status: 409 },
+    );
+  }
 
   let body: unknown;
   try {
