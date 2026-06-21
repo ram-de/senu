@@ -13,19 +13,35 @@ Validate the need for Senu (India-native behavioral-data marketplace) with real
 research, then plan a Phase-1 MVP — using gstack skills for the planning passes.
 
 ## In Progress
-- [ ] Market/need research (demand for India-native behavioral data, Prolific
-      gap, competitors, TN student supply economics, pricing/unit economics, DPDP)
+- [ ] Founder review of research verdict → decide planning direction
 
 ## Completed
-(nothing yet)
+- [x] Market/need research (deep-research workflow, 28 sources, 22 verified
+      claims) → `research/NEED_RESEARCH.md`
 
 ## Next Steps
-1. Run research on the need → cited findings in `research/`
-2. Synthesize: is the need real? what's the wedge? riskiest assumptions?
-3. gstack `/office-hours` (founder-mode critique) on the product thesis
-4. gstack `/plan-eng-review` on the Phase-1 MVP scope
-5. Write `PLAN.md` (Phase-1 MVP) into senu
-6. PR the session + research + plan to `main`
+1. gstack `/office-hours` (founder-mode critique) on the product thesis
+2. gstack `/plan-eng-review` on the Phase-1 MVP scope
+3. Close 3 evidence gaps before build: (a) TN pricing/quality pilot,
+   (b) DPDP/TDS legal read, (c) 2–3 buyer-discovery calls (buy-vs-build)
+4. Write `PLAN.md` (Phase-1 MVP) into senu
+5. PR the session + research + plan to `main`
+
+## Research verdict (2026-06-21)
+- Need is REAL on science/demand + Prolific-gap; PARTIAL on AI-buyer.
+- WEIRD gap well-documented & persistent (96% Western historically; still 67.6%
+  Western 2021–23). Prolific = OECD-only, India "small pop" tier, no UPI: CONFIRMED.
+- **Competitor to beat = Besample** ($1.1M raised, "research beyond the West",
+  ~42 non-WEIRD countries). Karya (India AI-data, nonprofit) = adjacent, validates
+  market. OpenAI IndQA proves AI demand BUT labs build in-house (build-vs-buy risk).
+- **Strongest wedge:** India-native behavioral-sample recruitment (UPI + regional
+  targeting at ~1/4 Prolific cost) for academic + product/UX researchers; AI-eval
+  data = upside, not foundation.
+- **3 riskiest assumptions:** (1) ₹30–50 (~$7.20/hr, BELOW Prolific's $8 floor)
+  recruits thoughtful low-fraud play — UNVERIFIED; (2) labs BUY vs build —
+  least-proven; (3) ₹150 charge + 67–80% margin survive DPDP/TDS — UNVERIFIED.
+- Evidence GAPS (not clean bills): supply economics (Q5), unit economics (Q6),
+  DPDP/TDS regulation (Q7) — all need follow-up before committing the build.
 
 ## Key Files
 - `sessions/senu_design_mvp/context.md` — this session
