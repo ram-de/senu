@@ -99,7 +99,10 @@ export function OnboardingFlow() {
         setCode("");
         return;
       }
-      setStep("college");
+      // Returning sign-in (PART A): the server found a participant for this phone
+      // and minted a full participant session — skip onboarding, go to Home. A new
+      // phone (returning:false) continues into college/UPI/consent as before.
+      setStep(data.returning === true ? "home" : "college");
     } catch {
       setError("error_generic");
     } finally {

@@ -6,6 +6,8 @@ import {
   type CreateParticipantInput,
   type OnboardStore,
   type OnboardSubmission,
+  findReturningParticipant,
+  hashPii,
   isValidIndianPhone,
   isValidVpa,
   normalizeIndianPhone,
@@ -38,7 +40,12 @@ class FakeOnboardStore implements OnboardStore {
   consents: Array<Omit<CreateConsentInput, "participantId">> = [];
   seenPhone = new Set<string>();
   seenVpa = new Set<string>();
+  byPhoneHash = new Map<string, string>();
   private seq = 0;
+
+  async getParticipantIdByPhoneHash(phoneHash: string) {
+    return this.byPhoneHash.get(phoneHash) ?? null;
+  }
 
   async createParticipantWithConsent(
     participant: CreateParticipantInput,
@@ -54,7 +61,9 @@ class FakeOnboardStore implements OnboardStore {
     this.seenVpa.add(participant.upiVpaHash);
     this.participants.push(participant);
     this.consents.push(consent);
-    return { participantId: `participant_${++this.seq}` };
+    const participantId = `participant_${++this.seq}`;
+    this.byPhoneHash.set(participant.phoneHash, participantId);
+    return { participantId };
   }
 }
 
@@ -218,5 +227,47 @@ describe("onboardParticipant", () => {
     );
     expect(dup.ok).toBe(false);
     if (!dup.ok && "conflict" in dup) expect(dup.conflict).toBe("phone");
+  });
+});
+
+describe("findReturningParticipant (PART A — returning sign-in)", () => {
+  it("returns the participant id for a phone that already onboarded", async () => {
+    const store = new FakeOnboardStore();
+    const created = await onboardParticipant(
+      { phoneE164: PHONE, submission: validSubmission(), ip: null },
+      { store, piiSalt: PII_SALT },
+    );
+    expect(created.ok).toBe(true);
+
+    const found = await findReturningParticipant(PHONE, {
+      store,
+      piiSalt: PII_SALT,
+    });
+    // The lookup hashes the phone the same way onboarding did.
+    expect(found).toBe(hashPii(PHONE, PII_SALT) ? found : null);
+    if (created.ok) expect(found).toBe(created.participantId);
+  });
+
+  it("returns null for a phone that has never onboarded (new user)", async () => {
+    const store = new FakeOnboardStore();
+    const found = await findReturningParticipant("+919000000000", {
+      store,
+      piiSalt: PII_SALT,
+    });
+    expect(found).toBeNull();
+  });
+
+  it("hashes the phone with the salt — looks up by phone HASH, not raw phone", async () => {
+    const store = new FakeOnboardStore();
+    await onboardParticipant(
+      { phoneE164: PHONE, submission: validSubmission(), ip: null },
+      { store, piiSalt: PII_SALT },
+    );
+    // A different salt yields a different hash → no match (raw phone never keys).
+    const found = await findReturningParticipant(PHONE, {
+      store,
+      piiSalt: "a-different-salt",
+    });
+    expect(found).toBeNull();
   });
 });

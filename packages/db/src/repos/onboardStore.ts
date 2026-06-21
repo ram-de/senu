@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   DuplicateParticipantError,
   type CreateConsentInput,
@@ -27,6 +28,15 @@ function isUniqueViolation(err: unknown): err is { code: string; constraint?: st
  */
 export function createOnboardStore(db: SenuDatabase): OnboardStore {
   return {
+    async getParticipantIdByPhoneHash(phoneHash: string) {
+      const [row] = await db
+        .select({ id: participants.id })
+        .from(participants)
+        .where(eq(participants.phoneHash, phoneHash))
+        .limit(1);
+      return row?.id ?? null;
+    },
+
     async createParticipantWithConsent(
       participant: CreateParticipantInput,
       consent: Omit<CreateConsentInput, "participantId">,

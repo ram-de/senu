@@ -73,6 +73,8 @@ interface MemStudy {
   taskUrl: string;
   pricePaise: bigint;
   minTimeS: number;
+  /** Budget cap (null = uncapped). The demo study is uncapped. */
+  targetCompletions: number | null;
 }
 interface MemAttempt {
   id: string;
@@ -120,6 +122,7 @@ const mem: MemState = (g.__senuMemState ??= {
       taskUrl: "https://decisionlab.click/split-the-loot",
       pricePaise: 5000n,
       minTimeS: 60,
+      targetCompletions: null,
     },
   ],
   attempts: [],
@@ -160,6 +163,13 @@ function memOtpStore(): OtpStore {
 
 function memOnboardStore(): OnboardStore {
   return {
+    async getParticipantIdByPhoneHash(phoneHash: string) {
+      for (const [id, p] of mem.participants) {
+        if (p.phoneHash === phoneHash) return id;
+      }
+      return null;
+    },
+
     async createParticipantWithConsent(
       participant: CreateParticipantInput,
       _consent: Omit<CreateConsentInput, "participantId">,
@@ -185,7 +195,13 @@ function memTaskStore(): MemTaskStore {
   return {
     async getStudyForStart(studyId): Promise<StartTaskStudy | null> {
       const s = mem.studies.find((x) => x.id === studyId);
-      return s ? { id: s.id, taskUrl: s.taskUrl } : null;
+      return s
+        ? {
+            id: s.id,
+            taskUrl: s.taskUrl,
+            targetCompletions: s.targetCompletions,
+          }
+        : null;
     },
     async hasCompletedStudy(participantId, studyId): Promise<boolean> {
       return mem.completions.some(
@@ -208,10 +224,36 @@ function memTaskStore(): MemTaskStore {
         ? { id: live.id, token: live.token, expiresAt: live.expiresAt }
         : null;
     },
-    async createAttempt(input): Promise<{ id: string }> {
+    async reserveAttempt(input) {
+      // In-memory mirror of the DB reserveAttempt: the no-DB dev/CI path is
+      // single-threaded so the count-and-insert is trivially atomic here. Full
+      // when completed + live-issued >= target (expired issued tokens free a
+      // slot). Uncapped (null) inserts unconditionally.
+      if (input.targetCompletions !== null) {
+        const completedCount = mem.completions.filter(
+          (c) => c.studyId === input.studyId,
+        ).length;
+        const liveIssuedCount = mem.attempts.filter(
+          (a) =>
+            a.studyId === input.studyId &&
+            a.status === "issued" &&
+            !isExpired(a.expiresAt, input.liveNow),
+        ).length;
+        if (completedCount + liveIssuedCount >= input.targetCompletions) {
+          return { ok: false, reason: "study_full" };
+        }
+      }
       const id = `attempt_${++mem.seq}`;
-      mem.attempts.push({ id, status: "issued", ...input });
-      return { id };
+      mem.attempts.push({
+        id,
+        participantId: input.participantId,
+        studyId: input.studyId,
+        token: input.token,
+        arm: input.arm,
+        status: "issued",
+        expiresAt: input.expiresAt,
+      });
+      return { ok: true, id };
     },
     async getAttemptStatus(
       token,
@@ -236,14 +278,31 @@ function memTaskStore(): MemTaskStore {
           .filter((c) => c.participantId === participantId)
           .map((c) => c.studyId),
       );
+      const now = new Date();
       return mem.studies
         .filter((s) => !done.has(s.id))
-        .map((s) => ({
-          studyId: s.id,
-          title: s.title,
-          pricePaise: s.pricePaise,
-          minTimeS: s.minTimeS,
-        }));
+        .map((s) => {
+          let full = false;
+          if (s.targetCompletions !== null) {
+            const completed = mem.completions.filter(
+              (c) => c.studyId === s.id,
+            ).length;
+            const live = mem.attempts.filter(
+              (a) =>
+                a.studyId === s.id &&
+                a.status === "issued" &&
+                !isExpired(a.expiresAt, now),
+            ).length;
+            full = completed + live >= s.targetCompletions;
+          }
+          return {
+            studyId: s.id,
+            title: s.title,
+            pricePaise: s.pricePaise,
+            minTimeS: s.minTimeS,
+            full,
+          };
+        });
     },
     async listEarnings(participantId): Promise<EarningEntry[]> {
       return mem.completions
