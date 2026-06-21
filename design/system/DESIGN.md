@@ -38,10 +38,15 @@ footer carries a quiet bilingual lockup **"ஒரு Sidira தயாரிப�
 > In one line: **Sidira is the lab; Senu is the festival ground outside it.**
 
 ### 1.1 Wordmark & mark
-- **Wordmark:** செ•நு / Senu in Anek (display 700), Tamil + Latin on one baseline.
-  The **"•" is the brand atom**: a small struck-disc carrying a 2px signal-lime tick
-  at upper-right (the Sidira gene) — a friendly dot to a student, a one-blade
-  quotation of Sidira's six-blade diaphragm to a researcher.
+- **Wordmark (v1.1 — English-primary):** the primary, readable wordmark is the Latin
+  **"Se•nu"** in Anek (display 700) — English-first, set everywhere as the default
+  lockup. The **"•" is the brand atom**: a small struck-disc carrying a 2px signal-lime
+  tick at upper-right (the Sidira gene) — a friendly dot to a student, a one-blade
+  quotation of Sidira's six-blade diaphragm to a researcher. The "•" sits where the
+  Tamil "செ•நு" carries it, so the two scripts share one silhouette.
+- **Tamil glyphs are secondary** — "செ•நு" appears only inside Tamil language-mode and
+  on bilingual brand surfaces; it is never the primary lockup. (Mirrors §3: English
+  default, Tamil opt-in.) Final wordmark/mark SVGs live in `design/brand/`.
 - **Mark (icon/favicon):** the Sidira six-blade aperture re-cut as a struck-coin rim
   in maroon `#7A1F2B`; the aperture center IS the coin face; one 2px lime tick on a
   blade. This is the **only participant-facing place lime appears.**
@@ -167,24 +172,35 @@ underline-wipes + row-expand only.
    Lime = live/active accent. **"Download anonymized JSON/CSV → Sidira" is a
    first-class primary button** — the actual Phase-1 deliverable, never buried.
 
-## 7. The two surfaces
+## 7. The three surfaces
 
-- **Participant** — mobile-first PWA, no install, single-column, thumb-first. Warm
-  maroon-and-marigold, Gen-Z, zero temple/rangoli clip-art. **English by default,
-  Tamil opt-in** (§3 language rule). LOUD for motivation (streaks, completion sweep,
-  earnings tape); QUIET and document-like at OTP + payout. Bottom nav: Tasks /
-  Earnings / Profile (56px). Fast on cheap Android over 3G; honest dark mode.
-- **Operator / Admin** — desktop, internal single-operator. This is also the
-  **customer surface**: in Phase 1 the customer is Sidira, and experiments are
-  onboarded here (no public researcher portal). Near-monochrome, hairline-ruled,
-  `tnum`-tabular, dense, calm, 4px corners; quarantined lime as the live accent. The
-  one surface that wears Sidira's DNA. Holds: **Studies list · Onboard experiment
-  (BYO task) · Study monitor · Export-to-Sidira**. Export is the prominent affordance.
+**Sidira and Senu are separate companies.** Sidira is an arm's-length paying
+customer, not "us." The product NEVER co-mingles their accounts, data, or money.
+Three distinct surfaces, three distinct logins:
 
-## 7.1 Customer / experiment-onboarding flow (operator console)
+- **Participant** (mobile PWA) — no install, single-column, thumb-first. Warm
+  maroon-and-marigold, Gen-Z, zero temple/rangoli clip-art. **English default, Tamil
+  opt-in** (§3). LOUD for motivation; QUIET and document-like at OTP + payout. Bottom
+  nav: Tasks / Earnings / Profile (56px). Fast on cheap Android over 3G; honest dark.
+- **Customer portal — Sidira** (desktop) — where the **customer** funds its account,
+  onboards experiments (BYO task), monitors **its own** studies, and downloads **its
+  own** data. Sees its **balance, study budgets, spend, invoices** — never Senu's
+  revenue or other surfaces. Near-monochrome, hairline, `tnum`, 4px radius; lime live
+  accent. This is the surface Sidira logs into.
+- **Platform admin — Senu** (desktop) — the **operator's** internal console: payouts,
+  fraud/quality, participant management, and the **Senu revenue / platform-fee
+  ledger** across all customers. Sees money Senu *earns*; the customer never sees this.
+  Same instrument language; the one surface that wears Sidira's *visual* DNA.
 
-Phase-1 customer onboarding = a lean internal study-creation flow (BYO task), not a
-self-serve marketplace. The canonical example is onboarding **Split the Loot**:
+> Phase 1: one founder may operate both desktop surfaces, but the **system models
+> them as distinct accounts with distinct ledgers.** Never build a screen that shows a
+> customer's study budget and Senu's platform revenue in the same view.
+
+## 7.1 Customer onboarding — experiment flow (Sidira customer portal)
+
+Phase-1 customer onboarding = a lean study-creation flow (BYO task) inside the
+**Sidira customer portal**, not a self-serve public marketplace. Onboarding **Split
+the Loot**:
 1. **New Study** — title, research intent, task type (game).
 2. **Task source = Bring Your Own Task** — paste the task URL; Senu wires
    `?participant_id=SENU_TOKEN` + completion redirect `senu.sidira.ai/complete?token=…`;
@@ -193,12 +209,41 @@ self-serve marketplace. The canonical example is onboarding **Split the Loot**:
    sample size.
 4. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
    signals that release the bonus.
-5. **Review & launch** — cost estimate (sample × per-completion) → live to pool.
-6. **Monitor** — the completions console scoped to the study.
+5. **Review, fund & launch** — full cost breakdown (per-completion price ×
+   sample) shown line-itemed (§7.2); the budget is **held against Sidira's prepaid
+   balance**; launch is blocked if the balance is short ("Add funds"). → live to pool.
+6. **Monitor** — the completions console scoped to the study, with **spend-to-date vs
+   budget** (customer sees its own spend, not Senu's fee).
 7. **Export → Sidira** — anonymized dataset feeds the simulation engine.
 
 Deferred (NOT here): AI Task Builder, template library, self-serve researcher signup,
 reputation marketplace. Those return only when an external buyer is validated.
+
+## 7.2 Money flow & billing — Sidira pays, Senu earns, participants get paid
+
+One direction: **Sidira (customer) → Senu (platform) → participants.** Three ledgers,
+never co-mingled.
+
+- **Funding (how Sidira allots money):** Sidira holds a **prepaid billing account**
+  (wallet) on Senu. It tops up and/or commits a **per-study budget** that is **held**
+  when the study launches. Phase 1 = prepaid only (no invoicing/credit risk).
+- **Charging (per verified completion):** per-completion **price charged to Sidira** =
+  `participant payout + payment/compliance pass-through + Senu platform fee`. On each
+  server-verified completion (§8.1): debit Sidira's balance by the price, pay the
+  participant their payout via UPI (#6), accrue the platform fee to **Senu revenue**.
+  Under-delivery refunds the unspent hold to Sidira.
+- **Platform fee (how Senu earns):** the **spread** per completion, accrued
+  automatically into Senu's revenue ledger. Senu is merchant-of-record; Razorpay Route
+  splits each charge (participant payout out; fee retained).
+- **Illustrative line-item** (numbers gated on #13 pricing pilot / #15 buyer talks):
+  payout ₹50 + payment/compliance ₹8 + **Senu fee ₹42 = ₹100/completion**; a
+  200-sample study = ₹20,000 budget, **Senu keeps ₹8,400**. Always shown as a
+  transparent breakdown, never a single opaque number.
+- **Three views, strictly separated:** Sidira sees *its* balance/budgets/spend +
+  invoices (customer portal). Senu sees *revenue/fees/payouts/margin* (platform admin).
+  Participant sees *earnings/passbook*. No screen mixes a customer budget with Senu
+  revenue. Receipts/exports name both companies ("ஒரு Sidira தயாரிப்பு") but keep books
+  apart.
 
 ## 8. Flow (participant)
 
