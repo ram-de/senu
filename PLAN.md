@@ -26,7 +26,8 @@ unproven, competitive, commoditizing layer.
    UPI ID. DPDP consent + 18+ gate at signup.
 2. **Task runner (BYO-task mode)** — route participants to existing tasks
    (decisionlab.click, Split the Loot) with `?participant_id=TOKEN`; completion
-   redirect to `senu.sidira.ai/complete?token=TOKEN`.
+   authorized by a **server-to-server HMAC webhook** to `api.senulabs.ai/complete`
+   (the client redirect/postMessage is UX-only — see ARCHITECTURE.md A1).
 3. **2–3 seed behavioral tasks** — reuse existing validated games; no new task
    authoring tooling.
 4. **Razorpay UPI payouts (base pay)** — instant base payout on verified
@@ -117,9 +118,12 @@ real-world homework, not desk research:
 - Onboarding friction vs signal (institutional link Day 1 sidesteps most of it)
 - Task preview before commit (low priority for internal feeder)
 
-## Stack (from context prompt, unchanged)
+## Stack (updated by /plan-eng-review 2026-06-21 — see ARCHITECTURE.md)
 
-React PWA (participant) + internal admin; Node/Express or Hono; Postgres
-(Supabase); Supabase Auth (phone OTP); Razorpay Payouts; Redis queue for
-payout/completion; hosted on `senu.sidira.ai`. Claude API NOT needed in Phase 1
+pnpm + turbo monorepo: `apps/pwa` (participant PWA) + `apps/console` (internal
+operator). Next.js + Postgres (Supabase). **Auth: WhatsApp Cloud API OTP** at launch
+(custom flow via Supabase send-hook; SMS/DLT deferred fallback) — NOT plain Supabase
+phone-SMS OTP. **Payouts: RazorpayX Payouts** to UPI/fund accounts (async state
+machine; NOT Razorpay Route). Redis/queue for payout + completion processing. Hosted
+on **`senulabs.ai`** (`app` / `console` / `api`). Claude API NOT needed in Phase 1
 (no AI Task Builder).

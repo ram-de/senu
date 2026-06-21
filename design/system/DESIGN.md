@@ -301,8 +301,11 @@ never co-mingled.
   participant their payout via UPI (#6), accrue the platform fee to **Senu revenue**.
   Under-delivery refunds the unspent hold to Sidira.
 - **Platform fee (how Senu earns):** the **spread** per completion, accrued
-  automatically into Senu's revenue ledger. Senu is merchant-of-record; Razorpay Route
-  splits each charge (participant payout out; fee retained).
+  automatically into Senu's revenue ledger. Senu is merchant-of-record. Mechanics:
+  participant cash-out is a **RazorpayX Payout** to the participant's UPI/fund account
+  (NOT Razorpay Route — Route splits *incoming* payments and is the wrong model here,
+  see ARCHITECTURE.md codex#9). The fee is simply the modeled spread retained in Senu's
+  books; it is not a payment-gateway split. (Phase 2 — billing/revenue ledger.)
 - **Illustrative line-item** (numbers gated on #13 pricing pilot / #15 buyer talks):
   payout ₹50 + payment/compliance ₹8 + **Senu fee ₹42 = ₹100/completion**; a
   200-sample study = ₹20,000 budget, **Senu keeps ₹8,400**. Always shown as a
