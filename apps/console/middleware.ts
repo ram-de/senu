@@ -52,9 +52,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  // Gate everything EXCEPT the S2S webhooks, the login API, Next internals, and
-  // static assets. The S2S routes carry their own HMAC and must stay reachable.
+  // Gate everything EXCEPT the S2S webhooks, the self-authenticated cron reconcile
+  // route, the login API, Next internals, and static assets. Those routes carry
+  // their own HMAC / bearer token and must stay reachable without an operator
+  // session (kept in sync with isOperatorGated / SELF_AUTHENTICATED_ROUTES).
   matcher: [
-    "/((?!api/complete|api/payouts/webhook|api/operator/login|_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/complete|api/payouts/webhook|api/payouts/reconcile|api/operator/login|_next/static|_next/image|favicon.ico).*)",
   ],
 };
