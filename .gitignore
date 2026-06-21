@@ -1,1 +1,9 @@
 .gstack/
+node_modules/
+dist/
+.next/
+.turbo/
+*.tsbuildinfo
+coverage/
+.env
+.env.local
