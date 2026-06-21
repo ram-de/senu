@@ -322,6 +322,35 @@ never co-mingled.
   revenue. Receipts/exports name both companies ("ஒரு Sidira தயாரிப்பு") but keep books
   apart.
 
+## 7.4 The data model — what Senu captures vs what the task holds
+
+The customer (Sidira) **owns the task** (Split the Loot on decisionlab.click), so it
+already captures the gameplay. **Senu's product is NOT recording the game** — it is the
+**verified-human panel + trust layer** the customer can't easily build itself. (Matches
+the research: the scarce thing is *access to trustworthy non-WEIRD subjects*, not
+behavioral-measurement tooling.)
+
+- **Senu's layer (always):** anonymized demographics (college/type/year/city/language),
+  verified-unique-human flag, quality/fraud signals (time-on-task, attention pass,
+  device + phone uniqueness, response-time z-score), the **arm tag** (experiments),
+  payment + consent status — all keyed by a **token**.
+- **The task's layer (Sidira):** the behavioral gameplay (choices, outcomes), generated
+  inside the task.
+- **Join model (default for a task-owner like Sidira):** Senu exports its panel layer +
+  token; Sidira **joins** to its own behavioral data. Senu = subjects + trust; Sidira
+  keeps the gameplay.
+- **Capture model (optional):** the task POSTs its behavioral payload to Senu on
+  completion (keyed by token); Senu merges + exports **one** anonymized file. For
+  customers who don't own their data pipeline, or want Senu as the single source. Sidira
+  may opt in but needn't.
+- **Data collection vs experiment = same export shape**; the experiment just adds the
+  `arm` column (+ Senu balancing/reporting). See §7.3.
+- **Where the quality signals come from** even though the game is the customer's: Senu's
+  in-app overlay (§8.1) times the session, Senu owns identity (phone/device uniqueness),
+  and the task reports attention checks in its completion payload.
+- **Compliance:** Senu holds consent + anonymization for the panel layer; any
+  capture-mode behavioral data flowing through Senu is anonymized + DPDP-bound too (#12).
+
 ## 8. Flow (participant)
 
 splash (with a small English / தமிழ் language choice) → phone-OTP → college details
