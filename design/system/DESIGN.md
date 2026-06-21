@@ -204,10 +204,31 @@ reputation marketplace. Those return only when an external buyer is validated.
 
 splash (with a small English / தமிழ் language choice) → phone-OTP → college details
 → UPI id (live-validated, "Your money comes here") → browse task cards → task brief
-(card grows into header) → play (BYO-task redirect w/ participant token) → completion
+(card grows into header) → play (in-app browser overlay, server-verified completion — §8.1) → completion
 (marigold sweep) → instant UPI payout (green seal stamps) → earnings/passbook. DPDP
 consent + 18+ gate at signup, rendered with receipt-grade sobriety. All copy English
 by default; Tamil only when the user opts in.
+
+## 8.1 Task runner — how a task plays (the "play" step)
+
+A task (e.g. Split the Loot) runs on its **own web origin** (decisionlab.click), not
+in Senu's app code — but the user must **never feel handed off** to a random site.
+
+- **In-app browser overlay** — the game opens full-screen *inside* Senu, wrapped by a
+  thin Senu header ("Split the Loot · a Senu task" + ✕). PWA = managed overlay; native
+  wrapper = Android Custom Tab / iOS `SFSafariViewController`. No raw-browser cliff.
+- **Completion is server-verified, never page-trusted** — a one-time signed token
+  bound to (user · study · attempt) launches as `…?participant_id=TOKEN`; completion
+  arrives via redirect/postback to `senu.sidira.ai/complete?token=…&code=…` (or
+  server-to-server webhook) and is only honored after Senu's server validates token
+  validity + unused + min-time-on-task + one-per-task + device/phone uniqueness (#11)
+  AND the behavioral payload exists. A spoofed redirect alone never pays. (See #4/#7/#11.)
+- **Two tiers** — **first-party** tasks we control (decisionlab.click): iframe +
+  `postMessage` events (`task_started`→`task_completed`+payload), fully seamless,
+  real-time. **Third-party BYO** tasks: redirect + completion-code + min-time (the
+  Prolific model), since a cross-origin page's DOM is unreadable.
+- **UX rule:** closing the overlay early = no completion, no payout, resumable. The
+  payout seal fires only on a server-verified completion returning to Senu.
 
 ## 9. Refuse list (auto-fail in review)
 
