@@ -18,6 +18,18 @@ mock the product flow, get founder approval, then plan-eng-review → tickets �
       (Sidira customer portal vs Senu platform admin + billing/cost-breakdown/revenue/money-flow)
 - [ ] Re-present at gate → on approval: /plan-eng-review → tickets → build
 
+## Domain: senulabs.ai PURCHASED (founder bought it directly, 2026-06-21)
+Senu owns its own domain. **Standardize Senu-operated surfaces onto senulabs.ai**
+(do this sweep across DESIGN.md + mock AFTER the study-type/arms mock pass lands):
+- Participant app  → `app.senulabs.ai`  (founder-confirmed default)
+- Senu platform admin → `admin.senulabs.ai`
+- Task completion redirect → `senulabs.ai/complete`  (replaces `senu.sidira.ai`)
+- Sidira customer portal → `customer.senulabs.ai`  (Senu operates it → Senu's domain)
+- Only the data-export DESTINATION points back to Sidira ("→ your Sidira workspace")
+Kills the current `app.sidira.ai/senu` + `admin.senu.app` + `senu.sidira.ai` mix
+(co-mingling the separate-company model warns against). Possible friendlier consumer
+domain (senu.in / senu.app) deferred to later.
+
 ## Decisions locked (gate round 2)
 - Logo = English-primary "Se•nu" (Tamil செ•நு secondary). DESIGN.md §1.1.
 - Sidira is a SEPARATE company: 3 surfaces (participant · Sidira customer portal ·
