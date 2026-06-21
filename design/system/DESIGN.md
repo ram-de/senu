@@ -183,6 +183,13 @@ The **Sidira customer portal** and the **Senu platform admin** are **desktop web
 — cleanest as one role-gated web app (customer area vs operator area), not two
 codebases. So: 1 participant mobile PWA + 1 role-scoped web app.
 
+**Domains (Senu owns `senulabs.ai`):** all Senu-operated surfaces live on Senu's own
+domain — participant app `app.senulabs.ai`, Senu platform admin `admin.senulabs.ai`,
+Sidira's customer portal `customer.senulabs.ai` (Senu operates it → Senu's domain),
+task completion redirect `senulabs.ai/complete`. Only the **data-export destination**
+points back to Sidira ("→ your Sidira workspace"). Nothing Senu-operated lives on
+`sidira.ai` — that co-mingling is exactly what the separate-company model forbids.
+
 - **Participant** (mobile PWA) — no install, single-column, thumb-first. Warm
   maroon-and-marigold, Gen-Z, zero temple/rangoli clip-art. **English default, Tamil
   opt-in** (§3). LOUD for motivation; QUIET and document-like at OTP + payout. Bottom
@@ -217,7 +224,7 @@ an A/B test** (see §7.3). Onboarding **Split the Loot**:
      param (`?arm=…`), a **name** (neutral "Arm A / Arm B" to stay blinded, or
      "control / treatment"), and a **split %** (default 50/50; Mode B only).
    Senu wires `?participant_id=SENU_TOKEN` (+ `&arm=…` in Mode B) + completion redirect
-   `senu.sidira.ai/complete?token=…`; a "test link" verifies each arm's round-trip.
+   `senulabs.ai/complete?token=…`; a "test link" verifies each arm's round-trip.
 4. **Audience** — TN colleges (city, type, year, language, min reputation) + target
    sample size (per arm for experiments).
 5. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
@@ -315,7 +322,7 @@ in Senu's app code — but the user must **never feel handed off** to a random s
   way the arm rides into the export. Data-collection studies have no arm.
 - **Completion is server-verified, never page-trusted** — a one-time signed token
   bound to (user · study · attempt) launches as `…?participant_id=TOKEN`; completion
-  arrives via redirect/postback to `senu.sidira.ai/complete?token=…&code=…` (or
+  arrives via redirect/postback to `senulabs.ai/complete?token=…&code=…` (or
   server-to-server webhook) and is only honored after Senu's server validates token
   validity + unused + min-time-on-task + one-per-task + device/phone uniqueness (#11)
   AND the behavioral payload exists. A spoofed redirect alone never pays. (See #4/#7/#11.)

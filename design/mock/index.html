@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Senu — Flow Board Mock · The Festival Ledger</title>
+<title>Se•nu — Flow Board Mock · The Festival Ledger</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Anek+Tamil:wght@400;500;600;700&family=Martian+Mono:wght@400;500&family=Mukta+Malar:wght@400;500&display=swap" rel="stylesheet" />
@@ -760,6 +760,15 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
 .study-status.active { color: #1A1714; font-weight: 500; }
 .study-status.draft { color: #8c867c; }
 .study-status.done { color: #4f4a43; }
+/* study-type badge (Experiment vs Data collection) — ink/hairline, no fill */
+.type-badge {
+  display:inline-flex; align-items:center; gap: 5px;
+  font-family: var(--senu-font-mono); font-size: 10.5px; letter-spacing: 0.02em;
+  border: 1px solid var(--senu-hairline); border-radius: 2px; padding: 2px 8px;
+  color: #1A1714; background: #fff;
+}
+.type-badge.collection { color: #4f4a43; }
+.type-badge .arms { color: #8c867c; }
 
 /* onboard frame */
 .onboard { background: #FAFAF9; color: #1A1714; min-height: 560px; }
@@ -821,6 +830,135 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   background: var(--senu-ink); color: #fff; cursor: pointer; /* ink, not maroon — admin quarantine (§9) */
   font-family: var(--senu-font-display); font-weight: 600; font-size: 14px; letter-spacing: 0.01em;
 }
+/* segmented selector that fills its row (study type / who-assigns) */
+.ob-segment.full { display:flex; }
+.ob-segment.full span { flex: 1; text-align: center; padding: 8px 10px; }
+.ob-helper { margin-top: 8px; font-size: 11px; color: #8c867c; line-height: 1.45; }
+.ob-helper b { color: #1A1714; font-weight: 500; }
+/* arms mini-block (blinded experiment arms) */
+.ob-arms { margin-top: 4px; display:flex; flex-direction: column; gap: 10px; }
+.ob-arm {
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 10px 12px;
+}
+.ob-arm-head { display:flex; align-items:center; gap: 8px; }
+.ob-arm-name { font-family: var(--senu-font-display); font-weight: 600; font-size: 13px; color: #1A1714; }
+.ob-arm-letter {
+  width: 20px; height: 20px; border-radius: 50%; flex: 0 0 20px;
+  border: 1px solid var(--senu-hairline); background: #F6F5F2;
+  display:flex; align-items:center; justify-content:center;
+  font-family: var(--senu-font-mono); font-size: 11px; color: #1A1714; font-weight: 500;
+}
+.ob-arm-split {
+  margin-left: auto; font-family: var(--senu-font-mono); font-size: 10.5px; color: #8c867c;
+  letter-spacing: 0.02em;
+}
+.ob-arm-url {
+  margin-top: 8px; font-family: var(--senu-font-mono); font-size: 10.5px; color: #4f4a43;
+  background: #FAFAF9; border: 1px solid var(--senu-hairline); border-radius: 2px;
+  padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ob-arm-url b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 3px; border-radius: 2px; font-weight: 500; }
+.ob-blinded {
+  display:inline-flex; align-items:center; gap: 5px; margin-top: 4px;
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.02em;
+  color: #4f4a43; background: rgba(26,23,20,0.05); border-radius: 2px; padding: 3px 8px;
+}
+/* blinded arm-balance bar in the study monitor */
+.armbar { display:flex; height: 7px; border-radius: 99px; overflow: hidden; margin-top: 8px; border: 1px solid var(--senu-hairline); }
+.armbar > i { display:block; height: 100%; }
+.armbar > i.a { background: #1A1714; }       /* arm A — ink */
+.armbar > i.b { background: #8c867c; }       /* arm B — muted ink (no meaning encoded) */
+.arm-legend { display:flex; align-items:center; gap: 16px; margin-top: 8px; font-family: var(--senu-font-mono); font-size: 11px; color: #4f4a43; font-feature-settings: var(--senu-tnum); }
+.arm-legend .sw { width: 9px; height: 9px; border-radius: 2px; display:inline-block; vertical-align: 0px; margin-right: 6px; }
+.arm-legend .sw.a { background: #1A1714; }
+.arm-legend .sw.b { background: #8c867c; }
+.armcell { font-family: var(--senu-font-mono); }
+
+/* ============================================================
+   SECTION HEADERS for the two desktop surfaces (customer vs platform)
+   ============================================================ */
+.surface-band {
+  margin: 52px clamp(24px,5vw,72px) 4px;
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+}
+.surface-band .sb-tag {
+  font-family: var(--senu-font-mono); font-size: 11px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: #e9e4dc; font-weight: 500;
+}
+.surface-band .sb-co {
+  font-family: var(--senu-font-display); font-weight: 700; font-size: 13px; letter-spacing: -0.01em;
+}
+.surface-band .sb-co.sidira { color: #cfc7bc; }
+.surface-band .sb-co.senu   { color: #cfc7bc; }
+.surface-band .sb-note { font-size: 12px; color: #8c8378; font-weight: 400; }
+
+/* ============================================================
+   MONEY-FLOW EXPLAINER (near-monochrome, between the two surfaces)
+   ============================================================ */
+.moneyflow-wrap { padding: 14px clamp(24px,5vw,72px) 26px; }
+.moneyflow {
+  background: #FAFAF9; color: #1A1714;
+  border: 1px solid var(--senu-hairline); border-radius: 12px;
+  padding: 22px 26px; max-width: 1010px;
+}
+.moneyflow-h {
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: #8c867c; margin-bottom: 16px;
+}
+.mf-diagram { display:flex; align-items:stretch; gap: 0; flex-wrap: wrap; }
+.mf-box {
+  flex: 1 1 0; min-width: 178px;
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 14px 16px;
+}
+.mf-box .role { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #8c867c; }
+.mf-box .co { font-family: var(--senu-font-display); font-weight: 700; font-size: 18px; color: #1A1714; margin-top: 4px; letter-spacing: -0.01em; }
+.mf-box .amt { font-family: var(--senu-font-mono); font-size: 13px; color: #1A1714; font-feature-settings: var(--senu-tnum); margin-top: 8px; }
+.mf-box .amt.green { color: var(--senu-payout); } /* only the participant box, confirmed money */
+.mf-box .sub { font-size: 11.5px; color: #8c867c; margin-top: 4px; font-weight: 400; line-height: 1.4; }
+.mf-arrow {
+  flex: 0 0 64px; display:flex; flex-direction: column; align-items:center; justify-content: center; gap: 5px;
+  color: #8c867c; padding: 0 6px;
+}
+.mf-arrow .lab { font-family: var(--senu-font-mono); font-size: 9px; letter-spacing: 0.04em; color: #8c867c; text-align:center; line-height: 1.3; }
+.mf-arrow svg { display:block; }
+.moneyflow-cap { margin-top: 16px; font-size: 12.5px; color: #4f4a43; line-height: 1.5; font-weight: 400; }
+.moneyflow-cap b { color: #1A1714; font-weight: 600; }
+
+/* ============================================================
+   CUSTOMER WALLET + PLATFORM REVENUE LEDGER (shared instrument table styles reused;
+   a few extras for the wallet balance hero + statement rows)
+   ============================================================ */
+.wallet-hero {
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 18px 20px; display:flex; align-items:flex-end; justify-content: space-between; gap: 20px;
+}
+.wallet-hero .lab { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #8c867c; }
+.wallet-hero .big { font-family: var(--senu-font-mono); font-weight: 500; font-size: 34px; color: #1A1714; font-feature-settings: var(--senu-tnum); line-height: 1; margin-top: 6px; } /* business money = INK, not payout-green */
+.wallet-hero .meta { font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; margin-top: 8px; font-feature-settings: var(--senu-tnum); }
+.wallet-addfunds {
+  height: 40px; padding: 0 18px; border: none; border-radius: var(--senu-r-admin);
+  background: var(--senu-ink); color: #fff; cursor: pointer;
+  font-family: var(--senu-font-mono); font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
+  display:inline-flex; align-items:center; gap: 8px;
+}
+.wallet-addfunds .plus { color: var(--senu-lime); }
+.panel-h {
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #8c867c; margin: 22px 0 10px;
+}
+.budgetbar { height: 7px; border-radius: 99px; background: #ECE9E1; overflow: hidden; margin-top: 6px; }
+.budgetbar > i { display:block; height: 100%; background: #1A1714; border-radius: 99px; } /* spend = ink, not green */
+.kpi-strip { display:flex; gap: 0; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); overflow:hidden; background:#fff; }
+.kpi {
+  flex: 1; padding: 14px 16px; border-right: 1px solid var(--senu-hairline);
+}
+.kpi:last-child { border-right: none; }
+.kpi .k { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #8c867c; }
+.kpi .v { font-family: var(--senu-font-mono); font-size: 20px; color: #1A1714; font-feature-settings: var(--senu-tnum); margin-top: 6px; font-weight: 500; }
+.kpi .v .live { display:inline-block; width:7px;height:7px;border-radius:50%;background:var(--senu-lime);box-shadow:0 0 0 3px rgba(200,255,61,0.22);vertical-align: 2px; margin-right: 6px; }
+.tcell-net { font-weight: 600; color: #1A1714; } /* Senu net = ink, business money */
 
 /* ============================================================
    REDUCED MOTION — disable the seal stamp + caret blink
@@ -836,7 +974,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
 
 <!-- ============ HEADER BAND ============ -->
 <header class="board-header">
-  <div class="wordmark">செ<span class="mark-dot"></span>நு&nbsp;&nbsp;<span style="color:#cfc7bc;font-weight:500;font-size:0.7em;">Senu</span></div>
+  <div class="wordmark">Se<span class="mark-dot"></span>nu&nbsp;&nbsp;<span style="color:#cfc7bc;font-weight:500;font-size:0.62em;">செ•நு</span></div>
   <p class="sub">Phase 1 — the internal data-feeder rig for Sidira. Tamil Nadu college students play 5-minute behavioral tasks and get paid via UPI (₹30 base + up to ₹20 effort bonus). The one job: convince an 18-year-old that <b style="color:#e9e4dc">this is real money, not a scam.</b></p>
   <div class="legend">
     <span class="swatch"><span class="chip" style="background:#7A1F2B"></span> maroon = brand / structure</span>
@@ -861,7 +999,8 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           <div class="phone-body">
             <div class="splash">
               <div class="aperture"><span class="aperture-dot" style="width:18px;height:18px"></span></div>
-              <div class="word">செ<span class="mark-dot" style="width:0.34em;height:0.34em"></span>நு</div>
+              <div class="word">Se<span class="mark-dot" style="width:0.34em;height:0.34em"></span>nu</div>
+              <div style="font-family:var(--senu-font-display);font-weight:500;font-size:14px;color:var(--senu-ink-muted);margin-top:6px">செ•நு</div>
               <div class="tag-ta" style="font-size:18px">5 minutes. Real money.</div>
               <div class="tag-en">Paid to your UPI the moment you finish.</div>
               <div class="splash-lang">
@@ -874,7 +1013,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           </div>
         </div>
       </div>
-      <div class="flow-caption"><div class="step">STEP 01</div><div class="ttl">Splash / brand</div><div class="desc">செ•நு wordmark, struck-disc + lime tick, aperture-dot. English / தமிழ் language choice (English default). Sidira lockup footer.</div></div>
+      <div class="flow-caption"><div class="step">STEP 01</div><div class="ttl">Splash / brand</div><div class="desc">Se•nu wordmark (English-first), struck-disc + lime tick, aperture-dot. Tamil செ•நு as secondary line. English / தமிழ் language choice (English default). Sidira lockup footer.</div></div>
     </div>
     <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
   </div>
@@ -1368,30 +1507,99 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   </div>
 </div>
 
-<!-- ============ OPERATOR CONSOLE — EXPERIMENT ONBOARDING ============ -->
-<div class="board-section-label" style="color:#cfc7bc;font-size:12px;letter-spacing:0.14em">Operator console — experiment onboarding · desktop · internal · the Phase-1 customer is Sidira · lime = live accent (operator-only) · no maroon-as-fill here</div>
+<!-- ============ CUSTOMER PORTAL — SIDIRA ============ -->
+<div class="surface-band">
+  <span class="sb-tag">Customer portal —</span>
+  <span class="sb-co sidira">Sidira</span>
+  <span class="sb-note">desktop · what the customer logs into · its balance, budgets, spend &amp; data — never Senu's revenue · lime = live accent · no maroon-as-fill</span>
+</div>
 
-<!-- A · STUDIES LIST -->
-<div class="board-section-label" style="margin-top:18px">A · Studies — every experiment Senu is running for Sidira</div>
+<!-- A0 · ACCOUNT / WALLET (NEW — Sidira's money view) -->
+<div class="board-section-label" style="margin-top:18px">A · Account &amp; wallet — Sidira's prepaid balance, top-ups &amp; invoices</div>
 <div class="desktop-wrap" style="padding-bottom:20px">
   <div class="desktop">
     <div class="desktop-bar">
       <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
-      <span class="url">senu.sidira.ai/operator/studies</span>
+      <span class="url">customer.senulabs.ai/account · Sidira</span>
     </div>
     <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
       <aside class="admin-rail">
         <div class="admin-brand">
           <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
-          Senu Operator
+          Sidira on Senu
           <span class="admin-live"><span class="live-dot"></span>LIVE</span>
         </div>
         <div class="rail-group">
-          <h4>Console</h4>
+          <h4>Customer portal</h4>
+          <div class="rail-item active">Account &amp; wallet</div>
+          <div class="rail-item">Studies <span class="ct">4</span></div>
+          <div class="rail-item">New study</div>
+          <div class="rail-item">Invoices <span class="ct">6</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">This is Sidira's money. The Senu platform fee is never shown on this surface.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Account &amp; wallet <span class="sub">prepaid · 2026-W25</span></div>
+        </div>
+        <div class="wallet-hero">
+          <div>
+            <div class="lab">Available balance</div>
+            <div class="big tnum">₹1,20,000</div>
+            <div class="meta">₹20,000 held against live studies · ₹1,00,000 free to commit</div>
+          </div>
+          <button class="wallet-addfunds"><span class="plus">+</span> Add funds</button>
+        </div>
+
+        <div class="panel-h">Recent top-ups</div>
+        <table class="completions">
+          <thead><tr><th>date</th><th>method</th><th>reference</th><th>amount</th></tr></thead>
+          <tbody>
+            <tr><td>18 Jun 2026</td><td>NEFT</td><td>NEFT-SIDIRA-0918</td><td>₹1,00,000</td></tr>
+            <tr><td>02 Jun 2026</td><td>UPI</td><td>UPI-44102837</td><td>₹50,000</td></tr>
+            <tr><td>14 May 2026</td><td>NEFT</td><td>NEFT-SIDIRA-0514</td><td>₹50,000</td></tr>
+          </tbody>
+        </table>
+
+        <div class="panel-h">Invoices &amp; statements</div>
+        <table class="completions">
+          <thead><tr><th>invoice</th><th>period</th><th>studies billed</th><th>charged</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>INV-2026-06</td><td>2026-W25</td><td>Split the Loot</td><td>₹12,800</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+            <tr><td>INV-2026-05</td><td>2026-W22–23</td><td>Mock Checkout A/B · Reaction Baseline</td><td>₹40,540</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+            <tr><td>INV-2026-04</td><td>2026-W19</td><td>Word Sort pilot</td><td>₹6,000</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. Figures are what Sidira <b>has</b> and <b>spends</b>; the Senu platform fee inside each charge is shown only on Senu's own platform-admin surface.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- B · STUDIES LIST -->
+<div class="board-section-label" style="margin-top:8px">B · Studies — Sidira's own experiments · spend vs budget</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">customer.senulabs.ai/studies · Sidira</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Sidira on Senu
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Customer portal</h4>
+          <div class="rail-item">Account &amp; wallet</div>
           <div class="rail-item active">Studies <span class="ct">4</span></div>
-          <div class="rail-item">Participants <span class="ct">312</span></div>
-          <div class="rail-item">Payouts <span class="ct">1,140</span></div>
-          <div class="rail-item">Exports <span class="ct">22</span></div>
+          <div class="rail-item">New study</div>
+          <div class="rail-item">Invoices <span class="ct">6</span></div>
         </div>
         <div class="rail-group">
           <h4>Filter · status</h4>
@@ -1402,60 +1610,65 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
       </aside>
       <main class="admin-main">
         <div class="admin-main-head">
-          <div class="admin-h1">Studies <span class="sub">4 total · 1 active · 2026-W25</span></div>
+          <div class="admin-h1">Your studies <span class="sub">4 total · 1 active · ₹20,000 held · 2026-W25</span></div>
           <button class="btn-export"><span class="arrow" style="font-size:14px;line-height:0">+</span> New study</button>
         </div>
         <table class="completions">
           <thead>
-            <tr><th>study</th><th>task type</th><th>status</th><th>completions / target</th><th>payout spent</th><th>updated</th></tr>
+            <tr><th>study</th><th>type</th><th>task type</th><th>status</th><th>completions / target</th><th>spent / budget</th><th>updated</th></tr>
           </thead>
           <tbody>
             <tr class="sel">
               <td style="font-family:var(--senu-font-display);font-weight:600">Split the Loot</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
               <td>Game</td>
               <td><span class="study-status active"><span class="status-dot" style="background:var(--senu-lime)"></span>active</span></td>
               <td>128 / 200</td>
-              <td>₹4,180</td>
+              <td>₹12,800 / ₹20,000</td>
               <td>just now</td>
             </tr>
             <tr>
               <td style="font-family:var(--senu-font-display);font-weight:600">Anchor &amp; Adjust</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
               <td>Survey</td>
               <td><span class="study-status draft"><span class="status-dot" style="background:#8c867c"></span>draft</span></td>
               <td>0 / 150</td>
-              <td>₹0</td>
+              <td>₹0 / ₹15,000</td>
               <td>2 days ago</td>
             </tr>
             <tr>
               <td style="font-family:var(--senu-font-display);font-weight:600">Mock Checkout A/B</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
               <td>Game</td>
               <td><span class="study-status done"><span class="status-dot" style="background:#4f4a43"></span>completed</span></td>
               <td>250 / 250</td>
-              <td>₹9,250</td>
+              <td>₹25,000 / ₹25,000</td>
               <td>2026-W23</td>
             </tr>
             <tr>
               <td style="font-family:var(--senu-font-display);font-weight:600">Reaction Baseline</td>
+              <td><span class="type-badge collection">Data collection <span class="arms">· no arms</span></span></td>
               <td>Game</td>
               <td><span class="study-status done"><span class="status-dot" style="background:#4f4a43"></span>completed</span></td>
               <td>180 / 180</td>
-              <td>₹7,020</td>
+              <td>₹18,000 / ₹18,000</td>
               <td>2026-W22</td>
             </tr>
           </tbody>
         </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. "Spent / budget" is Sidira's own money — the all-in per-completion charge, not the participant payout alone, and never Senu's fee.</div>
       </main>
     </div>
   </div>
 </div>
 
-<!-- B · ONBOARD EXPERIMENT (create flow) -->
-<div class="board-section-label" style="margin-top:8px">B · Onboard experiment — "Split the Loot" (Bring Your Own Task)</div>
+<!-- C · ONBOARD EXPERIMENT (create flow) -->
+<div class="board-section-label" style="margin-top:8px">C · Onboard experiment — "Split the Loot" (Bring Your Own Task) · ends in Review, fund &amp; launch</div>
 <div class="desktop-wrap" style="padding-bottom:20px">
   <div class="desktop">
     <div class="desktop-bar">
       <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
-      <span class="url">senu.sidira.ai/operator/studies/new</span>
+      <span class="url">customer.senulabs.ai/studies/new · Sidira</span>
     </div>
     <div class="onboard">
       <div class="onboard-head">
@@ -1468,7 +1681,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           <span class="ob-step done">2 Task source</span>
           <span class="ob-step active">3 Audience</span>
           <span class="ob-step">4 Incentive</span>
-          <span class="ob-step">5 Review</span>
+          <span class="ob-step">5 Review, fund &amp; launch</span>
         </div>
       </div>
       <div class="onboard-grid">
@@ -1482,6 +1695,10 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
             <div class="ob-field"><label>Task type</label>
               <div class="ob-segment"><span class="on">Game</span><span>Survey</span><span>Choice</span></div>
             </div>
+            <div class="ob-field" style="margin-top:14px"><label>Study type</label>
+              <div class="ob-segment full"><span>Data collection</span><span class="on">Experiment</span></div>
+              <div class="ob-helper">Most studies are <b>data collection</b> (one condition, no arms). Experiments compare <b>2+ arms</b>.</div>
+            </div>
           </div>
 
           <div class="ob-card">
@@ -1493,9 +1710,38 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
               <div class="ob-wire-row"><span class="k">Participant link (auto-wired)</span>
                 <span class="v mono">…/split-the-loot?participant_id=<b>SENU_TOKEN</b></span></div>
               <div class="ob-wire-row"><span class="k">Completion redirect</span>
-                <span class="v mono">senu.sidira.ai/complete?token=<b>…</b></span></div>
+                <span class="v mono">senulabs.ai/complete?token=<b>…</b></span></div>
             </div>
             <button class="ob-testlink"><svg width="13" height="13" viewBox="0 0 13 13"><path d="M5 8l3-3M3.5 6.5L2 8a2.1 2.1 0 003 3l1.5-1.5M9.5 6.5L11 5a2.1 2.1 0 00-3-3L6.5 3.5" stroke="#1A1714" stroke-width="1.1" fill="none" stroke-linecap="round"/></svg> Test link — verify the round-trip</button>
+          </div>
+
+          <div class="ob-card">
+            <h5 class="ob-h">Experiment arms <span class="ob-tag">2 arms · blinded</span></h5>
+            <div class="ob-field"><label>Who assigns the arm?</label>
+              <div class="ob-segment full"><span class="on">Task (Mode A)</span><span>Senu (Mode B)</span></div>
+              <div class="ob-helper">Split the Loot randomizes internally and <b>reports the arm back</b> — Senu just records it. Senu does not flip the coin in Mode A.</div>
+            </div>
+            <div class="ob-field" style="margin-bottom:0"><label>Arms</label>
+              <div class="ob-arms">
+                <div class="ob-arm">
+                  <div class="ob-arm-head">
+                    <span class="ob-arm-letter">A</span>
+                    <span class="ob-arm-name">Arm A</span>
+                    <span class="ob-arm-split">split: task-controlled</span>
+                  </div>
+                  <div class="ob-arm-url">decisionlab.click/game/<b>split-the-loot</b> · arm reported by task</div>
+                </div>
+                <div class="ob-arm">
+                  <div class="ob-arm-head">
+                    <span class="ob-arm-letter">B</span>
+                    <span class="ob-arm-name">Arm B</span>
+                    <span class="ob-arm-split">split: task-controlled</span>
+                  </div>
+                  <div class="ob-arm-url">decisionlab.click/game/<b>split-the-loot</b> · arm reported by task</div>
+                </div>
+              </div>
+              <div class="ob-blinded">🔒 blinded · only you hold which arm is control vs treatment</div>
+            </div>
           </div>
         </section>
 
@@ -1527,12 +1773,23 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           </div>
 
           <div class="ob-card review">
-            <h5 class="ob-h">5 · Review &amp; launch</h5>
+            <h5 class="ob-h">5 · Review, fund &amp; launch</h5>
             <div class="ob-pay">
-              <div class="ob-pay-row"><span class="k">200 × up to ₹50 / completion</span><span class="v mono">up to ₹10,000</span></div>
-              <div class="ob-pay-row"><span class="k">Est. at ₹41 avg (w/ bonus)</span><span class="v mono">≈ ₹8,200</span></div>
+              <div class="ob-pay-row"><span class="k">Participant payout</span><span class="v mono">₹50</span></div>
+              <div class="ob-pay-row"><span class="k">Payment / compliance</span><span class="v mono">₹8</span></div>
+              <div class="ob-pay-row"><span class="k">Senu platform fee</span><span class="v mono">₹42</span></div>
+              <div class="ob-pay-row total"><span class="k">Per completion</span><span class="v mono">₹100</span></div>
             </div>
-            <button class="ob-launch">Launch study</button>
+            <div class="ob-pay" style="margin-top:10px">
+              <div class="ob-pay-row"><span class="k">× 200 target</span><span class="v mono">—</span></div>
+              <div class="ob-pay-row total"><span class="k">Study budget</span><span class="v mono">₹20,000</span></div>
+            </div>
+            <div class="ob-note" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <span>Held against your balance</span>
+              <span class="mono tnum" style="color:#1A1714">₹1,20,000 → ₹1,00,000</span>
+            </div>
+            <button class="ob-launch">Fund &amp; launch study</button>
+            <div class="ob-note" style="margin-top:10px">Illustrative — pricing gated. Balance after launch: ₹1,00,000.</div>
           </div>
         </section>
 
@@ -1541,13 +1798,13 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   </div>
 </div>
 
-<!-- C · STUDY MONITOR (the completions console, scoped to one study) -->
-<div class="board-section-label" style="margin-top:8px">C · Study monitor — live completions for "Split the Loot" · export → Sidira is the Phase-1 deliverable</div>
+<!-- D · STUDY MONITOR (the completions console, scoped to one study) -->
+<div class="board-section-label" style="margin-top:8px">D · Study monitor — "Split the Loot" · spend-to-date vs budget · export → your Sidira workspace</div>
 <div class="desktop-wrap">
   <div class="desktop">
     <div class="desktop-bar">
       <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
-      <span class="url">senu.sidira.ai/operator/studies/split-the-loot</span>
+      <span class="url">customer.senulabs.ai/studies/split-the-loot · Sidira</span>
     </div>
     <div class="admin">
 
@@ -1570,9 +1827,9 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
         </div>
 
         <div class="rail-group">
-          <h4>Filter · condition</h4>
-          <label class="rail-filter"><input type="checkbox" checked> Control</label>
-          <label class="rail-filter"><input type="checkbox" checked> Treatment</label>
+          <h4>Filter · arm <span style="font-weight:400;text-transform:none;letter-spacing:0">(blinded)</span></h4>
+          <label class="rail-filter"><input type="checkbox" checked> Arm A</label>
+          <label class="rail-filter"><input type="checkbox" checked> Arm B</label>
         </div>
         <div class="rail-group">
           <h4>Filter · status</h4>
@@ -1592,7 +1849,28 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
       <main class="admin-main">
         <div class="admin-main-head">
           <div class="admin-h1">Split the Loot · completions <span class="sub">128 / 200 · 9 flagged · 2026-W25</span></div>
-          <button class="btn-export"><span class="arrow">↧</span> Download anonymized JSON / CSV → Sidira</button>
+          <button class="btn-export"><span class="arrow">↧</span> Download anonymized → your Sidira workspace</button>
+        </div>
+        <div class="ob-note" style="margin:-2px 0 12px;display:flex;align-items:center;gap:6px"><span style="font-family:var(--senu-font-mono);font-size:10px;color:#4f4a43;background:rgba(26,23,20,0.05);border-radius:2px;padding:3px 8px">🔒 blinded</span> Arms blinded — Senu sees assignment balance, not meaning. Only Sidira de-blinds. Export rows are tagged by arm.</div>
+        <div class="kpi-strip" style="margin-bottom:14px">
+          <div class="kpi"><div class="k">Completions</div><div class="v tnum"><span class="live"></span>128 / 200</div></div>
+          <div class="kpi"><div class="k">Spent to date</div><div class="v tnum">₹12,800</div></div>
+          <div class="kpi"><div class="k">Study budget</div><div class="v tnum">₹20,000</div></div>
+          <div class="kpi"><div class="k">Remaining hold</div><div class="v tnum">₹7,200</div></div>
+        </div>
+        <div class="budgetbar"><i style="width:64%"></i></div>
+        <div class="ob-note" style="margin:6px 0 14px">₹12,800 of ₹20,000 spent (64%). Illustrative — pricing gated. This is Sidira's own spend; the Senu platform fee is not shown here.</div>
+        <div style="border:1px solid var(--senu-hairline);border-radius:var(--senu-r-admin);background:#fff;padding:11px 14px;margin-bottom:14px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between">
+            <div style="font-family:var(--senu-font-mono);font-size:10px;letter-spacing:0.06em;text-transform:uppercase;color:#8c867c">Arm assignment · balance</div>
+            <div style="font-family:var(--senu-font-mono);font-size:11px;color:#4f4a43" class="tnum">128 assigned · 50.0% / 50.0%</div>
+          </div>
+          <div class="armbar"><i class="a" style="width:50%"></i><i class="b" style="width:50%"></i></div>
+          <div class="arm-legend">
+            <span><span class="sw a"></span>Arm A · 64</span>
+            <span><span class="sw b"></span>Arm B · 64</span>
+            <span style="margin-left:auto;color:#8c867c">task-reported · Senu records, doesn't assign</span>
+          </div>
         </div>
         <div class="searchbar">
           <div class="search-field"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4" fill="none" stroke="#8c867c" stroke-width="1.2"/><path d="M8.5 8.5L12 12" stroke="#8c867c" stroke-width="1.2"/></svg> participant_id / utr / device…</div>
@@ -1601,54 +1879,54 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
         <table class="completions">
           <thead>
             <tr>
-              <th>participant</th><th>condition</th><th>completed</th><th>time</th><th>quality</th><th>payout</th><th>amount</th>
+              <th>participant</th><th>arm</th><th>completed</th><th>time</th><th>quality</th><th>payout</th><th>amount</th>
             </tr>
           </thead>
           <tbody>
             <tr class="sel">
-              <td>p_8841</td><td>Treatment</td><td>09:48:12</td><td>4m 51s</td>
+              <td>p_8841</td><td class="armcell">Arm B</td><td>09:48:12</td><td>4m 51s</td>
               <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
               <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
             </tr>
             <tr>
-              <td>p_8839</td><td>Control</td><td>09:31:04</td><td>5m 22s</td>
+              <td>p_8839</td><td class="armcell">Arm A</td><td>09:31:04</td><td>5m 22s</td>
               <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
               <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
             </tr>
             <tr>
-              <td>p_8836</td><td>Treatment</td><td>09:22:51</td><td>1m 09s</td>
+              <td>p_8836</td><td class="armcell">Arm B</td><td>09:22:51</td><td>1m 09s</td>
               <td><span class="adchip flag">⚡ too-fast</span></td>
               <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>held</td><td>₹40</td>
             </tr>
             <tr>
-              <td>p_8830</td><td>Control</td><td>09:10:33</td><td>5m 40s</td>
+              <td>p_8830</td><td class="armcell">Arm A</td><td>09:10:33</td><td>5m 40s</td>
               <td><span class="adchip flag">⚑ failed-attn</span></td>
               <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>review</td><td>₹30</td>
             </tr>
             <tr>
-              <td>p_8829</td><td>Treatment</td><td>09:04:18</td><td>4m 12s</td>
+              <td>p_8829</td><td class="armcell">Arm B</td><td>09:04:18</td><td>4m 12s</td>
               <td><span class="adchip dup">⊘ dup-device</span></td>
               <td class="status-failed"><span class="status-dot" style="background:#C8362A"></span>failed</td><td>—</td>
             </tr>
             <tr>
-              <td>p_8825</td><td>Control</td><td>08:57:02</td><td>3m 48s</td>
+              <td>p_8825</td><td class="armcell">Arm A</td><td>08:57:02</td><td>3m 48s</td>
               <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
               <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹40</td>
             </tr>
             <tr>
-              <td>p_8821</td><td>Treatment</td><td>08:49:55</td><td>5m 03s</td>
+              <td>p_8821</td><td class="armcell">Arm B</td><td>08:49:55</td><td>5m 03s</td>
               <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
               <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
             </tr>
             <tr>
-              <td>p_8818</td><td>Control</td><td>08:41:20</td><td>4m 37s</td>
+              <td>p_8818</td><td class="armcell">Arm A</td><td>08:41:20</td><td>4m 37s</td>
               <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
               <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
             </tr>
           </tbody>
         </table>
 
-        <div class="payload">{ "participant": "anon_a7f2", "study": "split_the_loot", "condition": "treatment",
+        <div class="payload">{ "participant": "anon_a7f2", "study": "split_the_loot", "arm": "B",
   "demo_bucket": "TN/eng/2nd-yr",
   "behavioral": { "offer": 40, "accept": true, "rt_ms": [1840,2210,990,3120,1755] },
   "quality": { "attn_pass": true, "rt_floor_pass": true }, "pii": "stripped" }</div>
@@ -1663,7 +1941,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
 
         <div class="drawer-sec">
           <h5>Completion</h5>
-          <div class="dr-row"><span class="k">condition</span><span class="v">treatment</span></div>
+          <div class="dr-row"><span class="k">arm</span><span class="v">B <span style="color:#8c867c">· blinded</span></span></div>
           <div class="dr-row"><span class="k">completed</span><span class="v">09:48:12</span></div>
           <div class="dr-row"><span class="k">duration</span><span class="v">4m 51s</span></div>
           <div class="dr-row"><span class="k">cohort</span><span class="v">Anna Univ · 2nd</span></div>
@@ -1698,11 +1976,279 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   </div>
 </div>
 
-<div class="board-section-label" style="margin-bottom:0">Operator console = Studies → Onboard (BYO task) → Monitor → Export. The "Download anonymized JSON / CSV → Sidira" button is the Phase-1 deliverable.</div>
+<!-- ============ MONEY-FLOW EXPLAINER (between the two surfaces) ============ -->
+<div class="board-section-label" style="margin-top:44px;color:#cfc7bc;font-size:12px;letter-spacing:0.14em">Money flow — Sidira pays · Senu earns the spread · participants get paid (three separate ledgers)</div>
+<div class="moneyflow-wrap">
+  <div class="moneyflow">
+    <div class="moneyflow-h">One direction · ₹100 per verified completion</div>
+    <div class="mf-diagram">
+      <div class="mf-box">
+        <div class="role">Customer</div>
+        <div class="co">Sidira</div>
+        <div class="amt tnum">Funds ₹100 / completion</div>
+        <div class="sub">Prepaid balance, held per study budget.</div>
+      </div>
+      <div class="mf-arrow">
+        <span class="lab">pays<br>₹100</span>
+        <svg width="40" height="12" viewBox="0 0 40 12"><path d="M0 6h32m0 0l-6-5m6 5l-6 5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      </div>
+      <div class="mf-box">
+        <div class="role">Platform</div>
+        <div class="co">Senu</div>
+        <div class="amt tnum">Keeps ₹42 fee</div>
+        <div class="sub">Merchant-of-record · routes ₹8 to payment/compliance, ₹50 onward.</div>
+      </div>
+      <div class="mf-arrow">
+        <span class="lab">pays out<br>₹50 · UPI</span>
+        <svg width="40" height="12" viewBox="0 0 40 12"><path d="M0 6h32m0 0l-6-5m6 5l-6 5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      </div>
+      <div class="mf-box">
+        <div class="role">Participant</div>
+        <div class="co">Student</div>
+        <div class="amt tnum green">Gets ₹50</div>
+        <div class="sub">Confirmed money — verified-green payout seal.</div>
+      </div>
+    </div>
+    <div class="moneyflow-cap">Three separate ledgers. <b>Sidira pays, Senu earns the spread, participants get paid.</b> The ₹8 payment/compliance cost sits between them. No screen mixes a customer's budget with Senu's revenue. <span style="color:#8c867c">Illustrative — pricing gated.</span></div>
+  </div>
+</div>
+
+<!-- ============ PLATFORM ADMIN — SENU ============ -->
+<div class="surface-band">
+  <span class="sb-tag">Platform admin —</span>
+  <span class="sb-co senu">Senu</span>
+  <span class="sb-note">desktop · what the Senu operator logs into · revenue, platform fee, payouts &amp; fraud across all customers · the money Senu earns — the customer never sees this</span>
+</div>
+
+<!-- E · REVENUE / PLATFORM-FEE LEDGER (NEW — Senu's earnings) -->
+<div class="board-section-label" style="margin-top:18px">E · Revenue ledger — Senu's platform fee (net revenue) across customers</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/revenue · Senu</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item active">Revenue <span class="ct">₹1.4L</span></div>
+          <div class="rail-item">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">Senu's own books. The customer never sees this surface.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Revenue ledger <span class="sub">platform fee = net revenue · 2026-W25 month-to-date</span></div>
+        </div>
+        <div class="kpi-strip" style="margin-bottom:16px">
+          <div class="kpi"><div class="k">Charged to customers</div><div class="v tnum">₹3,40,000</div></div>
+          <div class="kpi"><div class="k">Participant payouts</div><div class="v tnum">₹1,70,000</div></div>
+          <div class="kpi"><div class="k">Payment / UPI + TDS</div><div class="v tnum">₹27,200</div></div>
+          <div class="kpi"><div class="k">Senu net revenue</div><div class="v tnum"><span class="live"></span>₹1,42,800</div></div>
+        </div>
+        <table class="completions">
+          <thead>
+            <tr><th>study</th><th>customer</th><th>completions</th><th>charged</th><th>payouts disbursed</th><th>pay/UPI+TDS</th><th>Senu fee (net)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td style="font-family:var(--senu-font-display);font-weight:600">Split the Loot</td>
+              <td>Sidira</td>
+              <td>128</td>
+              <td>₹12,800</td>
+              <td>₹6,400</td>
+              <td>₹1,024</td>
+              <td class="tcell-net">₹5,376</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Mock Checkout A/B</td>
+              <td>Sidira</td>
+              <td>250</td>
+              <td>₹25,000</td>
+              <td>₹12,500</td>
+              <td>₹2,000</td>
+              <td class="tcell-net">₹10,500</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Reaction Baseline</td>
+              <td>Sidira</td>
+              <td>180</td>
+              <td>₹18,000</td>
+              <td>₹9,000</td>
+              <td>₹1,440</td>
+              <td class="tcell-net">₹7,560</td>
+            </tr>
+            <tr style="border-top:2px solid var(--senu-hairline)">
+              <td style="font-family:var(--senu-font-display);font-weight:700">This month</td>
+              <td>all customers</td>
+              <td>3,400</td>
+              <td>₹3,40,000</td>
+              <td>₹1,70,000</td>
+              <td>₹27,200</td>
+              <td class="tcell-net" style="font-weight:700">₹1,42,800</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. "Senu fee (net)" is the money Senu <b>earns</b> (the spread, in ink — business money, not participant-green). The customer never sees this surface.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- F · PAYOUTS / FRAUD — Senu platform operational view across customers -->
+<div class="board-section-label" style="margin-top:8px">F · Payouts &amp; fraud — Senu's operational view across all customers &amp; participants</div>
+<div class="desktop-wrap">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/payouts · Senu</span>
+    </div>
+    <div class="admin">
+
+      <!-- LEFT RAIL -->
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item">Revenue</div>
+          <div class="rail-item active">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · status</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Paid</label>
+          <label class="rail-filter"><input type="checkbox" checked> Held / review</label>
+          <label class="rail-filter"><input type="checkbox"> Failed</label>
+          <label class="rail-filter"><input type="checkbox" checked> Flagged only</label>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · study</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Split the Loot</label>
+          <label class="rail-filter"><input type="checkbox" checked> Mock Checkout A/B</label>
+        </div>
+      </aside>
+
+      <!-- CENTER TABLE -->
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Payouts &amp; fraud <span class="sub">across all customers · 1,140 paid · 9 flagged · 2026-W25</span></div>
+          <button class="btn-export"><span class="arrow">↧</span> Payout reconciliation CSV</button>
+        </div>
+        <div class="searchbar">
+          <div class="search-field"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4" fill="none" stroke="#8c867c" stroke-width="1.2"/><path d="M8.5 8.5L12 12" stroke="#8c867c" stroke-width="1.2"/></svg> participant_id / utr / device…</div>
+        </div>
+
+        <table class="completions">
+          <thead>
+            <tr>
+              <th>participant</th><th>study</th><th>completed</th><th>time</th><th>quality</th><th>payout</th><th>amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td>p_8841</td><td>Split the Loot</td><td>09:48:12</td><td>4m 51s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8839</td><td>Mock Checkout A/B</td><td>09:31:04</td><td>5m 22s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8836</td><td>Split the Loot</td><td>09:22:51</td><td>1m 09s</td>
+              <td><span class="adchip flag">⚡ too-fast</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>held</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8830</td><td>Mock Checkout A/B</td><td>09:10:33</td><td>5m 40s</td>
+              <td><span class="adchip flag">⚑ failed-attn</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>review</td><td>₹30</td>
+            </tr>
+            <tr>
+              <td>p_8829</td><td>Split the Loot</td><td>09:04:18</td><td>4m 12s</td>
+              <td><span class="adchip dup">⊘ dup-device</span></td>
+              <td class="status-failed"><span class="status-dot" style="background:#C8362A"></span>failed</td><td>—</td>
+            </tr>
+            <tr>
+              <td>p_8825</td><td>Mock Checkout A/B</td><td>08:57:02</td><td>3m 48s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8821</td><td>Split the Loot</td><td>08:49:55</td><td>5m 03s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+          </tbody>
+        </table>
+      </main>
+
+      <!-- RIGHT FRAUD DRAWER -->
+      <aside class="admin-drawer">
+        <div class="drawer-head">
+          <span class="drawer-id">p_8841</span>
+          <span class="drawer-live"><span class="live-dot"></span>just now</span>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Completion</h5>
+          <div class="dr-row"><span class="k">study</span><span class="v">Split the Loot</span></div>
+          <div class="dr-row"><span class="k">customer</span><span class="v">Sidira</span></div>
+          <div class="dr-row"><span class="k">completed</span><span class="v">09:48:12</span></div>
+          <div class="dr-row"><span class="k">duration</span><span class="v">4m 51s</span></div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Fraud / quality</h5>
+          <div class="fraud-box">
+            <div class="fraud-item"><span class="ok">✓</span> Completion-time floor (≥80%) <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Attention check <span style="margin-left:auto;color:#4f4a43">2/2</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Device fingerprint unique <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Phone-number uniqueness <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="bad">⚠</span> Response-time z-score <span style="margin-left:auto;color:#C77A12">0.4 · ok</span></div>
+          </div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Payout</h5>
+          <div class="dr-row"><span class="k">status</span><span class="v status-paid">paid</span></div>
+          <div class="dr-row"><span class="k">amount</span><span class="v">₹50</span></div>
+          <div class="dr-row"><span class="k">utr</span><span class="v">408621735094</span></div>
+          <div class="dr-row"><span class="k">vpa</span><span class="v">anon@okh•••</span></div>
+        </div>
+
+        <div class="drawer-actions">
+          <button class="dr-btn">Re-flag</button>
+          <button class="dr-btn primary">Approve bonus</button>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+</div>
+
+<div class="board-section-label" style="margin-bottom:0">Two surfaces, two logins, three ledgers. <b style="color:#e9e4dc">Customer portal (Sidira)</b> = wallet · studies · fund &amp; launch · own-data export. <b style="color:#e9e4dc">Platform admin (Senu)</b> = revenue · payouts &amp; fraud. Sidira pays · Senu earns the spread · participants get paid.</div>
 
 <div class="foot-note">
   Self-contained mock · no build step · Anek Tamil + Martian Mono via Google Fonts · payout seal animates on load, <code>↻ replay</code> re-stamps · honors <code>prefers-reduced-motion</code>.<br>
-  செ•நு — The Festival Ledger · v1 design system · ஒரு Sidira தயாரிப்பு · A Sidira product
+  Se•nu (செ•நு) — The Festival Ledger · v1 design system · ஒரு Sidira தயாரிப்பு · A Sidira product
 </div>
 
 <script>

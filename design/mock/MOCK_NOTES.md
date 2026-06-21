@@ -20,28 +20,77 @@
 > return, never page-trusted. (4) **Operator "Launch study" CTA recolored maroon→ink**
 > to keep the admin quarantine pure (refuse-list §9 bans maroon in admin); maroon now
 > appears in ZERO operator elements.
+>
+> **v1.2 (2026-06-21 — separate-company money model + English-first wordmark):** two
+> structural revisions tracking DESIGN.md §1.1 / §7 / §7.1 / §7.2. (5) **English-first
+> wordmark everywhere.** The primary lockup on the splash and the board header is now
+> Latin **"Se•nu"** (Anek 700) with the struck-disc "•" + 2px lime tick; Tamil **"செ•நு"**
+> survives only as a small secondary/bilingual touch (splash secondary line, header
+> inset). The "ஒரு Sidira தயாரிப்பு · A Sidira product" brand line is unchanged.
+> (6) **The single "operator console" was split into TWO labeled surfaces** — because
+> **Sidira and Senu are separate companies** (money flows Sidira → Senu → participants,
+> three never-co-mingled ledgers). The prior console wrongly conflated the customer
+> (Sidira) and the platform (Senu). It is now **Customer portal — Sidira** (wallet ·
+> studies · onboard with fund-&-launch · monitor) and **Platform admin — Senu**
+> (revenue/platform-fee ledger · payouts & fraud), with a **money-flow explainer**
+> panel between them. Two new desktop screens (customer wallet, Senu revenue ledger).
+> **No screen shows a Sidira study budget and Senu platform revenue in the same view.**
+>
+> **v1.3 (2026-06-21 — study-type / experiment-arm / blinding model):** surgical
+> additions to three operator frames per DESIGN.md §7.1 / §7.3 / §8.1. **Not every
+> study is an A/B test.** (7) **Onboard experiment** now carries a **Study type**
+> selector (segmented **Data collection · Experiment**, Experiment selected; helper
+> "Most studies are data collection. Experiments compare 2+ arms"), a **"Who assigns
+> the arm?"** selector (**Task (Mode A) · Senu (Mode B)**, Mode A selected; helper
+> "Split the Loot randomizes internally and reports the arm back — Senu just records
+> it"), and a blinded **Arms** mini-block: two neutral **Arm A / Arm B** arms, each
+> wired to the *same* `decisionlab.click/game/split-the-loot` URL (arm reported by the
+> task), **split: task-controlled** (no editable % in Mode A), and a **🔒 blinded** note
+> "only you hold which arm is control vs treatment." (8) **Study monitor de-blinded:**
+> the hardcoded **Control / Treatment** column + rail filter are replaced with blinded
+> **Arm A / Arm B** assignment counts — an **arm-balance bar** (Arm A · 64 / Arm B · 64,
+> 50/50) + a note "Arms blinded — Senu sees assignment balance, not meaning. Only Sidira
+> de-blinds." The fraud drawer reads **arm: B · blinded**; the anonymized export payload
+> is tagged **`"arm": "B"`** (not `condition: treatment`); export note says rows are
+> **tagged by arm**. The KPI spend strip + export button are unchanged. (9) **Studies
+> list** gains a **TYPE** badge per study — **Experiment · 2 arms** (Split the Loot,
+> Anchor & Adjust, Mock Checkout A/B) vs **Data collection · no arms** (Reaction
+> Baseline) — to make the distinction visible. The Senu-side monitor **never prints
+> "Treatment"/"Control"** — only "Arm A/B" — keeping blinding visually honest.
 
 ## Layout
 
 A **flow board** on a neutral `#2a2724` page so the warm app surfaces pop. Header
-band carries the செ•நு / Senu wordmark (struck-disc "•" + 2px lime tick), the
-one-paragraph product context, and a color-rule legend. Participant screens render
-as ~318px phone frames (rounded bezel, notch, status bar) in flow order, wrapping
-into rows with caption + step number under each and an arrow connector between
-consecutive screens. A **language opt-in inset** sits after the participant flow
-(English-default vs Tamil-mode mini-cards). Below that the **operator console** —
-the Phase-1 customer surface (the customer is Sidira) — renders as a labeled row of
-three ~1280px desktop frames: **Studies list · Onboard experiment · Study monitor**.
+band carries the **Se•nu** wordmark (English-first, struck-disc "•" + 2px lime tick)
+with a small Tamil **செ•நு** secondary inset, the one-paragraph product context, and a
+color-rule legend. Participant screens render as ~318px phone frames (rounded bezel,
+notch, status bar) in flow order, wrapping into rows with caption + step number under
+each and an arrow connector between consecutive screens. A **language opt-in inset**
+sits after the participant flow (English-default vs Tamil-mode mini-cards).
+
+Below that, the desktop work is split into **TWO labeled surfaces** (DESIGN.md §7 —
+Sidira and Senu are separate companies), each a ~1280px instrument frame:
+
+- **Customer portal — Sidira** (what the customer logs into): **Account & wallet ·
+  Studies · Onboard experiment (Review, fund & launch) · Study monitor.**
+- a compact **money-flow explainer** panel (Sidira → Senu → Participant).
+- **Platform admin — Senu** (what the Senu operator logs into): **Revenue /
+  platform-fee ledger · Payouts & fraud.**
+
+Money flows one way — **Sidira (customer) pays → Senu (platform) earns the spread →
+participants get paid** — across **three separate ledgers**. No frame shows a Sidira
+study budget and Senu platform revenue in the same view.
 
 ## Screens
 
 **Participant flow (in order):**
 
-1. **Splash / brand** — செ•நு wordmark in maroon Anek 700, aperture-dot, **English
-   tagline** ("5 minutes. Real money. / Paid to your UPI the moment you finish."), a
-   small **"English / தமிழ்" language choice (English selected by default)**, and the
-   "ஒரு Sidira தயாரிப்பு · A Sidira product" footer lockup (brand line, bilingual in
-   both modes).
+1. **Splash / brand** — **Se•nu** wordmark in maroon Anek 700 (English-first;
+   struck-disc "•" + lime tick), a small Tamil **செ•நு** secondary line, aperture-dot,
+   **English tagline** ("5 minutes. Real money. / Paid to your UPI the moment you
+   finish."), a small **"English / தமிழ்" language choice (English selected by
+   default)**, and the "ஒரு Sidira தயாரிப்பு · A Sidira product" footer lockup (brand
+   line, bilingual in both modes).
 2. **Phone OTP** — six Martian-Mono coin-slot cells (one maroon focus ring + caret),
    resend timer (tnum), Supabase-Auth trust line, maroon header band. Document-grade.
 3. **College details** — college name · type · degree/year · city. Sunk inset wells,
@@ -78,32 +127,76 @@ shows "English is the default" with side-by-side **Default·English** vs **Opt-i
 mini task-list headers — the one permitted Tamil-mode variant, demonstrating that Tamil
 is a choice, never forced.
 
-**Operator console — experiment onboarding (desktop, the Phase-1 customer surface;
-the customer is Sidira):**
+**Customer portal — Sidira (desktop; what the customer logs into — its money, its
+studies, its data; never Senu's revenue):**
 
-11. **Studies list (A)** — table of every study Senu runs for Sidira (Split the Loot =
-    Active · Anchor & Adjust = Draft · Mock Checkout A/B + Reaction Baseline =
-    Completed), with status, completions/target, payout spent, updated. Lime status
-    dot on the active row. **"+ New study"** button (dark-ink fill, not maroon).
-12. **Onboard experiment (B)** — the create flow for "Split the Loot": Basics (title ·
-    research intent "cooperation & fairness under uncertainty" · Game task-type
-    segment); **Task source = Bring Your Own Task** (pasted task URL
-    `decisionlab.click/game/split-the-loot`, auto-wired participant URL
-    `?participant_id=SENU_TOKEN` + completion redirect `senu.sidira.ai/complete?token=…`
-    with lime token highlights, "Test link" button); Audience (TN-college chips +
-    target 200); Incentive (₹30 base + up to ₹20 perf bonus, quality-signal note);
-    Review & launch (cost estimate 200 × per-completion → ≈ ₹8,200, **maroon "Launch
-    study" CTA** — the one sanctioned maroon fill, founder-requested). 5-step rail with
-    lime active marker.
-13. **Study monitor (C)** — the completions console re-scoped to "Split the Loot":
-    3-pane (rail · table · fraud/quality drawer), Martian-Mono tnum, hairline rows, no
-    zebra, 4px radius, near-monochrome. **Condition** column (Control/Treatment) instead
-    of cross-task. Fraud chips (too-fast · failed-attn · dup-device) in warn/error.
-    Payout status column (paid green / held·review warn / failed error). Lime live
-    accent (LIVE dot · active rail item · selected row · export arrow). Prominent
-    **"Download anonymized JSON/CSV → Sidira"** primary button + anonymized payload
-    preview (`study: split_the_loot`, `condition: treatment`, PII stripped). The
-    Phase-1 deliverable.
+11. **Account & wallet (A · NEW)** — Sidira's money view. Prepaid **available balance
+    ₹1,20,000** in INK (business money, not payout-green), with held-vs-free split, an
+    ink **"Add funds"** affordance (lime "+"), a **recent top-ups** table (NEFT/UPI),
+    and an **invoices & statements** list (↧ PDF). Rail note + footnote both state the
+    Senu platform fee is **never shown on this surface**. Illustrative — pricing gated.
+12. **Studies list (B)** — Sidira's *own* studies (Split the Loot = Active · Anchor &
+    Adjust = Draft · Mock Checkout A/B + Reaction Baseline = Completed), with a **TYPE
+    badge** (**Experiment · 2 arms** vs **Data collection · no arms** — Reaction Baseline
+    is the data-collection example), status, completions/target, **spent / budget** (the
+    all-in charge, e.g. ₹12,800 / ₹20,000 — not the payout alone, never Senu's fee),
+    updated. Lime status dot on the active row. Header shows "₹20,000 held". **"+ New
+    study"** button (dark-ink fill). Type badges are ink/hairline, no fill (admin
+    quarantine).
+13. **Onboard experiment (C)** — the create flow for "Split the Loot": Basics (incl. a
+    **Study type** segmented selector **Data collection · Experiment**, Experiment
+    selected) · **Task source = Bring Your Own Task** (URL
+    `decisionlab.click/game/split-the-loot`, auto-wired `?participant_id=SENU_TOKEN` +
+    completion redirect, lime token highlights, "Test link"); an **Experiment arms**
+    card — **"Who assigns the arm?"** (**Task (Mode A) · Senu (Mode B)**, Mode A
+    selected; "Split the Loot randomizes internally and reports the arm back — Senu just
+    records it") + a blinded **Arms** mini-block (two neutral **Arm A / Arm B**, each
+    wired to the *same* task URL with the arm reported by the task, **split:
+    task-controlled** — no editable % in Mode A — and a **🔒 blinded** note "only you hold
+    which arm is control vs treatment"); Audience (TN-college chips + target 200);
+    Incentive (₹30 base + up to ₹20 perf bonus). **Step 5 = "Review, fund & launch"**:
+    the full per-completion **cost breakdown** as a line-item table — participant payout
+    ₹50 + payment/compliance ₹8 + **Senu platform fee ₹42 = ₹100/completion** × 200
+    target = **₹20,000 study budget** → "Held against your balance: ₹1,20,000 →
+    ₹1,00,000". Ink (maroon-FREE) **"Fund & launch study"** CTA, unchanged. Numbers
+    marked illustrative — pricing gated.
+14. **Study monitor (D)** — the completions console scoped to "Split the Loot",
+    re-scoped to the customer's **spend-to-date vs budget**: a KPI strip (128/200 ·
+    spent ₹12,800 · budget ₹20,000 · remaining hold ₹7,200) + an ink budget bar (64%),
+    unchanged. 3-pane (rail · table · fraud/quality drawer), Martian-Mono tnum, hairline,
+    4px, near-monochrome. **Blinded arm model** (replaces the old Control/Treatment): an
+    **ARM (blinded)** rail filter (Arm A / Arm B), an **arm-assignment balance** block
+    (Arm A · 64 / Arm B · 64, 50/50 balance bar, "task-reported · Senu records, doesn't
+    assign") + the note **"Arms blinded — Senu sees assignment balance, not meaning. Only
+    Sidira de-blinds. Export rows are tagged by arm."**, an **arm** column printing only
+    **Arm A / Arm B** (never Treatment/Control), and a drawer reading **arm: B ·
+    blinded**. Payout status column (paid green dot / held·review warn / failed error —
+    confirmed *participant* payout, the one green). Lime live accent. Its OWN data export:
+    **"Download anonymized → your Sidira workspace"** + anonymized payload preview tagged
+    **`"arm": "B"`** (PII stripped). The customer does NOT see Senu's platform fee here.
+
+**Money-flow explainer (NEW small panel, between the two surfaces):** a compact
+horizontal diagram — **Sidira (funds ₹100/completion) → Senu (keeps ₹42 fee) →
+Participant (gets ₹50 via UPI)** — three boxes + arrows, near-monochrome, the ₹8
+payment/compliance cost noted. Only the participant box uses payout-green ("Gets ₹50",
+confirmed money); Sidira and Senu amounts are ink (business money). Caption: "Three
+separate ledgers. Sidira pays, Senu earns the spread, participants get paid."
+
+**Platform admin — Senu (desktop; what the Senu operator logs into — the money Senu
+earns; the customer never sees this):**
+
+15. **Revenue / platform-fee ledger (E · NEW)** — Senu's earnings. A KPI strip
+    (charged to customers ₹3,40,000 · participant payouts ₹1,70,000 · pay/UPI+TDS
+    ₹27,200 · **Senu net revenue ₹1,42,800** with lime live-dot) over a per-study table:
+    charged-to-customer · payouts disbursed · payment/UPI+TDS costs · **Senu platform
+    fee (net)** per study, with a running **"This month"** total (₹3,40,000 charged ·
+    ₹1,70,000 payouts · ₹1,42,800 Senu net). All tnum, hairline, INK (business money,
+    not participant-green), lime live-accent. The customer never sees this surface.
+16. **Payouts & fraud (F)** — the completions/fraud console re-labeled as Senu's
+    operational view **across all customers & participants** (study column instead of
+    single-study), 3-pane, fraud chips (too-fast · failed-attn · dup-device), payout
+    status (paid green dot / held / failed), a "Payout reconciliation CSV" export, and
+    the per-participant fraud/quality drawer (study + customer = Sidira).
 
 ## Motion
 
@@ -119,17 +212,20 @@ the customer is Sidira):**
 |---|---|---|
 | ❌ Confetti / coin-drop / press-squish / heavy haptics near money | ✅ honored | Seal is a notary stamp (scale-settle only). Single `vibrate(12)`, the only haptic. No confetti/coins anywhere. |
 | ❌ Diyas / kolam / temple / rangoli / gold-gradient ornament | ✅ honored | Task illustrations are abstract metaphor only (linked circles, grid, cart). Culture = palette + Tamil type + receipt metaphor. |
-| ❌ Payout-green for anything but confirmed money; marigold > 12% | ✅ honored | Audited every `#1B7A4B`/`--senu-payout` use: receipt seal, completion stamp (=paid), balance/passbook totals + rows, week-credited, monitor payout=paid status. **Deliberately removed green** from the UPI reassurance prose, the Verified-tier badge (→maroon), fraud-pass marks (→ink), and "clean" chips (→ink) so green stays sacred. The one green validation tick on the UPI input is kept because the brief explicitly asks for it (validation affordance, icon-only). The new operator screens add **no marigold and no payout-green except the paid status** (study payout-spent figures are ink, not green — they are operator spend, not participant money). Marigold is a few small participant surfaces (streak ring, one task illustration, playing edge, ₹ pill tint) — well under 12% per screen. |
-| ❌ Lime on any participant surface; maroon in admin | ✅ honored (one sanctioned exception) | Lime appears only as the participant mark-tick (`.mark-dot::after`, `.aperture-dot::after`) and as the operator live accent (LIVE dot, active rail/step, selected row, export arrow, onboard token highlights, active study-status dot, operator mark icon). Headless computed-style audit: **0 lime hits on participant phone elements; maroon appears in the operator surfaces exactly once — the `.ob-launch` "Launch study" CTA background.** That single maroon fill is the founder's explicit CHANGE-2 request ("a maroon 'Launch study' CTA"); it overrides §9's blanket "maroon in admin" ban for this one primary action. The "+ New study" button uses dark-ink fill (not maroon) to keep the exception minimal. Every other operator surface is maroon-free. |
+| ❌ Payout-green for anything but confirmed money; marigold > 12% | ✅ honored | Audited every `#1B7A4B`/`--senu-payout` use: receipt seal, completion stamp (=paid), balance/passbook totals + rows, week-credited, study-monitor + payouts payout=paid status dots, and the **money-flow explainer's participant box ("Gets ₹50")** — all confirmed *participant* money. **Business money is rendered in INK, never participant-green:** Sidira's wallet balance (₹1,20,000), study spend/budget figures, the money-flow Sidira/Senu boxes, the budget bar, and **all of Senu's revenue-ledger figures incl. "Senu net revenue ₹1,42,800"** are ink + tnum — so green stays the sacred "₹ in a *participant's* account" signal. The one green validation tick on the UPI input is kept (brief-mandated affordance). Headless audit: across the 6 desktop frames, **9 payout-green status-dots (all participant "paid")**, zero green on any business-money figure. Marigold is participant-only, well under 12% per screen. |
+| ❌ Lime on any participant surface; maroon in admin | ✅ honored (NO exception) | Lime appears only as the participant mark-tick (`.mark-dot::after`, `.aperture-dot::after`) and as the desktop live/active accent (LIVE dots, active rail items, selected rows, export arrows, onboard token highlights, active study-status dot, wallet "+" and revenue-net live-dots, instrument mark icons). Headless computed-style audit across all 10 phones + 6 desktops: **0 lime hits on participant phone elements; 0 maroon hits on ANY desktop surface (customer portal OR platform admin).** The prior v1.1 sanctioned-maroon exception (the "Launch study" CTA) is gone — both the customer "Fund & launch study" and "+ New study" CTAs are dark-ink fill (`.ob-launch` / `.btn-export` / `.wallet-addfunds`). Maroon is now participant-brand only; every desktop surface is maroon-free. |
 | ❌ Drop-shadows on receipt / OTP / earnings tape / admin / chrome | ✅ honored | Receipt, OTP cells, earnings tape, admin, balance bar, bottom nav all use 1px hairline + inset wells only. The single permitted soft drop-shadow (`--senu-shadow-card`) is on task cards only. The phone bezel / desktop window shadows are device-mockup chrome (the board's frame), not app UI. |
 | ❌ Display type > 44px or > 700 weight; two similar sans paired | ✅ honored | Largest display is the splash wordmark at 42px; receipt ₹ at 40px. No weight > 700 (grep-verified). Pairing is humanist Anek vs squared Martian Mono — a true contrast axis, never two sans. |
-| ❌ Forcing Tamil by default or bilingual stacking; fake-Paytm receipt | ✅ honored (v1.1) | **English is the default everywhere in the participant UI.** All previously Tamil-primary surfaces (task titles, time chips, UPI reassurance, Start/Finish CTAs, receipt "Paid to your UPI", passbook total, verified tier) now render English. Tamil is an **opt-in**: an "English / தமிழ்" choice on the splash (English `.on`) and a Profile toggle (English `.on`), plus one illustrative Tamil-mode inset. The only Tamil glyphs that remain by default are the **செ•நு wordmark** and the **"ஒரு Sidira தயாரிப்பு · A Sidira product"** brand lockup — both explicitly exempt as brand, not UI copy. Receipt benchmarked to real UPI confirmations (masked VPA, UTR format, seal-not-celebration). |
+| ❌ Forcing Tamil by default or bilingual stacking; fake-Paytm receipt | ✅ honored (v1.1 + v1.2) | **English is the default everywhere in the participant UI.** All previously Tamil-primary surfaces render English; Tamil is an **opt-in** (splash + Profile toggle, English `.on`) plus one illustrative inset. **v1.2:** the primary **wordmark is now English-first "Se•nu"** (DESIGN.md §1.1) on the splash and board header; Tamil **செ•நு** survives only as a small secondary/bilingual touch (splash secondary line, header inset), never the primary lockup. The only Tamil glyphs by default are that secondary wordmark touch and the **"ஒரு Sidira தயாரிப்பு · A Sidira product"** brand lockup — both exempt as brand, not UI copy. Receipt benchmarked to real UPI confirmations (masked VPA, UTR, seal-not-celebration). |
+| ❌ Co-mingled customer / platform money (separate companies — DESIGN.md §7) | ✅ honored (v1.2) | The desktop work is split into **two surfaces with two logins and three ledgers**. The **Customer portal (Sidira)** shows only Sidira's balance, study budgets, spend, and invoices — its rail note and footnotes state the Senu platform fee is **never shown here**. The **Platform admin (Senu)** shows Senu's revenue/fee/payouts — **the customer never sees it**. **No single frame shows a Sidira study budget and Senu platform revenue together.** The money-flow explainer is the only place all three appear, and only as a labeled left→right pipeline (Sidira pays → Senu earns the spread → participant gets paid), not a co-mingled ledger. |
+| ❌ Senu-side surface printing arm *meaning* (Treatment / Control) — blinding (DESIGN.md §7.3) | ✅ honored (v1.3) | **The Senu-side study monitor never prints "Treatment"/"Control."** The condition column/labels/filter were replaced with blinded **Arm A / Arm B**; the monitor shows **assignment balance** (Arm A · 64 / Arm B · 64), the drawer reads **arm: B · blinded**, and the anonymized export payload is tagged **`"arm": "B"`** — Senu records + tags the arm the task (Mode A) reports, never the meaning. The note "Arms blinded — Senu sees assignment balance, not meaning. Only Sidira de-blinds" makes the contract explicit. Headless audit: **0 leaf elements inside any `.desktop` frame print "Control" or "Treatment"**; the 8 monitor rows print only Arm A/Arm B. The phrase "control vs treatment" survives in exactly one place — the **onboard blinded chip** ("only you hold which arm is control vs treatment"), which is the *Sidira customer's* note that **they** hold the de-blind mapping (§7.3: Sidira holds the science), not a Senu read-out. |
 
 ### Honored grammar invariants (§1)
 
 - **tnum** on every ₹ amount, count, OTP, timer, admin cell (`font-feature-settings:'tnum'`).
 - **Hairline / inset depth** as the law; one task-card shadow only.
-- **Single load-bearing accent per surface** (maroon on chrome, green on money, lime in admin).
+- **Single load-bearing accent per surface** (maroon on participant chrome, payout-green
+  on confirmed participant money, lime on desktop live/active, ink on business money).
 - **Refuse-list discipline** — audited above.
 
 ## Judgment calls / deviations
@@ -152,35 +248,67 @@ the customer is Sidira):**
 5. **Flow-spine shared-element morphs (layoutId)** from §5 are represented statically
    (the brief card "grows" into the brief header via matched layout/illustration);
    the live morph is a build-time React concern, out of scope for a static mock.
-6. **Maroon "Launch study" CTA in the operator console (v1.1).** §9 bans maroon in
-   admin, but the founder's CHANGE-2 brief explicitly requests "a maroon 'Launch
-   study' CTA." Honored as the single sanctioned maroon fill in the operator surfaces;
-   the "+ New study" primary button uses dark-ink fill instead to keep the exception
-   to one element. If a stricter §9 reading is wanted later, recolor `.ob-launch` to
-   `#1A1714` (dark ink) to match `.btn-export`.
-7. **Tamil-mode opt-in shown as one illustrative inset (v1.1).** Per the brief's "you
-   may show ONE screen variant," the default board renders English; a single inset
-   pairs the Default·English and Opt-in·தமிழ் task-list headers to demonstrate what
-   Tamil mode looks like without forcing it anywhere in the live flow. The language
-   toggles are visual-state only (static mock); the live switch is a build-time
-   content concern.
-8. **Study monitor re-scoped to one study.** The pre-existing completions console is
-   relabeled as the live monitor for "Split the Loot": the cross-task filter/column
-   became a **Control/Treatment condition** filter/column (a single game has
-   conditions, not multiple tasks), and the payload preview now carries
-   `study`/`condition` keys. The export button is unchanged — still the prominent
-   Phase-1 deliverable.
+6. **Maroon exception REMOVED (v1.2).** The v1.1 mock kept one sanctioned maroon fill
+   (the operator "Launch study" CTA). DESIGN.md §9's "no maroon in admin" is now honored
+   with **zero exceptions**: the customer "Fund & launch study" CTA is dark ink
+   (`.ob-launch` → `--senu-ink`), as are "+ New study", every export button, and "Add
+   funds". The headless audit reports 0 maroon hits across all 6 desktop frames. Maroon
+   is participant-brand only.
+7. **Tamil-mode opt-in shown as one illustrative inset (v1.1).** The default board
+   renders English; a single inset pairs Default·English and Opt-in·தமிழ் task-list
+   headers. The language toggles are visual-state only (static mock).
+8. **English-first wordmark, Tamil as secondary touch (v1.2).** Per DESIGN.md §1.1, the
+   primary lockup is Latin "Se•nu" (Anek 700, struck-disc "•" + lime tick). Tamil
+   "செ•நு" is kept as a small secondary line on the splash and a muted inset next to the
+   board-header wordmark — a bilingual brand touch, never the primary lockup. Polished
+   SVG logos are being designed separately (`design/brand/`); this mock uses the Anek
+   webfont text lockup and does not block on them.
+9. **Two desktop surfaces from one console (v1.2).** The single "operator console" was a
+   conflation of customer (Sidira) and platform (Senu). It is now two labeled surfaces
+   with distinct login URLs (`app.sidira.ai/senu/*` for the customer portal,
+   `admin.senu.app/*` for platform admin), a money-flow explainer between them, and two
+   net-new screens (customer **Account & wallet**, Senu **Revenue ledger**). The
+   pre-existing completions console was duplicated: the customer copy became the
+   single-study **Study monitor** (spend-vs-budget, condition column, own-data export);
+   the platform copy became **Payouts & fraud** (cross-customer study column, recon CSV).
+   Illustrative cost numbers (₹50 + ₹8 + ₹42 = ₹100/completion) are labeled
+   "illustrative — pricing gated" everywhere they appear, per the brief and DESIGN.md §7.2.
 
 ## Verification performed
 
 Rendered headlessly (gstack browse, `file:///tmp/senu-mock.html`): **no console
 errors, no failed network requests.** `document.fonts.check` reports both **Anek
 Tamil (700) and Martian Mono (500) loaded**. DOM audit confirms **10 phone frames +
-3 operator desktop frames** (studies list · onboard · study monitor), the language
-opt-in inset, the splash language choice, and the payout seal carrying its `stamp`
-class on load. Computed-style quarantine audit: **0 lime hits on participant phone
-elements; maroon in the operator surfaces appears exactly once (the sanctioned
-`.ob-launch` CTA).** Studies-list "payout spent" figures verified ink, not
-payout-green. Visual spot-checks (splash, onboard frame, language inset) confirm
-English-default copy, near-monochrome operator discipline, hairline depth, lime-only
-operator accent, masked VPA, and tnum rendering.
+6 desktop frames** — Customer portal (Sidira): Account & wallet · Studies · Onboard ·
+Study monitor; the money-flow explainer; Platform admin (Senu): Revenue ledger ·
+Payouts & fraud — plus the language opt-in inset, the splash language choice, and the
+payout seal carrying its `stamp` class on load. Wordmark check: splash `.word` =
+"Senu", board header = "Senu · செ•நு" (English-first). Computed-style quarantine
+audit across all 16 frames: **0 lime hits on participant phone elements; 0 maroon hits
+on ANY desktop surface (the prior sanctioned `.ob-launch` maroon CTA is now ink); 9
+payout-green status-dots, all participant "paid".** Money-rule spot-check: Sidira
+wallet balance (₹1,20,000), study spend/budget, and Senu net revenue (₹1,42,800) all
+render in INK (`rgb(26,23,20)`) + tnum; the money-flow participant box ("Gets ₹50")
+renders payout-green (`rgb(27,122,75)`). Visual spot-checks (splash, wallet, money-flow,
+revenue ledger) confirm English-first wordmark, the customer↔platform split, no
+co-mingled ledgers, near-monochrome instrument discipline, hairline depth, lime-only
+desktop accent, masked VPA, and tnum rendering. Ledger separation verified: no frame
+shows a Sidira study budget and Senu platform revenue in the same view.
+
+**v1.3 re-verification (study-type / arms / blinding):** re-rendered headlessly — **no
+console errors, no failed requests; Anek Tamil 700 + Martian Mono 500 both loaded; the
+payout seal still carries `stamp` on load; 10 phone + 6 desktop frames intact (frame
+count unchanged).** **Blinding-honesty audit:** the study-monitor `arm` column prints
+`["Arm B","Arm A","Arm B","Arm A","Arm B","Arm A","Arm B","Arm A"]`; a DOM scan of
+**every leaf element inside every `.desktop` frame found 0 occurrences of "Control" or
+"Treatment"** as a visible Senu-side label (the only "control vs treatment" string is
+the onboard blinded-chip note, a Sidira-held-mapping statement). **Maroon-desktop
+audit:** 0 hits for `rgb(122,31,43)`/`rgb(94,22,32)` on color/background/border across
+all `.desktop` elements (refuse-list §9 holds; the new Study-type / who-assigns
+segmented controls and Type badges are ink/hairline, the Fund & launch CTA stays ink).
+**New-element render check:** Study-type selector (Experiment on), who-assigns (Task
+(Mode A) on), 2 blinded arms, 🔒 blinded chip, "split: task-controlled", arm-balance bar,
+the blinding note, and 3 Experiment / 1 Data-collection type badges all present. Visual
+spot-checks of the onboard, studies-list, and monitor frames confirm the additions match
+the existing instrument style. Business money stays ink; payout-green untouched (still
+participant-only).
