@@ -12,8 +12,21 @@ owner: ram-de
 Draft a top-tier design system for Senu via a multi-skill design council, build it,
 mock the product flow, get founder approval, then plan-eng-review → tickets → build.
 
-## In Progress
-- [ ] Product-flow mock build (delegated agent) → then FOUNDER APPROVAL GATE
+## In Progress — approval-gate round 2 (founder approved direction, +3 requirements)
+- [ ] English-first logo design (agent) → `design/brand/` (Se•nu wordmark + mark + variants)
+- [ ] Mock rebuild (agent): English wordmark + separate-company money model
+      (Sidira customer portal vs Senu platform admin + billing/cost-breakdown/revenue/money-flow)
+- [ ] Re-present at gate → on approval: /plan-eng-review → tickets → build
+
+## Decisions locked (gate round 2)
+- Logo = English-primary "Se•nu" (Tamil செ•நு secondary). DESIGN.md §1.1.
+- Sidira is a SEPARATE company: 3 surfaces (participant · Sidira customer portal ·
+  Senu platform admin), books never co-mingled. §7.
+- Money: Sidira prepaid wallet → per-completion charge (payout+costs+Senu fee) →
+  Senu revenue ledger. Illustrative ₹50+₹8+₹42=₹100/completion. §7.2.
+- Business-money (Sidira balance, Senu revenue) renders INK; payout-green stays
+  sacred to participant money only.
+- Tickets: #18 billing/charging, #19 portal split, #17 updated (fund & launch).
 
 ## Completed
 - [x] Design council (5 directions → 3 judges → synthesis). Winner: "Mela / The
