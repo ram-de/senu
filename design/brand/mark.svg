@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Senu mark">
-  <title>Senu mark — struck-coin aperture, maroon with one signal-lime tick</title>
+  <title>Senu mark — struck-coin aperture, all maroon</title>
   <!-- Coin rim -->
   <circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/>
   <!-- Six-blade aperture (the coin face) -->
@@ -14,6 +14,4 @@
       <path d="M 46.68 54.00 L 32.89 29.44"/>
     </g>
   </g>
-  <!-- The one sanctioned signal-lime tick (2px) on a single blade -->
-  <path d="M 69.87 27.83 L 75.37 31.10" fill="none" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/>
 </svg>

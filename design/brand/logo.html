@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@500;600;700&family=Anek+Tamil:wght@500;700&family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
   :root{
-    --maroon:#7A1F2B; --maroon-press:#5E1620; --lime:#C8FF3D;
+    --maroon:#7A1F2B; --maroon-press:#5E1620;
     --bg:#FBF9F4; --surface:#FFFFFF; --sunk:#F1EEE6;
     --ink:#1A1714; --ink-muted:#6B6358; --hairline:rgba(26,23,20,.10);
     --ink-dark:#14110E; --maroon-dark:#C84A5A;
@@ -32,8 +32,8 @@
   .opt-head{display:flex; align-items:baseline; gap:12px; padding:18px 24px 0;}
   .opt-head .id{font-family:'Martian Mono',monospace; font-size:12px; color:var(--maroon); font-weight:500;}
   .opt-head .name{font-weight:600; font-size:16px;}
-  .tag{margin-left:auto; align-self:center; font-family:'Martian Mono',monospace; font-size:10px; letter-spacing:.08em; font-weight:500; color:var(--lime-on); background:var(--maroon); color:#fff; padding:5px 10px; border-radius:9999px;}
-  .tag .dot{color:var(--lime);}
+  .tag{margin-left:auto; align-self:center; font-family:'Martian Mono',monospace; font-size:10px; letter-spacing:.08em; font-weight:500; background:var(--maroon); color:#fff; padding:5px 10px; border-radius:9999px;}
+  .tag .dot{color:rgba(255,255,255,.65);}
   .caption{padding:14px 24px 22px; color:var(--ink-muted); font-size:14px; max-width:74ch;}
   .caption b{color:var(--ink); font-weight:600;}
 
@@ -56,15 +56,14 @@
   /* ---- WORDMARK building blocks ---- */
   .wm{font-family:'Anek Latin',sans-serif; font-weight:700; color:var(--maroon); letter-spacing:-.02em; display:inline-flex; align-items:center; white-space:nowrap;}
   .wm.onlight{color:var(--maroon);}
-  .wm.ondark{color:#F4ECEC;} /* maroon lifts to a warm off-white pairing on ink, mark keeps lime */
+  .wm.ondark{color:#F4ECEC;} /* maroon lifts to a warm off-white pairing on ink */
   .wm.onmaroon{color:#FBF4F1;}
   .wm .pre,.wm .post{line-height:1;}
 
-  /* a: struck-disc dot with lime tick (the brand atom) */
+  /* a: solid struck-disc dot (the brand atom) */
   .dot-disc{position:relative; display:inline-block; border-radius:50%; background:currentColor;}
   .dot-disc.maroon{background:var(--maroon);}
   .dot-disc.onink{background:#F4ECEC;}
-  .dot-disc .tick{position:absolute; background:var(--lime); border-radius:2px;}
 
   /* b: coin/aperture dot — uses inline SVG, handled in markup */
   /* c: tight monogram cut — tracking tighter, dot smaller/struck */
@@ -95,7 +94,7 @@
 <div class="wrap">
   <header>
     <h1>Se<span style="display:inline-block;position:relative;width:.42em;height:.42em;border-radius:50%;background:#7A1F2B;vertical-align:.08em;margin:0 .04em;"></span>nu — Logo selection</h1>
-    <p>English-first wordmark + struck-coin aperture mark. Maroon <code>#7A1F2B</code> is brand; signal-lime <code>#C8FF3D</code> is quarantined to the single 2px tick. No marigold, no gradients, no temple kitsch — hairline discipline throughout.</p>
+    <p>English-first wordmark + struck-coin aperture mark. Maroon <code>#7A1F2B</code> is brand and structure — the "•" is a solid maroon disc and the mark is all-maroon. No lime in the logo: signal-lime is reserved exclusively for the operator/admin live accent. No marigold, no gradients, no temple kitsch — hairline discipline throughout.</p>
     <div class="meta">Senu · sibling to Sidira · Anek 700 · v1.1 English-primary</div>
   </header>
 
@@ -109,13 +108,13 @@
       <span class="name">Struck-disc dot</span>
       <span class="tag">RECOMMENDED <span class="dot">●</span></span>
     </div>
-    <div class="caption"><b>The brand atom, undiluted.</b> The "•" is a solid maroon disc carrying one 2px lime tick at upper-right — friendly dot to a student, one-blade quote of Sidira's diaphragm to a researcher. Reads as a clean piece of punctuation, not a logo gimmick. <b>Tradeoff:</b> at favicon scale the tick must drop (see mark + BRAND.md); the dot itself survives perfectly.</div>
+    <div class="caption"><b>The brand atom, undiluted.</b> The "•" is a solid maroon struck-disc — friendly dot to a student, one-blade quote of Sidira's diaphragm to a researcher. Reads as a clean piece of punctuation, not a logo gimmick. The disc survives perfectly at every scale, down to favicon size.</div>
     <div class="stages">
       <div class="stagewrap stage light"><span class="label">on light</span>
-        <span class="wm onlight" style="font-size:72px;">Se<span class="dot-disc maroon" style="width:14px;height:14px;margin:0 .07em -.06em;"><span class="tick" style="width:9px;height:2px;top:1px;right:-2px;transform:rotate(-45deg);transform-origin:right center;"></span></span>nu</span>
+        <span class="wm onlight" style="font-size:72px;">Se<span class="dot-disc maroon" style="width:14px;height:14px;margin:0 .07em -.06em;"></span>nu</span>
       </div>
       <div class="stagewrap stage dark"><span class="label">on ink</span>
-        <span class="wm ondark" style="font-size:72px;">Se<span class="dot-disc onink" style="width:14px;height:14px;margin:0 .07em -.06em;"><span class="tick" style="width:9px;height:2px;top:1px;right:-2px;transform:rotate(-45deg);transform-origin:right center;background:#C8FF3D;"></span></span>nu</span>
+        <span class="wm ondark" style="font-size:72px;">Se<span class="dot-disc onink" style="width:14px;height:14px;margin:0 .07em -.06em;"></span>nu</span>
       </div>
     </div>
     <div class="tiny">
@@ -123,7 +122,7 @@
       <span class="wm onlight" style="font-size:28px;">Se<span class="dot-disc maroon" style="width:5.5px;height:5.5px;margin:0 .08em -.05em;"></span>nu</span>
       <span class="wm onlight" style="font-size:20px;">Se<span class="dot-disc maroon" style="width:4px;height:4px;margin:0 .08em -.04em;"></span>nu</span>
       <span class="wm onlight" style="font-size:15px;">Se<span class="dot-disc maroon" style="width:3px;height:3px;margin:0 .09em -.03em;"></span>nu</span>
-      <span class="t-label" style="margin-left:auto;">tick drops &lt;28px · dot survives</span>
+      <span class="t-label" style="margin-left:auto;">solid maroon disc · scales cleanly</span>
     </div>
   </section>
 
@@ -133,10 +132,10 @@
     <div class="caption"><b>The mark, inlined as the dot.</b> The "•" becomes the full six-blade struck-coin aperture in miniature. Most explicit family handshake and most memorable — but the aperture detail muddies below ~32px and competes with the letterforms at hero size. Best for splash / hero lockups, not body chrome.</div>
     <div class="stages">
       <div class="stagewrap stage light"><span class="label">on light</span>
-        <span class="wm onlight markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="7"/><g fill="none" stroke="#7A1F2B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="3" stroke-linecap="round"/></svg>nu</span>
+        <span class="wm onlight markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="7"/><g fill="none" stroke="#7A1F2B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>nu</span>
       </div>
       <div class="stagewrap stage maroon"><span class="label">on maroon</span>
-        <span class="wm onmaroon markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#FBF4F1" stroke-width="7"/><g fill="none" stroke="#FBF4F1" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="3" stroke-linecap="round"/></svg>nu</span>
+        <span class="wm onmaroon markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#FBF4F1" stroke-width="7"/><g fill="none" stroke="#FBF4F1" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>nu</span>
       </div>
     </div>
     <div class="tiny">
@@ -149,20 +148,20 @@
   <!-- OPTION C -->
   <section class="opt">
     <div class="opt-head"><span class="id">C</span><span class="name">Tight monogram cut</span></div>
-    <div class="caption"><b>Compact, app-icon-adjacent.</b> Negative tracking pulls the letters into a single tight word; the disc shrinks and seats high on the x-line, reading almost like a diacritic. Strong as a stacked app label and in cramped nav. <b>Tradeoff:</b> the tighter the cut, the more the lime tick wants to vanish — works best where the disc is decorative, not load-bearing.</div>
+    <div class="caption"><b>Compact, app-icon-adjacent.</b> Negative tracking pulls the letters into a single tight word; the disc shrinks and seats high on the x-line, reading almost like a diacritic. Strong as a stacked app label and in cramped nav. The solid maroon disc stays crisp even at the tightest cut.</div>
     <div class="stages">
       <div class="stagewrap stage light"><span class="label">on light</span>
-        <span class="wm onlight" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:10px;height:10px;margin:0 .02em .12em;vertical-align:baseline;"><span class="tick" style="width:7px;height:2px;top:0;right:-2px;transform:rotate(-45deg);transform-origin:right center;"></span></span>nu</span>
+        <span class="wm onlight" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:10px;height:10px;margin:0 .02em .12em;vertical-align:baseline;"></span>nu</span>
       </div>
       <div class="stagewrap stage dark"><span class="label">on ink</span>
-        <span class="wm ondark" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc onink" style="width:10px;height:10px;margin:0 .02em .12em;"><span class="tick" style="width:7px;height:2px;top:0;right:-2px;transform:rotate(-45deg);transform-origin:right center;background:#C8FF3D;"></span></span>nu</span>
+        <span class="wm ondark" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc onink" style="width:10px;height:10px;margin:0 .02em .12em;"></span>nu</span>
       </div>
     </div>
     <div class="tiny">
       <span class="t-label">favicon scale →</span>
       <span class="wm onlight" style="font-size:26px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:4.5px;height:4.5px;margin:0 .03em .1em;"></span>nu</span>
       <span class="wm onlight" style="font-size:16px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:3px;height:3px;margin:0 .03em .08em;"></span>nu</span>
-      <span class="t-label" style="margin-left:auto;">stays one tight unit; tick gone, dot reads</span>
+      <span class="t-label" style="margin-left:auto;">stays one tight unit; solid disc reads</span>
     </div>
   </section>
 
@@ -173,13 +172,13 @@
     <div class="stages">
       <div class="stagewrap stage light"><span class="label">on light</span>
         <span class="markline">
-          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>
           <span class="wm onlight" style="font-size:52px;">Se<span class="dot-disc maroon" style="width:10px;height:10px;margin:0 .06em -.05em;"></span>nu</span>
         </span>
       </div>
       <div class="stagewrap stage dark"><span class="label">on ink</span>
         <span class="markline">
-          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>
           <span class="wm ondark" style="font-size:52px;">Se<span class="dot-disc onink" style="width:10px;height:10px;margin:0 .06em -.05em;"></span>nu</span>
         </span>
       </div>
@@ -189,15 +188,15 @@
   <!-- ============ MARK ALONE ============ -->
   <h2>Mark — struck-coin aperture, maroon</h2>
   <section class="opt">
-    <div class="caption"><b>The app icon / favicon.</b> Sidira's six-blade diaphragm re-cut as a coin: rim + aperture face + one 2px lime tick on a blade. At 16px the tick is too small to render honestly, so the favicon variant <b>drops the tick and keeps the coin</b> (rightmost) — the only participant-facing place lime ever appears, used only where it can be seen.</div>
+    <div class="caption"><b>The app icon / favicon.</b> Sidira's six-blade diaphragm re-cut as a coin: rim + aperture face, all maroon. At 16px the aperture detail is too small to render honestly, so the favicon variant <b>collapses to a filled maroon coin</b> (rightmost). No lime anywhere in the mark.</div>
     <div class="markrow">
-      <div class="markcell"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/></svg><span class="sz">128</span></div>
-      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/></svg><span class="sz">64</span></div>
+      <div class="markcell"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">128</span></div>
+      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">64</span></div>
       <div class="markcell"><svg width="32" height="32" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="7"/><g fill="none" stroke="#7A1F2B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/></g></svg><span class="sz">32</span></div>
-      <div class="markcell"><svg width="16" height="16" viewBox="0 0 128 128"><circle cx="64" cy="64" r="46" fill="none" stroke="#7A1F2B" stroke-width="10"/><circle cx="64" cy="64" r="18" fill="#7A1F2B"/></svg><span class="sz">16 · no tick</span></div>
+      <div class="markcell"><svg width="16" height="16" viewBox="0 0 128 128"><circle cx="64" cy="64" r="46" fill="none" stroke="#7A1F2B" stroke-width="10"/><circle cx="64" cy="64" r="18" fill="#7A1F2B"/></svg><span class="sz">16 · filled coin</span></div>
     </div>
     <div class="markrow dark">
-      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g><path d="M 69.87 27.83 L 75.37 31.10" stroke="#C8FF3D" stroke-width="2" stroke-linecap="round"/></svg><span class="sz">64 · dark</span></div>
+      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">64 · dark</span></div>
       <div class="markcell"><svg width="32" height="32" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="7"/><g fill="none" stroke="#F4ECEC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/></g></svg><span class="sz">32 · dark</span></div>
     </div>
   </section>
@@ -209,18 +208,17 @@
     <div class="bilingual">
       <span class="bi-tag">secondary · bilingual brand surfaces only</span>
       <div class="bi-row">
-        <span class="wm onlight" style="font-size:56px;">Se<span class="dot-disc maroon" style="width:11px;height:11px;margin:0 .06em -.05em;"><span class="tick" style="width:7px;height:2px;top:1px;right:-2px;transform:rotate(-45deg);transform-origin:right center;"></span></span>nu</span>
+        <span class="wm onlight" style="font-size:56px;">Se<span class="dot-disc maroon" style="width:11px;height:11px;margin:0 .06em -.05em;"></span>nu</span>
         <span class="bi-sep"></span>
-        <span class="tamil" style="font-size:56px;">செ<span class="dot-disc maroon" style="display:inline-block;width:11px;height:11px;margin:0 .04em .06em;border-radius:50%;"><span class="tick" style="width:7px;height:2px;top:1px;right:-2px;transform:rotate(-45deg);transform-origin:right center;"></span></span>நு</span>
+        <span class="tamil" style="font-size:56px;">செ<span class="dot-disc maroon" style="display:inline-block;width:11px;height:11px;margin:0 .04em .06em;border-radius:50%;"></span>நு</span>
       </div>
     </div>
   </section>
 
   <footer class="foot">
-    <div><b>Color contract.</b> Maroon is brand and structure. Lime is the single 2px tick — it appears nowhere else on a participant surface. Marigold and payout-green never touch the logo.</div>
+    <div><b>Color contract.</b> Maroon is brand and structure — the wordmark dot and the mark are both solid maroon. Lime never touches the logo: it is reserved exclusively for the operator/admin live accent. Marigold and payout-green never touch the logo either.</div>
     <div class="swatches">
       <span class="sw"><span class="chip" style="background:#7A1F2B"></span>#7A1F2B maroon</span>
-      <span class="sw"><span class="chip" style="background:#C8FF3D"></span>#C8FF3D lime (tick only)</span>
       <span class="sw"><span class="chip" style="background:#FBF9F4"></span>#FBF9F4 paper</span>
       <span class="sw"><span class="chip" style="background:#14110E"></span>#14110E ink</span>
     </div>
