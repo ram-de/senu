@@ -6,7 +6,6 @@ import {
 import {
   createCompletionRepo,
   createDb,
-  createLedgerStore,
   createVerifyDeps,
   type SenuDatabase,
 } from "@senu/db";
@@ -36,8 +35,9 @@ function getDb(): SenuDatabase {
 function buildDeps(): CompletionHandlerDeps {
   const db = getDb();
   const apply: ApplyCompletionDeps = {
+    // The completion repo's `store.transaction` now owns the ledger writes too,
+    // so the whole money mutation commits atomically (P0-1).
     completion: createCompletionRepo(db),
-    ledger: createLedgerStore(db),
     queue: new InMemoryQueue(),
   };
   const accounts: LedgerAccountIds = {

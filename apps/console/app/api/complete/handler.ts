@@ -63,16 +63,21 @@ export async function handleCompletion(
         verified.flag.kind,
       );
     }
-    // Bad signature / unknown token are auth-shaped (401); the rest are 422.
-    const status =
+    // P2 — close the token oracle. `unknown_token` and `bad_signature` are both
+    // auth-shaped (401) and MUST be indistinguishable in the response body, or a
+    // caller can probe which tokens exist by watching the reason change. Collapse
+    // both to a single opaque `unauthorized` reason. (Internal logging, if added,
+    // may keep `verified.reason` to tell them apart — just not the wire body.)
+    if (
       verified.reason === "bad_signature" ||
-      verified.reason === "unknown_token" ||
-      verified.reason === "malformed_body"
-        ? verified.reason === "malformed_body"
-          ? 400
-          : 401
-        : 422;
-    return { status, body: { ok: false, reason: verified.reason } };
+      verified.reason === "unknown_token"
+    ) {
+      return { status: 401, body: { ok: false, reason: "unauthorized" } };
+    }
+    if (verified.reason === "malformed_body") {
+      return { status: 400, body: { ok: false, reason: verified.reason } };
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
   }
 
   const result = await applyCompletion(
@@ -83,6 +88,13 @@ export async function handleCompletion(
     },
     deps.apply,
   );
+
+  // A concurrent duplicate beat the read-before-write guard and lost the unique
+  // race in the DB (P0-2). The money transaction rolled back: no row, no payout.
+  // Surface it like the verify-time duplicate (422), opaque and payout-free.
+  if (result.duplicate) {
+    return { status: 422, body: { ok: false, reason: "duplicate_completion" } };
+  }
 
   return {
     status: 200,
