@@ -13,19 +13,31 @@ Validate the need for Senu (India-native behavioral-data marketplace) with real
 research, then plan a Phase-1 MVP — using gstack skills for the planning passes.
 
 ## In Progress
-- [ ] Founder review of research verdict → decide planning direction
+- [ ] Merge the docs PR (session + research + PLAN) to main
+- [ ] Backend redeploy reminder N/A (senu has no backend yet)
 
 ## Completed
 - [x] Market/need research (deep-research workflow, 28 sources, 22 verified
       claims) → `research/NEED_RESEARCH.md`
+- [x] gstack `/office-hours` founder-mode diagnostic → DECISION: build the
+      data-feeder rig (Option 1), defer the marketplace → `PLAN.md`
+- [x] Phase-1 backlog cut as GitHub issues: epic #2, build #3–#12,
+      validation #13–#15 (ram-de/senu)
 
 ## Next Steps
-1. gstack `/office-hours` (founder-mode critique) on the product thesis
-2. gstack `/plan-eng-review` on the Phase-1 MVP scope
-3. Close 3 evidence gaps before build: (a) TN pricing/quality pilot,
-   (b) DPDP/TDS legal read, (c) 2–3 buyer-discovery calls (buy-vs-build)
-4. Write `PLAN.md` (Phase-1 MVP) into senu
-5. PR the session + research + plan to `main`
+1. Start build on #3 (onboarding PWA) + #4 (task runner) — the critical path
+2. Run validation homework in parallel: #13 pricing pilot, #14 DPDP/TDS legal,
+   #15 buyer discovery
+3. (later) gstack `/plan-eng-review` on the architecture once the build branch starts
+4. Revisit marketplace ONLY when Sidira is fed AND an external buyer is validated
+
+## Decision (office-hours, 2026-06-21)
+- **Build Option 1: the internal data-feeder rig for Sidira.** Defer researcher
+  self-serve / AI Task Builder / reputation marketplace.
+- Rationale: anchor customer = Sidira (only proven demand); the research killers
+  (Besample, build-vs-buy) live only on the marketplace side; the feeder IS the
+  supply-side moat and is not throwaway. Full reasoning in `PLAN.md`.
+- Gate for pulling deferred work forward: "Does Sidira need it to get fed?"
 
 ## Research verdict (2026-06-21)
 - Need is REAL on science/demand + Prolific-gap; PARTIAL on AI-buyer.
