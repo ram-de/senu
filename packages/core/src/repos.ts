@@ -133,27 +133,87 @@ export interface VerifyCompletionDeps {
 // completionService dependencies
 // ---------------------------------------------------------------------------
 
-export interface CompletionServiceDeps {
-  recordCompletion(input: {
-    attemptId: string;
-    token: string;
-    payloadChecksum: string;
-    durationS: number;
-    attentionPass: boolean;
-    arm: string | null;
-    rawPayload: unknown;
-  }): Promise<CompletionRecord>;
+/** The denormalized identity columns persisted on a completion row for
+ * race-safe DB-level dedup (P0-2). All copied from the attempt/participant. */
+export interface CompletionDedupKeys {
+  participantId: string;
+  studyId: string;
+  /** Null when the runner supplied no fingerprint. */
+  deviceFingerprint: string | null;
+  /** The completion token (denormalized from the attempt). */
+  token: string;
+}
+
+export interface RecordCompletionInput {
+  attemptId: string;
+  token: string;
+  payloadChecksum: string;
+  durationS: number;
+  attentionPass: boolean;
+  arm: string | null;
+  rawPayload: unknown;
+  dedup: CompletionDedupKeys;
+}
+
+export interface EnqueuePayoutInput {
+  completionId: string;
+  participantId: string;
+  amountPaise: bigint;
+  idempotencyKey: string;
+}
+
+/**
+ * Raised by `recordCompletion` when the DB rejects an insert that would violate
+ * the UNIQUE(participant_id, study_id) constraint (P0-2). The race-safe dedup
+ * guard: instead of read-before-write, we let the database be the arbiter and
+ * translate the violation into a clean `duplicate_completion` outcome (no
+ * payout) rather than a 500.
+ */
+export class DuplicateCompletionError extends Error {
+  constructor(message = "completion already exists for this participant/study") {
+    super(message);
+    this.name = "DuplicateCompletionError";
+  }
+}
+
+/**
+ * The money-mutation seam (P0-1). `applyCompletion` runs the ENTIRE mutation
+ * — record completion + mark attempt completed + ledger cost txn + payout
+ * upsert — inside ONE `store.transaction(...)` so it is all-or-nothing. The
+ * Drizzle impl opens a real Postgres transaction; the in-memory fake models a
+ * transaction that rolls back its staged writes on throw.
+ *
+ * The queue enqueue is deliberately NOT part of this interface: you cannot roll
+ * back a queue, so it happens AFTER commit in `applyCompletion`.
+ */
+export interface CompletionStore {
+  transaction<T>(fn: (tx: CompletionTx) => Promise<T>): Promise<T>;
+}
+
+/**
+ * The transaction handle shared by all four money writes. Extends `LedgerTx`
+ * so the ledger cost txn (`postInTx`) writes through the SAME DB transaction as
+ * the completion + payout rows.
+ */
+export interface CompletionTx extends LedgerTx {
+  /** Insert the completion row (with denormalized dedup columns). Throws
+   * `DuplicateCompletionError` on the UNIQUE(participant_id, study_id) clash. */
+  recordCompletion(input: RecordCompletionInput): Promise<CompletionRecord>;
   markAttemptCompleted(attemptId: string): Promise<void>;
   /**
    * Insert a payout idempotently keyed by `idempotencyKey` (the completion
    * token, A6). Must return the existing row on key collision and never insert
    * a second row.
    */
-  enqueuePayout(input: {
-    completionId: string;
-    participantId: string;
-    amountPaise: bigint;
-    idempotencyKey: string;
-  }): Promise<{ payout: PayoutRecord; created: boolean }>;
+  enqueuePayout(
+    input: EnqueuePayoutInput,
+  ): Promise<{ payout: PayoutRecord; created: boolean }>;
+}
+
+export interface CompletionServiceDeps {
+  /** The single transactional money-mutation boundary (P0-1). */
+  store: CompletionStore;
+  /** Fraud flags are written OUTSIDE the money txn (on a rejected attempt there
+   * is no money mutation to bind them to). */
   flagFraud(attemptId: string, kind: FraudKind): Promise<void>;
 }

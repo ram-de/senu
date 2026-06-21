@@ -3,6 +3,8 @@ import type {
   AttemptRecord,
   CompletionRecord,
   CompletionServiceDeps,
+  CompletionStore,
+  CompletionTx,
   FraudKind,
   LedgerLeg,
   LedgerStore,
@@ -11,7 +13,7 @@ import type {
   StudyRecord,
   VerifyCompletionDeps,
 } from "../src/index.js";
-import { InMemoryQueue } from "../src/index.js";
+import { DuplicateCompletionError, InMemoryQueue } from "../src/index.js";
 
 // ---------------------------------------------------------------------------
 // In-memory ledger store (no DB). Mimics one DB transaction + balance cache.
@@ -113,78 +115,191 @@ export function createFakeVerifyDeps(
 }
 
 // ---------------------------------------------------------------------------
-// In-memory completion-service deps (payout idempotency on key)
+// In-memory completion store (ONE transactional money mutation, P0-1).
+//
+// The fake `store.transaction(fn)` models real DB atomicity: every write goes
+// to a STAGING copy of the state; if `fn` throws, the staging copy is discarded
+// (rollback) and the committed state is untouched; if `fn` resolves, staging is
+// promoted to committed (commit). This lets a test assert full rollback when the
+// payout insert throws mid-transaction.
 // ---------------------------------------------------------------------------
 
 export interface FakeCompletionState {
-  completions: CompletionRecord[];
+  completions: (CompletionRecord & {
+    participantId: string;
+    studyId: string;
+    deviceFingerprint: string | null;
+  })[];
   completedAttempts: string[];
   payoutsByKey: Map<string, PayoutRecord>;
+  /** Ledger txns + entries + balances written through the SAME shared tx. */
+  ledger: FakeLedgerState;
   fraud: { attemptId: string; kind: FraudKind }[];
 }
 
-export function createFakeCompletionDeps(): {
-  deps: CompletionServiceDeps;
-  state: FakeCompletionState;
-} {
-  const state: FakeCompletionState = {
+function emptyCompletionState(): FakeCompletionState {
+  return {
     completions: [],
     completedAttempts: [],
     payoutsByKey: new Map(),
+    ledger: { txns: [], entries: [], balances: new Map() },
     fraud: [],
   };
+}
+
+function cloneCompletionState(s: FakeCompletionState): FakeCompletionState {
+  return {
+    completions: [...s.completions],
+    completedAttempts: [...s.completedAttempts],
+    payoutsByKey: new Map(s.payoutsByKey),
+    ledger: {
+      txns: [...s.ledger.txns],
+      entries: [...s.ledger.entries],
+      balances: new Map(s.ledger.balances),
+    },
+    fraud: [...s.fraud],
+  };
+}
+
+export interface FakeCompletionOptions {
+  /** When set, `recordCompletion` throws DuplicateCompletionError for this
+   * (participantId, studyId) — simulating the DB UNIQUE violation (P0-2). */
+  duplicateParticipantStudy?: Set<string>;
+  /** When true, `enqueuePayout` throws mid-transaction (proves rollback). */
+  throwOnPayoutInsert?: boolean;
+}
+
+export function createFakeCompletionDeps(opts: FakeCompletionOptions = {}): {
+  deps: CompletionServiceDeps;
+  state: FakeCompletionState;
+} {
+  const committed = emptyCompletionState();
   let seq = 0;
 
-  const deps: CompletionServiceDeps = {
-    async recordCompletion(input) {
-      const rec: CompletionRecord = {
-        id: `c_${++seq}`,
-        attemptId: input.attemptId,
-        token: input.token,
+  const store: CompletionStore = {
+    async transaction<T>(fn: (tx: CompletionTx) => Promise<T>): Promise<T> {
+      // Staging copy — discarded on throw (rollback), promoted on success.
+      const staging = cloneCompletionState(committed);
+
+      const tx: CompletionTx = {
+        async recordCompletion(input) {
+          const psKey = `${input.dedup.participantId}:${input.dedup.studyId}`;
+          if (opts.duplicateParticipantStudy?.has(psKey)) {
+            throw new DuplicateCompletionError();
+          }
+          const rec = {
+            id: `c_${++seq}`,
+            attemptId: input.attemptId,
+            token: input.token,
+            participantId: input.dedup.participantId,
+            studyId: input.dedup.studyId,
+            deviceFingerprint: input.dedup.deviceFingerprint,
+          };
+          staging.completions.push(rec);
+          return { id: rec.id, attemptId: rec.attemptId, token: rec.token };
+        },
+        async markAttemptCompleted(attemptId) {
+          staging.completedAttempts.push(attemptId);
+        },
+        async enqueuePayout(input) {
+          if (opts.throwOnPayoutInsert) {
+            throw new Error("simulated payout insert failure");
+          }
+          const existing = staging.payoutsByKey.get(input.idempotencyKey);
+          if (existing) return { payout: existing, created: false };
+          const payout: PayoutRecord = {
+            id: `p_${++seq}`,
+            completionId: input.completionId,
+            participantId: input.participantId,
+            amountPaise: input.amountPaise,
+            state: "created",
+            utr: null,
+            idempotencyKey: input.idempotencyKey,
+          };
+          staging.payoutsByKey.set(input.idempotencyKey, payout);
+          return { payout, created: true };
+        },
+        // Ledger ops write through the same staged tx.
+        async insertTxn(input) {
+          const id = `txn_${++seq}`;
+          staging.ledger.txns.push({ id, kind: input.kind, ref: input.ref });
+          return { id };
+        },
+        async insertEntries(txnId, legs, currency) {
+          for (const leg of legs) {
+            staging.ledger.entries.push({ ...leg, txnId, currency });
+          }
+        },
+        async bumpBalance(accountId, delta) {
+          staging.ledger.balances.set(
+            accountId,
+            (staging.ledger.balances.get(accountId) ?? 0n) + delta,
+          );
+        },
+        async getBalance(accountId) {
+          return staging.ledger.balances.get(accountId) ?? 0n;
+        },
       };
-      state.completions.push(rec);
-      return rec;
-    },
-    async markAttemptCompleted(attemptId) {
-      state.completedAttempts.push(attemptId);
-    },
-    async enqueuePayout(input) {
-      const existing = state.payoutsByKey.get(input.idempotencyKey);
-      if (existing) return { payout: existing, created: false };
-      const payout: PayoutRecord = {
-        id: `p_${++seq}`,
-        completionId: input.completionId,
-        participantId: input.participantId,
-        amountPaise: input.amountPaise,
-        state: "created",
-        utr: null,
-        idempotencyKey: input.idempotencyKey,
-      };
-      state.payoutsByKey.set(input.idempotencyKey, payout);
-      return { payout, created: true };
-    },
-    async flagFraud(attemptId, kind) {
-      state.fraud.push({ attemptId, kind });
+
+      const result = await fn(tx); // throws ⇒ staging discarded (rollback).
+
+      // Commit: promote staging into the committed state in place.
+      committed.completions.splice(
+        0,
+        committed.completions.length,
+        ...staging.completions,
+      );
+      committed.completedAttempts.splice(
+        0,
+        committed.completedAttempts.length,
+        ...staging.completedAttempts,
+      );
+      committed.payoutsByKey.clear();
+      for (const [k, v] of staging.payoutsByKey) {
+        committed.payoutsByKey.set(k, v);
+      }
+      committed.ledger.txns.splice(
+        0,
+        committed.ledger.txns.length,
+        ...staging.ledger.txns,
+      );
+      committed.ledger.entries.splice(
+        0,
+        committed.ledger.entries.length,
+        ...staging.ledger.entries,
+      );
+      committed.ledger.balances.clear();
+      for (const [k, v] of staging.ledger.balances) {
+        committed.ledger.balances.set(k, v);
+      }
+      return result;
     },
   };
 
-  return { deps, state };
+  const deps: CompletionServiceDeps = {
+    store,
+    async flagFraud(attemptId, kind) {
+      committed.fraud.push({ attemptId, kind });
+    },
+  };
+
+  return { deps, state: committed };
 }
 
-export function createFakeApplyDeps(): {
+export function createFakeApplyDeps(opts: FakeCompletionOptions = {}): {
   deps: ApplyCompletionDeps;
   completionState: FakeCompletionState;
   ledgerState: FakeLedgerState;
   queue: InMemoryQueue;
 } {
   const { deps: completion, state: completionState } =
-    createFakeCompletionDeps();
-  const { store: ledger, state: ledgerState } = createFakeLedgerStore();
+    createFakeCompletionDeps(opts);
   const queue = new InMemoryQueue();
   return {
-    deps: { completion, ledger, queue },
+    deps: { completion, queue },
     completionState,
-    ledgerState,
+    // Ledger state now lives inside the shared completion store.
+    ledgerState: completionState.ledger,
     queue,
   };
 }

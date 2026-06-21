@@ -1,4 +1,4 @@
-import type { LedgerLeg, LedgerStore, PostedTxn } from "./repos.js";
+import type { LedgerLeg, LedgerStore, LedgerTx, PostedTxn } from "./repos.js";
 
 /**
  * Double-entry, append-only journal with a cached balance per account
@@ -51,6 +51,23 @@ export async function post(
   store: LedgerStore,
   input: PostInput,
 ): Promise<PostedTxn> {
+  return store.transaction((tx) => postInTx(tx, input));
+}
+
+/**
+ * Post a balanced txn using an ALREADY-OPEN ledger transaction handle. This lets
+ * a larger money mutation (e.g. `applyCompletion`) fold the ledger cost txn into
+ * the SAME database transaction as its other writes, so the whole thing is
+ * all-or-nothing (ARCHITECTURE.md A4 + P0-1). `post()` above is the standalone
+ * convenience that opens its own transaction.
+ *
+ * The Σdebits === Σcredits invariant and per-leg validation are enforced here,
+ * so they hold whether a caller posts standalone or inside a shared tx.
+ */
+export async function postInTx(
+  tx: LedgerTx,
+  input: PostInput,
+): Promise<PostedTxn> {
   if (input.legs.length < 2) {
     throw new LedgerValidationError(
       "a double-entry txn needs at least two legs",
@@ -75,14 +92,12 @@ export async function post(
 
   const currency = input.currency ?? "INR";
 
-  return store.transaction(async (tx) => {
-    const txn = await tx.insertTxn({ kind: input.kind, ref: input.ref });
-    await tx.insertEntries(txn.id, input.legs, currency);
-    for (const leg of input.legs) {
-      await tx.bumpBalance(leg.accountId, legDelta(leg));
-    }
-    return { txnId: txn.id, legs: input.legs };
-  });
+  const txn = await tx.insertTxn({ kind: input.kind, ref: input.ref });
+  await tx.insertEntries(txn.id, input.legs, currency);
+  for (const leg of input.legs) {
+    await tx.bumpBalance(leg.accountId, legDelta(leg));
+  }
+  return { txnId: txn.id, legs: input.legs };
 }
 
 /** Read a cached balance (never sums the journal). */

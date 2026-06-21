@@ -74,6 +74,9 @@ export interface NormalizedCompletion {
   attentionPass: boolean;
   payloadChecksum: string;
   rawPayload: unknown;
+  /** Device fingerprint from the runner, denormalized onto the completion row
+   * so `isDeviceSeen` can join on it (P0-2/P1-4). Null when not supplied. */
+  deviceFingerprint: string | null;
 }
 
 export interface VerifySuccess {
@@ -229,6 +232,7 @@ export async function verifyCompletion(
       attentionPass: body.attention,
       payloadChecksum: body.payload_checksum,
       rawPayload: body.payload,
+      deviceFingerprint: body.device_fingerprint ?? null,
     },
   };
 }
