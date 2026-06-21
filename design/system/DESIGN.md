@@ -30,26 +30,26 @@ What Senu **inherits is grammar, not skin** — four invariants:
 3. **A single load-bearing accent budget** per surface.
 4. **The refuse-list discipline** (§9).
 
-The **family handshake is literal in exactly two places**: Sidira's signal-lime
-(`#C8FF3D`) appears ONLY as a 2px tick inside the Senu mark and as the live/active
-accent in the **admin** console (the one surface a Sidira operator touches). The
-footer carries a quiet bilingual lockup **"ஒரு Sidira தயாரிப்பு · A Sidira product"**.
+The **family handshake is literal in exactly one place**: Sidira's signal-lime
+(`#C8FF3D`) appears ONLY as the live/active accent in the **operator/admin** console
+(the one surface a Sidira operator touches). **Lime is NOT in the logo or mark** (v1.2
+— founder call) and never on a participant surface. The footer carries a quiet
+bilingual lockup **"ஒரு Sidira தயாரிப்பு · A Sidira product"**.
 
 > In one line: **Sidira is the lab; Senu is the festival ground outside it.**
 
 ### 1.1 Wordmark & mark
-- **Wordmark (v1.1 — English-primary):** the primary, readable wordmark is the Latin
-  **"Se•nu"** in Anek (display 700) — English-first, set everywhere as the default
-  lockup. The **"•" is the brand atom**: a small struck-disc carrying a 2px signal-lime
-  tick at upper-right (the Sidira gene) — a friendly dot to a student, a one-blade
-  quotation of Sidira's six-blade diaphragm to a researcher. The "•" sits where the
-  Tamil "செ•நு" carries it, so the two scripts share one silhouette.
+- **Wordmark (v1.2 — English-primary, no lime):** the primary, readable wordmark is
+  the Latin **"Se•nu"** in Anek (display 700) — English-first, set everywhere as the
+  default lockup. The **"•" is the brand atom**: a small **solid maroon struck-disc**
+  (no lime tick — founder call) — a friendly dot to a student, a quotation of Sidira's
+  aperture to a researcher. The "•" sits where the Tamil "செ•நு" carries it, so the two
+  scripts share one silhouette.
 - **Tamil glyphs are secondary** — "செ•நு" appears only inside Tamil language-mode and
   on bilingual brand surfaces; it is never the primary lockup. (Mirrors §3: English
   default, Tamil opt-in.) Final wordmark/mark SVGs live in `design/brand/`.
 - **Mark (icon/favicon):** the Sidira six-blade aperture re-cut as a struck-coin rim
-  in maroon `#7A1F2B`; the aperture center IS the coin face; one 2px lime tick on a
-  blade. This is the **only participant-facing place lime appears.**
+  in maroon `#7A1F2B`; the aperture center IS the coin face. **All maroon — no lime.**
 - Ship **one SVG mark + one SVG lockup** and reuse. Do not recreate as raster.
 - Founder-mode dual-color mark variant: brand-mode surfaces only (favicon, app icon,
   public landing) + the in-product completion aperture-close beat — never resting in
@@ -74,7 +74,7 @@ AI-sand default. Full values in `tokens.css`.
 | Payout seal | `--senu-payout-seal` | `#0E5235` | seal/stroke pair |
 | Error | `--senu-error` | `#C8362A` | |
 | Warn | `--senu-warn` | `#C77A12` | **held distinct from marigold** so a warning never reads as a reward |
-| Lime (Sidira handshake) | `--senu-lime` | `#C8FF3D` | **QUARANTINED** to mark-tick + admin live accent; never fills, never on a participant money surface |
+| Lime (Sidira handshake) | `--senu-lime` | `#C8FF3D` | **QUARANTINED** to the operator/admin live accent ONLY; **not in the logo/mark**, never fills, never on any participant surface |
 
 **Three colors carry the whole emotional contract: maroon = brand/structure,
 marigold = you're winning, green = money is real.** Payout green always pairs with
@@ -200,9 +200,10 @@ points back to Sidira ("→ your Sidira workspace"). Nothing Senu-operated lives
   revenue or other surfaces. Near-monochrome, hairline, `tnum`, 4px radius; lime live
   accent. This is the surface Sidira logs into.
 - **Platform admin — Senu** (desktop) — the **operator's** internal console: payouts,
-  fraud/quality, participant management, and the **Senu revenue / platform-fee
-  ledger** across all customers. Sees money Senu *earns*; the customer never sees this.
-  Same instrument language; the one surface that wears Sidira's *visual* DNA.
+  fraud/quality, participant management, **discount codes** (create/manage — fixed or
+  %, §7.2), and the **Senu revenue / platform-fee ledger** across all customers. Sees
+  money Senu *earns*; the customer never sees this. Same instrument language; the one
+  surface that wears Sidira's *visual* DNA.
 
 > Phase 1: one founder may operate both desktop surfaces, but the **system models
 > them as distinct accounts with distinct ledgers.** Never build a screen that shows a
@@ -220,18 +221,26 @@ an A/B test** (see §7.3). Onboarding **Split the Loot**:
    - *Data collection:* paste one task URL.
    - *Experiment:* choose **who assigns the arm** — **the task** (Mode A: it self-
      randomizes & reports the arm back, e.g. Split the Loot) or **Senu** (Mode B: we
-     randomize & route). Then **define arms** — each arm = a task URL OR one URL + an arm
-     param (`?arm=…`), a **name** (neutral "Arm A / Arm B" to stay blinded, or
-     "control / treatment"), and a **split %** (default 50/50; Mode B only).
+     randomize & route).
+     - *Mode A (one URL):* declare the **arm-reporting contract** — the **field name**
+       the task returns (default `arm`) and its **allowed values** (e.g. `A`, `B`),
+       each mapped to an arm slot/label. Senu validates the returned value against this
+       set and tags the row. (This is how Senu tells A from B when the URL is shared.)
+     - *Mode B:* define arms — each arm = a task URL OR one URL + an arm param
+       (`?arm=…`) **Senu appends**, a **name**, and a **split %** (default 50/50).
+     Arm names may be neutral ("Arm A / Arm B") to stay blinded, or "control/treatment".
    Senu wires `?participant_id=SENU_TOKEN` (+ `&arm=…` in Mode B) + completion redirect
-   `senulabs.ai/complete?token=…`; a "test link" verifies each arm's round-trip.
+   `senulabs.ai/complete?token=…`; a "test link" verifies the round-trip **and that the
+   declared arm field comes back** (Mode A).
 4. **Audience** — TN colleges (city, type, year, language, min reputation) + target
    sample size (per arm for experiments).
 5. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
    signals that release the bonus.
 6. **Review, fund & launch** — full cost breakdown (per-completion price ×
-   sample) shown line-itemed (§7.2); the budget is **held against Sidira's prepaid
-   balance**; launch is blocked if the balance is short ("Add funds"). → live to pool.
+   sample) shown line-itemed (§7.2); **apply a discount code** here if you have one
+   (fixed or %, reduces the charged cost); the (discounted) budget is **held against
+   Sidira's prepaid balance**; launch is blocked if the balance is short ("Add funds").
+   → live to pool.
 7. **Monitor** — completions scoped to the study + **spend-to-date vs budget**
    (customer's own spend, not Senu's fee). For experiments, **arm assignment counts /
    balance** (the labels Sidira gave; Senu stays blind to meaning if blinded).
@@ -248,8 +257,14 @@ an A/B test** (see §7.3). Onboarding **Split the Loot**:
   supports both modes (set at onboarding: "who assigns the arm?"):
   - **Mode A — task assigns** (default for self-contained tasks like **Split the
     Loot**): the task itself flips the coin, runs the arm, and **reports the arm back**
-    in the completion payload. Senu sends all participants to the one URL and just
-    **records + tags** the data with the reported arm. **Senu does NOT randomize here.**
+    in the completion payload — as a **declared field** (e.g. `&arm=B` on the redirect
+    or `{"arm":"B"}` in the postback). Senu sends all participants to the one URL and
+    **records + tags** with the reported value. **Senu does NOT randomize here.**
+    - **Arm-reporting contract (declared at design time, §7.1):** the same shared URL
+      can't tell A from B — the **returned value does.** So Sidira declares the field
+      name + its allowed values up front; Senu validates each completion's value
+      against that set and rejects/queues anything outside it. Without the declaration
+      Senu can't interpret the task's output — it's required, not optional.
   - **Mode B — Senu assigns**: when arms are separate URLs / a `?arm=` param and the
     task does *not* self-randomize. Sidira declares the arms + split %; **Senu flips the
     coin per participant, routes** to the right variant, records the assignment. Choose
@@ -292,6 +307,15 @@ never co-mingled.
   payout ₹50 + payment/compliance ₹8 + **Senu fee ₹42 = ₹100/completion**; a
   200-sample study = ₹20,000 budget, **Senu keeps ₹8,400**. Always shown as a
   transparent breakdown, never a single opaque number.
+- **Discount codes:** the **Senu operator creates** discount codes in the platform
+  admin — each a **fixed amount OR a percentage**, with optional scope (per-customer),
+  expiry, and usage cap. The **customer applies a code while designing the study**
+  (at Review, fund & launch); the discount reduces the **study cost charged to the
+  customer**, lowering the held budget. It comes out of **Senu's platform fee** (the
+  participant payout and pass-through costs are never discounted — payouts stay whole).
+  The applied code + amount shows on the customer's invoice and nets against Senu
+  revenue. (Billing currency: customer billing may be USD while payouts are ₹ — FX is
+  an open item, §10; discounts apply in the billing currency.)
 - **Three views, strictly separated:** Sidira sees *its* balance/budgets/spend +
   invoices (customer portal). Senu sees *revenue/fees/payouts/margin* (platform admin).
   Participant sees *earnings/passbook*. No screen mixes a customer budget with Senu
@@ -318,7 +342,8 @@ in Senu's app code — but the user must **never feel handed off** to a random s
 - **Arm routing (experiments, §7.3):** in **Mode B** Senu randomizes the participant
   and appends the arm — `…?participant_id=TOKEN&arm=A` (or routes to that arm's URL),
   recording the assignment. In **Mode A** (e.g. Split the Loot) the task self-assigns
-  and **reports its arm back** in the completion payload; Senu just tags the row. Either
+  and **reports its arm back** via the **declared arm field** (§7.3) in the completion
+  payload; Senu validates the value against the declared set and tags the row. Either
   way the arm rides into the export. Data-collection studies have no arm.
 - **Completion is server-verified, never page-trusted** — a one-time signed token
   bound to (user · study · attempt) launches as `…?participant_id=TOKEN`; completion
@@ -338,7 +363,7 @@ in Senu's app code — but the user must **never feel handed off** to a random s
 - ❌ Confetti, coin-drop animations, press-squish, or heavy haptics near money (casino read).
 - ❌ Diyas / kolam / temple / rangoli / gold-gradient ornament. Culture = palette + native type + metaphor only.
 - ❌ Payout-green used for anything but confirmed money. Marigold > 12% of a screen.
-- ❌ Lime on any participant surface; maroon in admin. (Quarantine is CI-enforceable.)
+- ❌ Lime in the logo/mark, on any participant surface, or anywhere but the admin live accent; maroon in admin. (Quarantine is CI-enforceable.)
 - ❌ Drop-shadows on receipt / OTP / earnings tape / admin / chrome.
 - ❌ Display type > 44px or > 700 weight. Two similar sans paired.
 - ❌ Forcing Tamil by default or bilingual stacking. English is default; Tamil is opt-in (§3). Receipt that looks like a fake-Paytm screenshot.
@@ -356,3 +381,6 @@ in Senu's app code — but the user must **never feel handed off** to a random s
 6. **Dark mode scope** — confirm in or out of Phase 1.
 7. **Task-card illustrations** — explicit asset brief (palette+type+metaphor only)
    before any illustrator starts; highest kitsch-risk surface.
+8. **Billing currency / FX** — customer billing may be USD (Sidira is a US entity)
+   while participant payouts are ₹ via UPI. Decide the billing currency, where FX
+   sits, and whether the spread is a margin source. Discounts apply in billing currency.
