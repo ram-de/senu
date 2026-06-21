@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senu — Logo selection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@500;600;700&family=Anek+Tamil:wght@500;700&family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --maroon:#7A1F2B; --maroon-press:#5E1620;
+    --bg:#FBF9F4; --surface:#FFFFFF; --sunk:#F1EEE6;
+    --ink:#1A1714; --ink-muted:#6B6358; --hairline:rgba(26,23,20,.10);
+    --ink-dark:#14110E; --maroon-dark:#C84A5A;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Anek Latin',system-ui,sans-serif; font-weight:500;
+    -webkit-font-smoothing:antialiased; line-height:1.5;
+  }
+  .wrap{max-width:1040px; margin:0 auto; padding:64px 32px 96px;}
+  header h1{font-weight:700; font-size:34px; letter-spacing:-.5px; margin:0 0 4px; color:var(--maroon);}
+  header p{margin:0; color:var(--ink-muted); max-width:60ch;}
+  .meta{font-family:'Martian Mono',monospace; font-size:11px; letter-spacing:.04em; color:var(--ink-muted); margin-top:16px; text-transform:uppercase;}
+  h2{font-weight:700; font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-muted); margin:64px 0 20px; padding-bottom:10px; border-bottom:1px solid var(--hairline);}
+
+  .opt{background:var(--surface); border:1px solid var(--hairline); border-radius:12px; overflow:hidden; margin-bottom:28px;}
+  .opt.rec{border-color:var(--maroon);}
+  .opt-head{display:flex; align-items:baseline; gap:12px; padding:18px 24px 0;}
+  .opt-head .id{font-family:'Martian Mono',monospace; font-size:12px; color:var(--maroon); font-weight:500;}
+  .opt-head .name{font-weight:600; font-size:16px;}
+  .tag{margin-left:auto; align-self:center; font-family:'Martian Mono',monospace; font-size:10px; letter-spacing:.08em; font-weight:500; background:var(--maroon); color:#fff; padding:5px 10px; border-radius:9999px;}
+  .tag .dot{color:rgba(255,255,255,.65);}
+  .caption{padding:14px 24px 22px; color:var(--ink-muted); font-size:14px; max-width:74ch;}
+  .caption b{color:var(--ink); font-weight:600;}
+
+  /* the stage rows */
+  .stages{display:grid; grid-template-columns:1fr 1fr; gap:0; border-top:1px solid var(--hairline);}
+  .stage{padding:44px 24px; display:flex; align-items:center; justify-content:center; min-height:150px;}
+  .stage.light{background:var(--surface); border-right:1px solid var(--hairline);}
+  .stage.dark{background:var(--ink-dark);}
+  .stage.maroon{background:var(--maroon); border-right:1px solid rgba(255,255,255,.08);}
+  .stage .label{position:absolute;}
+  .stagewrap{position:relative;}
+  .stagewrap .label{position:absolute; top:10px; left:14px; font-family:'Martian Mono',monospace; font-size:9px; letter-spacing:.08em; text-transform:uppercase; opacity:.5;}
+  .stage.dark .label, .stage.maroon .label{color:#fff;}
+  .stage.light .label{color:var(--ink-muted);}
+
+  /* tiny row */
+  .tiny{display:flex; gap:36px; align-items:center; padding:24px; background:var(--sunk); border-top:1px solid var(--hairline);}
+  .tiny .t-label{font-family:'Martian Mono',monospace; font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-muted);}
+
+  /* ---- WORDMARK building blocks ---- */
+  .wm{font-family:'Anek Latin',sans-serif; font-weight:700; color:var(--maroon); letter-spacing:-.02em; display:inline-flex; align-items:center; white-space:nowrap;}
+  .wm.onlight{color:var(--maroon);}
+  .wm.ondark{color:#F4ECEC;} /* maroon lifts to a warm off-white pairing on ink */
+  .wm.onmaroon{color:#FBF4F1;}
+  .wm .pre,.wm .post{line-height:1;}
+
+  /* a: solid struck-disc dot (the brand atom) */
+  .dot-disc{position:relative; display:inline-block; border-radius:50%; background:currentColor;}
+  .dot-disc.maroon{background:var(--maroon);}
+  .dot-disc.onink{background:#F4ECEC;}
+
+  /* b: coin/aperture dot — uses inline SVG, handled in markup */
+  /* c: tight monogram cut — tracking tighter, dot smaller/struck */
+  /* d: lockup — mark + wordmark */
+
+  .markline{display:inline-flex; align-items:center; gap:.5em;}
+
+  /* mark sizing demo row */
+  .markrow{display:flex; align-items:flex-end; gap:40px; padding:44px 24px; background:var(--surface); border-top:1px solid var(--hairline);}
+  .markcell{display:flex; flex-direction:column; align-items:center; gap:10px;}
+  .markcell .sz{font-family:'Martian Mono',monospace; font-size:10px; color:var(--ink-muted);}
+  .markrow.dark{background:var(--ink-dark);}
+  .markrow.dark .sz{color:#9a9088;}
+
+  .bilingual{display:flex; flex-direction:column; gap:18px; padding:48px 24px; background:var(--surface); border-top:1px solid var(--hairline); align-items:flex-start;}
+  .bi-tag{font-family:'Martian Mono',monospace; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-muted);}
+  .bi-row{display:flex; align-items:center; gap:20px; flex-wrap:wrap;}
+  .bi-sep{width:1px; height:38px; background:var(--hairline);}
+  .tamil{font-family:'Anek Tamil',sans-serif; font-weight:700; color:var(--maroon);}
+
+  .foot{margin-top:64px; padding-top:24px; border-top:1px solid var(--hairline); color:var(--ink-muted); font-size:13px;}
+  .swatches{display:flex; gap:16px; margin-top:14px; flex-wrap:wrap;}
+  .sw{display:flex; align-items:center; gap:8px; font-family:'Martian Mono',monospace; font-size:11px;}
+  .chip{width:18px; height:18px; border-radius:4px; border:1px solid var(--hairline);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Se<span style="display:inline-block;position:relative;width:.42em;height:.42em;border-radius:50%;background:#7A1F2B;vertical-align:.08em;margin:0 .04em;"></span>nu — Logo selection</h1>
+    <p>English-first wordmark + struck-coin aperture mark. Maroon <code>#7A1F2B</code> is brand and structure — the "•" is a solid maroon disc and the mark is all-maroon. No lime in the logo: signal-lime is reserved exclusively for the operator/admin live accent. No marigold, no gradients, no temple kitsch — hairline discipline throughout.</p>
+    <div class="meta">Senu · sibling to Sidira · Anek 700 · v1.1 English-primary</div>
+  </header>
+
+  <!-- ============ WORDMARKS ============ -->
+  <h2>Wordmark treatments — "Se•nu"</h2>
+
+  <!-- OPTION A — RECOMMENDED -->
+  <section class="opt rec">
+    <div class="opt-head">
+      <span class="id">A</span>
+      <span class="name">Struck-disc dot</span>
+      <span class="tag">RECOMMENDED <span class="dot">●</span></span>
+    </div>
+    <div class="caption"><b>The brand atom, undiluted.</b> The "•" is a solid maroon struck-disc — friendly dot to a student, one-blade quote of Sidira's diaphragm to a researcher. Reads as a clean piece of punctuation, not a logo gimmick. The disc survives perfectly at every scale, down to favicon size.</div>
+    <div class="stages">
+      <div class="stagewrap stage light"><span class="label">on light</span>
+        <span class="wm onlight" style="font-size:72px;">Se<span class="dot-disc maroon" style="width:14px;height:14px;margin:0 .07em -.06em;"></span>nu</span>
+      </div>
+      <div class="stagewrap stage dark"><span class="label">on ink</span>
+        <span class="wm ondark" style="font-size:72px;">Se<span class="dot-disc onink" style="width:14px;height:14px;margin:0 .07em -.06em;"></span>nu</span>
+      </div>
+    </div>
+    <div class="tiny">
+      <span class="t-label">favicon scale →</span>
+      <span class="wm onlight" style="font-size:28px;">Se<span class="dot-disc maroon" style="width:5.5px;height:5.5px;margin:0 .08em -.05em;"></span>nu</span>
+      <span class="wm onlight" style="font-size:20px;">Se<span class="dot-disc maroon" style="width:4px;height:4px;margin:0 .08em -.04em;"></span>nu</span>
+      <span class="wm onlight" style="font-size:15px;">Se<span class="dot-disc maroon" style="width:3px;height:3px;margin:0 .09em -.03em;"></span>nu</span>
+      <span class="t-label" style="margin-left:auto;">solid maroon disc · scales cleanly</span>
+    </div>
+  </section>
+
+  <!-- OPTION B -->
+  <section class="opt">
+    <div class="opt-head"><span class="id">B</span><span class="name">Coin / aperture dot</span></div>
+    <div class="caption"><b>The mark, inlined as the dot.</b> The "•" becomes the full six-blade struck-coin aperture in miniature. Most explicit family handshake and most memorable — but the aperture detail muddies below ~32px and competes with the letterforms at hero size. Best for splash / hero lockups, not body chrome.</div>
+    <div class="stages">
+      <div class="stagewrap stage light"><span class="label">on light</span>
+        <span class="wm onlight markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="7"/><g fill="none" stroke="#7A1F2B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>nu</span>
+      </div>
+      <div class="stagewrap stage maroon"><span class="label">on maroon</span>
+        <span class="wm onmaroon markline" style="font-size:64px;">Se<svg width="40" height="40" viewBox="0 0 128 128" style="margin:0 2px;"><circle cx="64" cy="64" r="49" fill="none" stroke="#FBF4F1" stroke-width="7"/><g fill="none" stroke="#FBF4F1" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="4"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>nu</span>
+      </div>
+    </div>
+    <div class="tiny">
+      <span class="t-label">favicon scale →</span>
+      <span class="wm onlight markline" style="font-size:26px;">Se<svg width="16" height="16" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="9"/><circle cx="64" cy="64" r="20" fill="#7A1F2B"/></svg>nu</span>
+      <span class="t-label" style="margin-left:auto;">aperture collapses to a filled coin under 32px</span>
+    </div>
+  </section>
+
+  <!-- OPTION C -->
+  <section class="opt">
+    <div class="opt-head"><span class="id">C</span><span class="name">Tight monogram cut</span></div>
+    <div class="caption"><b>Compact, app-icon-adjacent.</b> Negative tracking pulls the letters into a single tight word; the disc shrinks and seats high on the x-line, reading almost like a diacritic. Strong as a stacked app label and in cramped nav. The solid maroon disc stays crisp even at the tightest cut.</div>
+    <div class="stages">
+      <div class="stagewrap stage light"><span class="label">on light</span>
+        <span class="wm onlight" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:10px;height:10px;margin:0 .02em .12em;vertical-align:baseline;"></span>nu</span>
+      </div>
+      <div class="stagewrap stage dark"><span class="label">on ink</span>
+        <span class="wm ondark" style="font-size:64px;letter-spacing:-.05em;">Se<span class="dot-disc onink" style="width:10px;height:10px;margin:0 .02em .12em;"></span>nu</span>
+      </div>
+    </div>
+    <div class="tiny">
+      <span class="t-label">favicon scale →</span>
+      <span class="wm onlight" style="font-size:26px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:4.5px;height:4.5px;margin:0 .03em .1em;"></span>nu</span>
+      <span class="wm onlight" style="font-size:16px;letter-spacing:-.05em;">Se<span class="dot-disc maroon" style="width:3px;height:3px;margin:0 .03em .08em;"></span>nu</span>
+      <span class="t-label" style="margin-left:auto;">stays one tight unit; solid disc reads</span>
+    </div>
+  </section>
+
+  <!-- OPTION D -->
+  <section class="opt">
+    <div class="opt-head"><span class="id">D</span><span class="name">Mark + wordmark lockup</span></div>
+    <div class="caption"><b>The horizontal lockup</b> — coin mark left, struck-disc wordmark right, optically centered. This is the masthead / receipt-footer / store-listing form. The mark carries the aperture detail so the wordmark dot can stay a simple disc, avoiding two competing apertures.</div>
+    <div class="stages">
+      <div class="stagewrap stage light"><span class="label">on light</span>
+        <span class="markline">
+          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>
+          <span class="wm onlight" style="font-size:52px;">Se<span class="dot-disc maroon" style="width:10px;height:10px;margin:0 .06em -.05em;"></span>nu</span>
+        </span>
+      </div>
+      <div class="stagewrap stage dark"><span class="label">on ink</span>
+        <span class="markline">
+          <svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg>
+          <span class="wm ondark" style="font-size:52px;">Se<span class="dot-disc onink" style="width:10px;height:10px;margin:0 .06em -.05em;"></span>nu</span>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MARK ALONE ============ -->
+  <h2>Mark — struck-coin aperture, maroon</h2>
+  <section class="opt">
+    <div class="caption"><b>The app icon / favicon.</b> Sidira's six-blade diaphragm re-cut as a coin: rim + aperture face, all maroon. At 16px the aperture detail is too small to render honestly, so the favicon variant <b>collapses to a filled maroon coin</b> (rightmost). No lime anywhere in the mark.</div>
+    <div class="markrow">
+      <div class="markcell"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">128</span></div>
+      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/><g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">64</span></div>
+      <div class="markcell"><svg width="32" height="32" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="7"/><g fill="none" stroke="#7A1F2B" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/></g></svg><span class="sz">32</span></div>
+      <div class="markcell"><svg width="16" height="16" viewBox="0 0 128 128"><circle cx="64" cy="64" r="46" fill="none" stroke="#7A1F2B" stroke-width="10"/><circle cx="64" cy="64" r="18" fill="#7A1F2B"/></svg><span class="sz">16 · filled coin</span></div>
+    </div>
+    <div class="markrow dark">
+      <div class="markcell"><svg width="64" height="64" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="6"/><g fill="none" stroke="#F4ECEC" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/><g stroke-width="3.5"><path d="M 64.00 44.00 L 78.37 19.78"/><path d="M 81.32 54.00 L 109.48 54.33"/><path d="M 81.32 74.00 L 95.11 98.56"/><path d="M 64.00 84.00 L 49.63 108.22"/><path d="M 46.68 74.00 L 18.52 73.67"/><path d="M 46.68 54.00 L 32.89 29.44"/></g></g></svg><span class="sz">64 · dark</span></div>
+      <div class="markcell"><svg width="32" height="32" viewBox="0 0 128 128"><circle cx="64" cy="64" r="49" fill="none" stroke="#F4ECEC" stroke-width="7"/><g fill="none" stroke="#F4ECEC" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/></g></svg><span class="sz">32 · dark</span></div>
+    </div>
+  </section>
+
+  <!-- ============ BILINGUAL SECONDARY ============ -->
+  <h2>Secondary — bilingual lockup</h2>
+  <section class="opt">
+    <div class="caption"><b>Secondary only — never the primary lockup.</b> Used inside Tamil language-mode and on bilingual brand surfaces. Both scripts carry the dot in the same position, so they share one silhouette. English leads; Tamil follows.</div>
+    <div class="bilingual">
+      <span class="bi-tag">secondary · bilingual brand surfaces only</span>
+      <div class="bi-row">
+        <span class="wm onlight" style="font-size:56px;">Se<span class="dot-disc maroon" style="width:11px;height:11px;margin:0 .06em -.05em;"></span>nu</span>
+        <span class="bi-sep"></span>
+        <span class="tamil" style="font-size:56px;">செ<span class="dot-disc maroon" style="display:inline-block;width:11px;height:11px;margin:0 .04em .06em;border-radius:50%;"></span>நு</span>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div><b>Color contract.</b> Maroon is brand and structure — the wordmark dot and the mark are both solid maroon. Lime never touches the logo: it is reserved exclusively for the operator/admin live accent. Marigold and payout-green never touch the logo either.</div>
+    <div class="swatches">
+      <span class="sw"><span class="chip" style="background:#7A1F2B"></span>#7A1F2B maroon</span>
+      <span class="sw"><span class="chip" style="background:#FBF9F4"></span>#FBF9F4 paper</span>
+      <span class="sw"><span class="chip" style="background:#14110E"></span>#14110E ink</span>
+    </div>
+    <div style="margin-top:20px;font-family:'Martian Mono',monospace;font-size:10px;letter-spacing:.06em;text-transform:uppercase;">ஒரு Sidira தயாரிப்பு · A Sidira product</div>
+  </footer>
+</div>
+</body>
+</html>

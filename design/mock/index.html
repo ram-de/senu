@@ -1,0 +1,2393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Se•nu — Flow Board Mock · The Festival Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anek+Tamil:wght@400;500;600;700&family=Martian+Mono:wght@400;500&family=Mukta+Malar:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   SENU DESIGN TOKENS — pasted verbatim from tokens.css (v1)
+   ============================================================ */
+:root {
+  /* color — surfaces (light) */
+  --senu-bg: #FBF9F4;
+  --senu-surface: #FFFFFF;
+  --senu-surface-sunk: #F1EEE6;
+  --senu-ink: #1A1714;
+  --senu-ink-muted: #6B6358;
+  --senu-hairline: rgba(26,23,20,0.10);
+  /* color — brand */
+  --senu-primary: #7A1F2B;        /* maroon — brand/structure */
+  --senu-primary-press: #5E1620;
+  --senu-accent: #F2A516;         /* marigold — reward/streak, <=12% of screen */
+  /* color — payout (SACRED, confirmed money only) */
+  --senu-payout: #1B7A4B;         /* verified green */
+  --senu-payout-seal: #0E5235;
+  /* color — semantic */
+  --senu-error: #C8362A;
+  --senu-warn: #C77A12;           /* held distinct from --senu-accent */
+  --senu-info: #7A1F2B;
+  /* color — Sidira handshake (mark-tick + admin live accent ONLY) */
+  --senu-lime: #C8FF3D;
+  /* color — dark mode */
+  --senu-bg-dark: #14110E;
+  --senu-surface-dark: #1F1B17;
+  --senu-surface-sunk-dark: #181410;
+  --senu-primary-dark: #C84A5A;
+  /* type */
+  --senu-font-display: "Anek Tamil","Anek Latin",system-ui,sans-serif;
+  --senu-font-body: "Anek Latin","Anek Tamil","Mukta Malar",system-ui,sans-serif;
+  --senu-font-mono: "Martian Mono",ui-monospace,monospace;
+  --senu-fw-display: 700;
+  --senu-fw-label: 600;
+  --senu-fw-body: 500;
+  --senu-fw-prose: 400;
+  --senu-tnum: "tnum" 1;
+  /* type scale (rem, 1rem=16px) */
+  --senu-text-xs: .75rem;   --senu-text-sm: .875rem;  --senu-text-base: 1rem;
+  --senu-text-lg: 1.125rem; --senu-text-xl: 1.25rem;  --senu-text-2xl: 1.5rem;
+  --senu-text-3xl: 1.875rem;--senu-text-display: 2.25rem; /* hard cap */
+  /* space (4px base) */
+  --senu-s1: 4px; --senu-s2: 8px; --senu-s3: 12px; --senu-s4: 16px;
+  --senu-s6: 24px; --senu-s8: 32px; --senu-s12: 48px; --senu-s16: 64px;
+  /* radius */
+  --senu-r-card: 12px;
+  --senu-r-input: 12px;
+  --senu-r-pill: 9999px;
+  --senu-r-receipt: 4px;   /* ledger-document corners */
+  --senu-r-admin: 4px;     /* instrument corners */
+  /* elevation — hairline/inset law; one shadow for task cards only */
+  --senu-shadow-card: 0 2px 8px rgba(26,23,20,0.06);
+  /* touch */
+  --senu-tap-min: 44px;
+  --senu-tap-primary: 56px;
+  /* motion */
+  --senu-dur-instant: 120ms;   /* scroll/tab/hover/list — frequency-gated */
+  --senu-dur-seal: 280ms;      /* payout seal stamp */
+  --senu-dur-count: 600ms;     /* tnum count-up */
+  --senu-ease-quint: cubic-bezier(.22,1,.36,1);   /* ease-out-quint, no bounce */
+  --senu-ease-paper: cubic-bezier(.4,0,.2,1);
+  --senu-haptic: 12;           /* navigator.vibrate(ms) */
+}
+
+/* ============================================================
+   BOARD CHROME (neutral page that lets warm surfaces pop)
+   ============================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: #2a2724;
+  color: #e9e4dc;
+  font-family: var(--senu-font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.tnum { font-feature-settings: var(--senu-tnum); font-variant-numeric: tabular-nums; }
+
+/* ---- Header band ---- */
+.board-header {
+  padding: 40px clamp(24px, 5vw, 72px) 28px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  background: linear-gradient(180deg, #322e2a 0%, #2a2724 100%);
+}
+.board-header .wordmark {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 34px;
+  letter-spacing: -0.01em;
+  color: #fff;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.board-header .wordmark .dot { position: relative; }
+.board-header .sub {
+  margin-top: 8px;
+  color: #b3aaa0;
+  font-size: 14px;
+  max-width: 640px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+/* The brand atom "•" — solid maroon struck-disc, NO lime tick (v1.2 founder call) */
+.mark-dot {
+  display: inline-block;
+  position: relative;
+  width: 0.5em; height: 0.5em;
+  border-radius: 50%;
+  background: var(--senu-primary);
+  vertical-align: middle;
+  margin: 0 0.04em;
+}
+.mark-dot::before { /* the strike */
+  content: ""; position: absolute;
+  left: -12%; right: -12%; top: 46%; height: 8%;
+  background: var(--senu-primary);
+  transform: rotate(-22deg);
+  border-radius: 2px;
+}
+/* lime tick removed — wordmark dot is all maroon; lime is admin-live-accent only */
+
+/* ---- Legend ---- */
+.legend {
+  margin-top: 18px;
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  font-size: 12px; color: #cfc7bc;
+}
+.legend .swatch {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-feature-settings: var(--senu-tnum);
+}
+.legend .chip {
+  width: 13px; height: 13px; border-radius: 3px; display: inline-block;
+  border: 1px solid rgba(255,255,255,0.18);
+}
+
+/* ---- Section labels on the board ---- */
+.board-section-label {
+  margin: 44px clamp(24px,5vw,72px) 8px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: #8c8378;
+}
+
+/* ============================================================
+   FLOW BOARD layout
+   ============================================================ */
+.flow-board {
+  display: flex; flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 30px 24px;
+  padding: 8px clamp(24px,5vw,72px) 40px;
+}
+.flow-item { display: flex; align-items: center; gap: 24px; }
+.flow-cell { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 318px; }
+.flow-caption {
+  text-align: center; max-width: 300px;
+}
+.flow-caption .step {
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.14em;
+  color: #a39a8d;
+}
+.flow-caption .ttl {
+  font-size: 13px; color: #ded6cb; font-weight: 500; margin-top: 3px; line-height: 1.35;
+}
+.flow-caption .desc { font-size: 11px; color: #8c8378; margin-top: 2px; line-height: 1.35; }
+
+/* connector arrow between consecutive phones */
+.connector {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 100%;
+  color: #5a534b;
+  flex-shrink: 0;
+}
+.connector svg { width: 28px; height: 14px; }
+
+/* ============================================================
+   PHONE FRAME (device mockup ~390px logical, scaled to fit cell)
+   ============================================================ */
+.phone {
+  width: 318px;            /* ~390 logical scaled */
+  border-radius: 42px;
+  background: #0c0a09;
+  padding: 9px;
+  box-shadow: 0 14px 40px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.05);
+  position: relative;
+}
+.phone-screen {
+  border-radius: 34px;
+  overflow: hidden;
+  background: var(--senu-bg);
+  color: var(--senu-ink);
+  height: 660px;
+  position: relative;
+  display: flex; flex-direction: column;
+  font-family: var(--senu-font-body);
+}
+/* status bar */
+.statusbar {
+  height: 30px; flex: 0 0 30px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 22px 0 24px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px; font-weight: 500;
+  color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum);
+  position: relative; z-index: 5;
+}
+.statusbar.on-maroon { color: #fff; }
+.statusbar .sb-icons { display: inline-flex; gap: 6px; align-items: center; }
+.statusbar .sb-icons svg { display:block; }
+.notch {
+  position: absolute; top: 9px; left: 50%; transform: translateX(-50%);
+  width: 96px; height: 22px; background: #0c0a09; border-radius: 0 0 16px 16px;
+  z-index: 6;
+}
+.phone-body { flex: 1 1 auto; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+
+/* generic scroll region inside a phone */
+.scroll { flex: 1 1 auto; overflow: hidden; }
+
+/* ============================================================
+   PARTICIPANT UI PRIMITIVES
+   ============================================================ */
+.app-pad { padding: 16px 20px; }
+
+.h-title { font-family: var(--senu-font-display); font-weight: 700; font-size: 22px; line-height: 1.15; color: var(--senu-ink); letter-spacing: -0.01em; }
+.h-sub   { color: var(--senu-ink-muted); font-size: 14px; font-weight: 400; line-height: 1.5; }
+.eyebrow { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--senu-ink-muted); }
+
+/* bilingual money/CTA/consent stack (Tamil primary, English 0.85x muted) */
+.bi { line-height: 1.15; }
+.bi .ta { font-family: var(--senu-font-display); font-weight: 600; color: var(--senu-ink); display:block; }
+.bi .en { font-size: 0.85em; color: var(--senu-ink-muted); font-weight: 500; display:block; margin-top: 1px; }
+
+/* inputs — sunk wells, hairline, no shadow */
+.field { margin-top: 14px; }
+.field > label { font-size: 13px; color: var(--senu-ink-muted); font-weight: 500; display:block; margin-bottom: 6px; }
+.input {
+  width: 100%; height: 48px; border-radius: var(--senu-r-input);
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  box-shadow: inset 0 1px 2px rgba(26,23,20,0.04);
+  padding: 0 14px; font-size: 15px; color: var(--senu-ink);
+  font-family: var(--senu-font-body); font-weight: 500;
+  display: flex; align-items: center;
+}
+.input.placeholder { color: #a39a8d; }
+.input.with-tick { padding-right: 44px; position: relative; }
+.input-wrap { position: relative; }
+.input-tick {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--senu-payout); display:flex; align-items:center; justify-content:center;
+}
+.select-caret { margin-left: auto; color: var(--senu-ink-muted); }
+
+/* primary maroon CTA pill */
+.btn {
+  height: 56px; border-radius: var(--senu-r-pill);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--senu-font-display); font-weight: 600; font-size: 16px;
+  cursor: pointer; border: none; width: 100%; text-decoration: none;
+}
+.btn-primary { background: var(--senu-primary); color: #fff; }
+.btn-primary .en { color: rgba(255,255,255,0.72); }
+.btn-ghost { background: transparent; color: var(--senu-primary); border: 1px solid var(--senu-hairline); }
+.btn-bi { flex-direction: column; gap: 0; line-height: 1.1; }
+.btn-bi .ta { font-weight: 700; }
+.btn-bi .en { font-size: 11px; font-weight: 500; }
+
+/* pills + chips */
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  border-radius: var(--senu-r-pill); padding: 4px 11px;
+  font-size: 13px; font-weight: 600; font-family: var(--senu-font-display);
+}
+.pill-pay { background: rgba(242,165,22,0.14); color: #9a6a06; font-feature-settings: var(--senu-tnum); }
+.pill-time { background: var(--senu-surface-sunk); color: var(--senu-ink-muted); font-size: 12px; font-weight: 500; }
+.chip-done {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--senu-payout); font-size: 12px; font-weight: 600; font-family: var(--senu-font-display);
+}
+
+/* task card */
+.task-card {
+  background: var(--senu-surface);
+  border-radius: var(--senu-r-card);
+  box-shadow: var(--senu-shadow-card);   /* the ONE permitted soft shadow */
+  border: 1px solid rgba(26,23,20,0.05);
+  padding: 14px; margin-bottom: 12px;
+  position: relative; overflow: hidden;
+}
+.task-card .illus {
+  width: 100%; height: 56px; border-radius: 8px; margin-bottom: 12px;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.task-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.task-title { font-family: var(--senu-font-display); font-weight: 700; font-size: 16px; color: var(--senu-ink); line-height: 1.2; }
+.task-title .ta { display: block; }
+.task-title .en { display:block; font-size: 12px; font-weight: 500; color: var(--senu-ink-muted); margin-top: 1px; }
+.task-meta { display:flex; align-items:center; gap: 8px; margin-top: 12px; }
+.task-card.done { opacity: 0.92; }
+.completion-stamp {
+  position: absolute; top: 10px; right: 10px;
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(27,122,75,0.10); color: var(--senu-payout);
+  border-radius: var(--senu-r-pill); padding: 3px 9px;
+  font-size: 11px; font-weight: 600; font-family: var(--senu-font-display);
+}
+
+/* persistent earnings balance bar + bottom nav */
+.balance-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 20px;
+  background: var(--senu-surface);
+  border-top: 1px solid var(--senu-hairline);
+}
+.balance-bar .lab { font-size: 11px; color: var(--senu-ink-muted); font-weight: 500; }
+.balance-bar .amt { font-family: var(--senu-font-mono); font-weight: 500; font-size: 16px; color: var(--senu-payout); font-feature-settings: var(--senu-tnum); }
+.balance-bar .seal-mini { display:inline-flex; vertical-align:-2px; margin-right:4px;}
+.bottom-nav {
+  display: flex; align-items: stretch;
+  background: var(--senu-surface);
+  border-top: 1px solid var(--senu-hairline);
+  height: 58px; flex: 0 0 58px;
+}
+.bottom-nav a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10px; color: var(--senu-ink-muted); text-decoration: none; font-weight: 500;
+}
+.bottom-nav a.active { color: var(--senu-primary); }
+.bottom-nav a.active svg { color: var(--senu-primary); }
+
+/* skeleton hint (low-network law) */
+.sk { background: linear-gradient(90deg,#efeae0,#f6f2ea,#efeae0); border-radius: 6px; }
+
+/* ============================================================
+   SPLASH
+   ============================================================ */
+.splash {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--senu-bg);
+  text-align: center; padding: 24px;
+}
+.splash .word {
+  font-family: var(--senu-font-display); font-weight: 700; font-size: 42px;
+  color: var(--senu-primary); display: inline-flex; align-items: baseline; gap: 2px;
+  letter-spacing: -0.01em;
+}
+.splash .aperture { margin-bottom: 26px; }
+.splash .tag-ta { font-family: var(--senu-font-display); font-weight: 500; font-size: 16px; color: var(--senu-ink); margin-top: 14px; }
+.splash .tag-en { font-size: 13px; color: var(--senu-ink-muted); margin-top: 2px; font-weight: 400; }
+.splash-lang {
+  margin-top: 30px; display:inline-flex;
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-pill); overflow: hidden;
+  background: var(--senu-surface);
+}
+.splash-lang button {
+  border: none; background: transparent; padding: 8px 18px;
+  font-size: 13px; font-weight: 600; font-family: var(--senu-font-display);
+  color: var(--senu-ink-muted); cursor: pointer;
+}
+.splash-lang button.on { background: var(--senu-primary); color: #fff; }
+.splash-foot {
+  padding: 18px; text-align: center;
+  border-top: 1px solid var(--senu-hairline);
+}
+.sidira-lockup { font-family: var(--senu-font-body); font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
+.sidira-lockup .ta { color: var(--senu-ink); font-family: var(--senu-font-display); }
+
+/* aperture dot, large, for splash — solid maroon, NO lime tick (v1.2 founder call) */
+.aperture-dot {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--senu-primary); position: relative; display:inline-block;
+}
+/* lime tick removed from the splash aperture-dot — wordmark surface is lime-free */
+
+/* ============================================================
+   OTP
+   ============================================================ */
+.maroon-head {
+  background: var(--senu-primary); color: #fff;
+  padding: 0 20px 22px;
+}
+.maroon-head .h-title { color: #fff; }
+.maroon-head .h-sub { color: rgba(255,255,255,0.78); }
+.otp-cells { display: flex; gap: 9px; justify-content: space-between; margin-top: 8px; }
+.otp-cell {
+  flex: 1; aspect-ratio: 3/4; max-width: 44px;
+  background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+  box-shadow: inset 0 1px 2px rgba(26,23,20,0.05);
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--senu-font-mono); font-weight: 500; font-size: 22px;
+  color: var(--senu-ink); font-feature-settings: var(--senu-tnum);
+}
+.otp-cell.focus {
+  border: 2px solid var(--senu-primary);
+  box-shadow: 0 0 0 4px rgba(122,31,43,0.12), inset 0 1px 2px rgba(26,23,20,0.05);
+  background: var(--senu-surface);
+}
+.otp-cell .caret { width: 2px; height: 22px; background: var(--senu-primary); animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.resend { font-size: 13px; color: var(--senu-ink-muted); text-align: center; margin-top: 18px; font-weight: 400; }
+.resend .t { font-family: var(--senu-font-mono); color: var(--senu-ink); font-feature-settings: var(--senu-tnum); }
+.trust-line { display:flex; align-items:center; gap:6px; justify-content:center; color: var(--senu-ink-muted); font-size: 12px; margin-top: 22px; font-weight: 500; }
+
+/* ============================================================
+   UPI / consent
+   ============================================================ */
+.reassure {
+  margin-top: 10px; padding: 12px 14px; border-radius: 10px;
+  background: var(--senu-surface-sunk); border: 1px solid var(--senu-hairline);
+}
+.trust-badge {
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 14px;
+  font-size: 12px; color: var(--senu-ink-muted); font-weight: 500;
+  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--senu-hairline);
+  background: var(--senu-surface);
+}
+.consent-row {
+  display: flex; gap: 11px; align-items: flex-start; margin-top: 14px;
+  padding: 12px; border-radius: 10px; background: var(--senu-surface-sunk);
+  border: 1px solid var(--senu-hairline);
+}
+.cbox {
+  width: 22px; height: 22px; border-radius: 6px; flex: 0 0 22px;
+  border: 1.5px solid var(--senu-primary); background: var(--senu-primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.cbox.empty { background: var(--senu-surface); }
+.consent-row .txt { font-size: 12.5px; color: var(--senu-ink); line-height: 1.45; font-weight: 400; }
+.consent-row .txt b { font-weight: 600; }
+
+/* ============================================================
+   TASK BRIEF
+   ============================================================ */
+.brief-head {
+  background: var(--senu-surface); border-radius: 0 0 16px 16px;
+  border-bottom: 1px solid var(--senu-hairline);
+  padding: 16px 20px 20px;
+}
+.brief-illus { height: 96px; border-radius: 10px; margin-bottom: 14px; display:flex; align-items:center; justify-content:center; }
+.payout-breakdown {
+  margin-top: 16px; border: 1px solid var(--senu-hairline); border-radius: 10px; overflow:hidden;
+}
+.pb-row { display:flex; align-items:center; justify-content:space-between; padding: 11px 14px; font-size: 14px; }
+.pb-row + .pb-row { border-top: 1px solid var(--senu-hairline); }
+.pb-row .k { color: var(--senu-ink-muted); font-weight: 500; }
+.pb-row .v { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); font-weight: 500; color: var(--senu-ink); }
+.pb-row.total { background: var(--senu-surface-sunk); }
+.pb-row.total .k { color: var(--senu-ink); font-weight: 600; }
+.brief-steps { margin-top: 16px; }
+.brief-step { display:flex; gap: 10px; align-items:flex-start; padding: 8px 0; font-size: 14px; color: var(--senu-ink); font-weight: 400; }
+.brief-step .n { width:22px;height:22px;border-radius:50%;background:var(--senu-surface-sunk);color:var(--senu-primary);display:flex;align-items:center;justify-content:center;font-family:var(--senu-font-mono);font-size:11px;font-weight:500;flex:0 0 22px; }
+
+/* ============================================================
+   PLAYING
+   ============================================================ */
+.playing {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 24px; background: var(--senu-bg);
+}
+.timer-ring { position: relative; width: 132px; height: 132px; margin-bottom: 26px; }
+.timer-ring svg { transform: rotate(-90deg); }
+.timer-ring .t {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  flex-direction: column;
+  font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum);
+  font-size: 26px; font-weight: 500; color: var(--senu-ink);
+}
+.timer-ring .t span { font-size: 10px; color: var(--senu-ink-muted); letter-spacing: .1em; margin-top: 3px; }
+.playing .progress-edge {
+  width: 220px; height: 6px; border-radius: 99px; background: var(--senu-surface-sunk); overflow: hidden; margin-top: 4px;
+}
+.playing .progress-edge > i { display:block; height:100%; width: 62%; background: var(--senu-accent); border-radius:99px; }
+
+/* ============================================================
+   PAYOUT RECEIPT (HERO)
+   ============================================================ */
+.receipt-screen {
+  flex: 1; background: var(--senu-bg); padding: 24px 18px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.receipt {
+  background: var(--senu-surface);
+  width: 100%;
+  border-radius: var(--senu-r-receipt);          /* 4px sharp ledger corners */
+  border: 1px solid var(--senu-hairline);
+  position: relative;
+  padding: 0 0 18px;
+  /* NO drop-shadow — receipt is hairline only */
+}
+.receipt::before, .receipt::after { content: none; }
+/* perforated top edge */
+.perf {
+  height: 12px;
+  background:
+    radial-gradient(circle at 6px 12px, transparent 5px, var(--senu-surface) 5.5px) 0 0 / 12px 12px repeat-x;
+  background-color: var(--senu-bg);
+  border-radius: var(--senu-r-receipt) var(--senu-r-receipt) 0 0;
+}
+.receipt-inner { padding: 4px 22px 0; text-align: center; }
+.seal {
+  width: 76px; height: 76px; margin: 14px auto 12px;
+  border-radius: 50%;
+  border: 3px solid var(--senu-payout);
+  color: var(--senu-payout);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  background: rgba(27,122,75,0.05);
+}
+.seal .ring-text {
+  position: absolute; inset: -3px;
+  border-radius: 50%;
+}
+.seal.stamp { animation: sealStamp var(--senu-dur-seal) var(--senu-ease-quint) both; }
+@keyframes sealStamp {
+  0%   { transform: scale(1.15); opacity: 0; }
+  60%  { opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.seal-verified {
+  font-family: var(--senu-font-mono); font-size: 8px; letter-spacing: 0.14em;
+  color: var(--senu-payout-seal); text-transform: uppercase; margin-top: 2px; font-weight: 500;
+}
+.receipt .amount {
+  font-family: var(--senu-font-display); font-weight: 700; font-size: 40px;
+  color: var(--senu-ink); font-feature-settings: var(--senu-tnum); line-height: 1; margin-top: 2px;
+}
+.receipt .paid-bi { margin-top: 10px; }
+.receipt .paid-bi .ta { font-family: var(--senu-font-display); font-weight: 600; font-size: 15px; color: var(--senu-payout-seal); }
+.receipt .paid-bi .en { font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
+.receipt .paid-to {
+  margin-top: 4px; font-family: var(--senu-font-mono); font-size: 13px; color: var(--senu-ink);
+  font-feature-settings: var(--senu-tnum); font-weight: 500;
+}
+.receipt-meta { margin: 16px 22px 0; border-top: 1px dashed var(--senu-hairline); padding-top: 14px; }
+.rm-row { display:flex; align-items:center; justify-content:space-between; padding: 4px 0; font-size: 12px; }
+.rm-row .k { color: var(--senu-ink-muted); font-weight: 500; }
+.rm-row .v { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); color: var(--senu-ink); font-weight: 500; }
+.receipt-foot {
+  margin: 16px 22px 0; padding-top: 12px; border-top: 1px solid var(--senu-hairline);
+  display:flex; align-items:center; justify-content:space-between; gap: 8px;
+}
+.receipt-foot .lock { font-size: 10px; color: var(--senu-ink-muted); font-weight: 400; line-height: 1.3; }
+.receipt-foot .lock .ta { color: var(--senu-ink); font-family: var(--senu-font-display); font-weight: 500; }
+.upi-lockup { display:flex; align-items:center; gap:5px; font-family: var(--senu-font-mono); font-size: 9px; color: var(--senu-ink-muted); letter-spacing:.05em; }
+.replay-btn {
+  margin: 16px auto 0; display:inline-flex; align-items:center; gap:6px;
+  background: transparent; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-pill);
+  padding: 7px 14px; font-size: 12px; color: var(--senu-ink-muted); cursor: pointer;
+  font-family: var(--senu-font-body); font-weight: 500;
+}
+
+/* ============================================================
+   EARNINGS / PASSBOOK (ledger tape)
+   ============================================================ */
+.passbook-total {
+  background: var(--senu-surface); border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card); padding: 16px;
+  display: flex; align-items: flex-end; justify-content: space-between;
+}
+.passbook-total .lab { font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
+.passbook-total .big { font-family: var(--senu-font-mono); font-weight: 500; font-size: 32px; color: var(--senu-payout); font-feature-settings: var(--senu-tnum); line-height: 1; margin-top: 4px; }
+.streak {
+  display:inline-flex; align-items:center; gap: 7px; padding: 8px 12px; border-radius: var(--senu-r-pill);
+  border: 2px solid var(--senu-accent);
+  box-shadow: 0 0 0 4px rgba(242,165,22,0.16);
+  font-family: var(--senu-font-display); font-weight: 600; font-size: 13px; color: var(--senu-ink);
+}
+.streak .n { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); color: var(--senu-accent); }
+.tape { margin-top: 16px; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-card); overflow: hidden; background: var(--senu-surface); }
+.tape-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+}
+.tape-row + .tape-row { border-top: 1px solid var(--senu-hairline); }
+.tape-seal { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--senu-payout); color: var(--senu-payout); display:flex; align-items:center; justify-content:center; flex: 0 0 26px; }
+.tape-row .meta { flex: 1; }
+.tape-row .meta .t { font-size: 14px; color: var(--senu-ink); font-weight: 500; font-family: var(--senu-font-display); }
+.tape-row .meta .d { font-family: var(--senu-font-mono); font-size: 11px; color: var(--senu-ink-muted); font-feature-settings: var(--senu-tnum); margin-top: 2px; }
+.tape-row .amt { font-family: var(--senu-font-mono); font-weight: 500; font-size: 15px; color: var(--senu-payout); font-feature-settings: var(--senu-tnum); }
+
+/* ============================================================
+   PROFILE
+   ============================================================ */
+.profile-card {
+  background: var(--senu-surface); border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card); padding: 18px; text-align: center;
+}
+.avatar {
+  width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 12px;
+  background: var(--senu-primary); color: #fff;
+  display:flex; align-items:center; justify-content:center;
+  font-family: var(--senu-font-display); font-weight: 700; font-size: 26px;
+}
+.tier-badge {
+  display:inline-flex; align-items:center; gap:6px; margin-top: 8px;
+  padding: 5px 12px; border-radius: var(--senu-r-pill);
+  background: rgba(122,31,43,0.08); color: var(--senu-primary);
+  font-size: 12px; font-weight: 600; font-family: var(--senu-font-display);
+}
+.profile-list { margin-top: 16px; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-card); overflow: hidden; background: var(--senu-surface); }
+.pl-row { display:flex; align-items:center; justify-content:space-between; padding: 13px 16px; font-size: 14px; }
+.pl-row + .pl-row { border-top: 1px solid var(--senu-hairline); }
+.pl-row .k { color: var(--senu-ink-muted); font-weight: 500; }
+.pl-row .v { color: var(--senu-ink); font-weight: 500; }
+.pl-row .v.mono { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); }
+.lang-toggle { display:inline-flex; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-pill); overflow: hidden; }
+.lang-toggle button { border: none; background: transparent; padding: 6px 14px; font-size: 13px; font-weight: 600; font-family: var(--senu-font-display); color: var(--senu-ink-muted); cursor: pointer; }
+.lang-toggle button.on { background: var(--senu-primary); color: #fff; }
+
+/* ============================================================
+   LANGUAGE OPT-IN INSET (illustrative — English default vs Tamil mode)
+   ============================================================ */
+.lang-inset-wrap { padding: 8px clamp(24px,5vw,72px) 12px; }
+.lang-inset {
+  display: grid; grid-template-columns: 1fr auto; gap: 28px; align-items: center;
+  background: var(--senu-surface); color: var(--senu-ink);
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-card);
+  padding: 22px 24px; max-width: 980px;
+}
+.lang-inset-h { font-family: var(--senu-font-display); font-weight: 700; font-size: 18px; color: var(--senu-primary); }
+.lang-inset-note p { margin-top: 8px; font-size: 13.5px; line-height: 1.55; color: var(--senu-ink-muted); font-weight: 400; max-width: 540px; }
+.lang-inset-note b { color: var(--senu-ink); font-weight: 600; }
+.lang-mini { display:inline-flex; align-items:center; padding: 1px 8px; border-radius: var(--senu-r-pill); border: 1px solid var(--senu-hairline); font-size: 12px; font-weight: 600; font-family: var(--senu-font-display); color: var(--senu-ink); vertical-align: 1px; }
+.lang-inset-demo { display:flex; gap: 14px; }
+.lang-mini-frame { display:flex; flex-direction: column; gap: 7px; }
+.lang-mini-cap { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--senu-ink-muted); text-align: center; }
+.lang-mini-card {
+  width: 178px; background: var(--senu-bg);
+  border: 1px solid var(--senu-hairline); border-radius: 10px; padding: 14px;
+}
+.lmc-title { font-family: var(--senu-font-display); font-weight: 700; font-size: 16px; color: var(--senu-ink); }
+.lmc-sub { font-size: 12px; color: var(--senu-ink-muted); margin-top: 3px; font-weight: 400; }
+.lmc-pill {
+  margin-top: 14px; height: 40px; border-radius: var(--senu-r-pill);
+  background: var(--senu-primary); color: #fff;
+  display:flex; align-items:center; justify-content:center;
+  font-family: var(--senu-font-display); font-weight: 600; font-size: 13px;
+}
+
+/* ============================================================
+   ADMIN (desktop ~1280, near-monochrome, lime live accent)
+   ============================================================ */
+.desktop-wrap { padding: 8px clamp(24px,5vw,72px) 64px; }
+.desktop {
+  width: 1280px; max-width: 100%;
+  border-radius: 12px; overflow: hidden;
+  background: #141414;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.desktop-bar { height: 36px; background: #1c1c1c; display:flex; align-items:center; gap:7px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.desktop-bar .dot { width:11px;height:11px;border-radius:50%; }
+.desktop-bar .url { margin-left: 14px; font-family: var(--senu-font-mono); font-size: 11px; color: #7a756d; font-feature-settings: var(--senu-tnum); }
+.admin {
+  display: grid; grid-template-columns: 232px 1fr 304px;
+  background: #FAFAF9; color: #1A1714; min-height: 620px;
+}
+.admin-rail { border-right: 1px solid var(--senu-hairline); padding: 18px 16px; background: #F6F5F2; }
+.admin-brand { display:flex; align-items:center; gap: 8px; font-family: var(--senu-font-mono); font-size: 13px; font-weight: 500; color: #1A1714; letter-spacing: 0.04em; }
+.admin-live { display:inline-flex; align-items:center; gap:6px; margin-left:auto; font-family: var(--senu-font-mono); font-size: 10px; color: #4f4a43; }
+.live-dot { width:8px;height:8px;border-radius:50%; background: var(--senu-lime); box-shadow: 0 0 0 3px rgba(200,255,61,0.25); }
+.rail-group { margin-top: 22px; }
+.rail-group h4 { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #8c867c; margin-bottom: 8px; }
+.rail-item { display:flex; align-items:center; justify-content: space-between; padding: 7px 10px; border-radius: var(--senu-r-admin); font-size: 13px; color: #3a352f; cursor: pointer; }
+.rail-item.active { background: #fff; border: 1px solid var(--senu-hairline); color: #1A1714; font-weight: 600; box-shadow: inset 2px 0 0 var(--senu-lime); }
+.rail-item .ct { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); font-size: 11px; color: #8c867c; }
+.rail-filter { display:flex; align-items:center; gap: 8px; padding: 6px 10px; font-size: 12.5px; color: #3a352f; }
+.rail-filter input { accent-color: #1A1714; }
+
+.admin-main { padding: 18px 22px; overflow: hidden; }
+.admin-main-head { display:flex; align-items:center; justify-content: space-between; margin-bottom: 16px; }
+.admin-h1 { font-family: var(--senu-font-display); font-weight: 600; font-size: 19px; color: #1A1714; }
+.admin-h1 .sub { font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; font-feature-settings: var(--senu-tnum); font-weight:400; margin-left: 8px; }
+.btn-export {
+  display:inline-flex; align-items:center; gap: 8px;
+  background: #1A1714; color: #fff; border: none;
+  border-radius: var(--senu-r-admin); padding: 0 16px; height: 40px;
+  font-family: var(--senu-font-mono); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  letter-spacing: 0.01em;
+}
+.btn-export .arrow { color: var(--senu-lime); }
+.searchbar { display:flex; align-items:center; gap: 14px; margin-bottom: 14px; }
+.search-field { flex:1; height: 34px; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); background:#fff; display:flex; align-items:center; gap:8px; padding: 0 10px; font-family: var(--senu-font-mono); font-size: 12px; color: #8c867c; }
+
+table.completions { width: 100%; border-collapse: collapse; font-family: var(--senu-font-mono); font-size: 12px; font-feature-settings: var(--senu-tnum); }
+table.completions th {
+  text-align: left; padding: 8px 10px; color: #8c867c; font-weight: 500;
+  border-bottom: 1px solid var(--senu-hairline); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+table.completions td { padding: 10px 10px; border-bottom: 1px solid var(--senu-hairline); color: #1A1714; }
+table.completions tr.sel td { background: #fff; box-shadow: inset 2px 0 0 var(--senu-lime); }
+table.completions tr:hover td { background: rgba(0,0,0,0.015); }
+.adchip {
+  display:inline-flex; align-items:center; gap:4px; padding: 2px 8px; border-radius: var(--senu-r-admin);
+  font-size: 10.5px; font-weight: 500; font-family: var(--senu-font-mono); letter-spacing: 0.02em;
+}
+.adchip.flag { background: rgba(199,122,18,0.12); color: var(--senu-warn); }
+.adchip.dup { background: rgba(200,54,42,0.10); color: var(--senu-error); }
+.status-paid { color: var(--senu-payout); }
+.status-pending { color: var(--senu-warn); }
+.status-failed { color: var(--senu-error); }
+.status-dot { display:inline-block; width:7px;height:7px;border-radius:50%; margin-right:6px; vertical-align: 0px;}
+
+.admin-drawer { border-left: 1px solid var(--senu-hairline); padding: 18px 18px; background: #F6F5F2; overflow:hidden; }
+.drawer-head { display:flex; align-items:center; justify-content: space-between; }
+.drawer-id { font-family: var(--senu-font-mono); font-size: 13px; font-weight: 500; color: #1A1714; }
+.drawer-live { font-family: var(--senu-font-mono); font-size: 10px; color: #4f4a43; display:inline-flex; align-items:center; gap:5px; }
+.drawer-sec { margin-top: 18px; }
+.drawer-sec h5 { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing:.12em; text-transform: uppercase; color: #8c867c; margin-bottom: 9px; }
+.dr-row { display:flex; align-items:center; justify-content: space-between; padding: 5px 0; font-family: var(--senu-font-mono); font-size: 12px; font-feature-settings: var(--senu-tnum); }
+.dr-row .k { color: #8c867c; }
+.dr-row .v { color: #1A1714; }
+.fraud-box { margin-top: 10px; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); background:#fff; padding: 12px; }
+.fraud-item { display:flex; align-items:center; gap: 8px; padding: 6px 0; font-family: var(--senu-font-mono); font-size: 11.5px; }
+.fraud-item .ok { color: var(--senu-ink); }
+.fraud-item .bad { color: var(--senu-warn); }
+.drawer-actions { margin-top: 18px; display:flex; gap: 8px; }
+.dr-btn { flex:1; height: 36px; border-radius: var(--senu-r-admin); border: 1px solid var(--senu-hairline); background: #fff; font-family: var(--senu-font-mono); font-size: 12px; color: #1A1714; cursor: pointer; font-weight: 500; }
+.dr-btn.primary { background: #1A1714; color: #fff; border-color: #1A1714; }
+
+/* tiny mono caption used in admin payload preview */
+.payload { margin-top: 10px; background: #fff; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); padding: 10px; font-family: var(--senu-font-mono); font-size: 10px; color: #4f4a43; line-height: 1.5; white-space: pre; overflow:hidden; }
+
+.foot-note { color: #6b645a; font-size: 12px; text-align:center; padding: 30px 24px 56px; line-height: 1.6; }
+.foot-note code { font-family: var(--senu-font-mono); color: #b3aaa0; }
+
+/* ============================================================
+   OPERATOR — STUDIES LIST + ONBOARD (near-monochrome, 4px, no maroon-fill)
+   ============================================================ */
+.study-status { display:inline-flex; align-items:center; font-family: var(--senu-font-mono); font-size: 11px; }
+.study-status.active { color: #1A1714; font-weight: 500; }
+.study-status.draft { color: #8c867c; }
+.study-status.done { color: #4f4a43; }
+/* study-type badge (Experiment vs Data collection) — ink/hairline, no fill */
+.type-badge {
+  display:inline-flex; align-items:center; gap: 5px;
+  font-family: var(--senu-font-mono); font-size: 10.5px; letter-spacing: 0.02em;
+  border: 1px solid var(--senu-hairline); border-radius: 2px; padding: 2px 8px;
+  color: #1A1714; background: #fff;
+}
+.type-badge.collection { color: #4f4a43; }
+.type-badge .arms { color: #8c867c; }
+
+/* onboard frame */
+.onboard { background: #FAFAF9; color: #1A1714; min-height: 560px; }
+.onboard-head {
+  display:flex; align-items:center; justify-content: space-between;
+  padding: 16px 24px; border-bottom: 1px solid var(--senu-hairline); background: #F6F5F2;
+}
+.onboard-steps { display:flex; gap: 6px; }
+.ob-step {
+  font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c;
+  padding: 4px 10px; border-radius: var(--senu-r-admin); border: 1px solid transparent;
+}
+.ob-step.done { color: #4f4a43; }
+.ob-step.done::before { content: "✓ "; color: #4f4a43; }
+.ob-step.active { background: #fff; border-color: var(--senu-hairline); color: #1A1714; font-weight: 500; box-shadow: inset 2px 0 0 var(--senu-lime); }
+.onboard-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 22px 24px; }
+.ob-col { display:flex; flex-direction: column; gap: 16px; }
+.ob-card { background:#fff; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); padding: 16px 18px; }
+.ob-h { font-family: var(--senu-font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #1A1714; font-weight: 500; margin-bottom: 14px; display:flex; align-items:center; gap: 10px; }
+.ob-tag { font-family: var(--senu-font-mono); font-size: 9.5px; letter-spacing: 0.06em; color: #4f4a43; background: rgba(26,23,20,0.05); border-radius: var(--senu-r-admin); padding: 2px 7px; text-transform: none; }
+.ob-tag.lime { color: #4f4a43; background: rgba(200,255,61,0.22); box-shadow: inset 1.5px 0 0 var(--senu-lime); }
+.ob-field { margin-bottom: 12px; }
+.ob-field:last-child { margin-bottom: 0; }
+.ob-field > label { display:block; font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: #8c867c; margin-bottom: 6px; }
+.ob-input {
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); background: #fff;
+  padding: 9px 11px; font-size: 13px; color: #1A1714; font-weight: 500; min-height: 38px; display:flex; align-items:center;
+}
+.ob-input.mono { font-family: var(--senu-font-mono); font-size: 12px; font-feature-settings: var(--senu-tnum); }
+.ob-segment { display:inline-flex; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); overflow: hidden; }
+.ob-segment span { padding: 7px 16px; font-family: var(--senu-font-mono); font-size: 12px; color: #8c867c; border-right: 1px solid var(--senu-hairline); }
+.ob-segment span:last-child { border-right: none; }
+.ob-segment span.on { background: #1A1714; color: #fff; }
+.ob-wire { margin-top: 12px; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); background: #FAFAF9; padding: 4px 12px; }
+.ob-wire-row { display:flex; align-items:center; justify-content: space-between; gap: 14px; padding: 8px 0; font-size: 11px; }
+.ob-wire-row + .ob-wire-row { border-top: 1px solid var(--senu-hairline); }
+.ob-wire-row .k { font-family: var(--senu-font-mono); color: #8c867c; white-space: nowrap; }
+.ob-wire-row .v { font-family: var(--senu-font-mono); color: #1A1714; font-feature-settings: var(--senu-tnum); text-align:right; }
+.ob-wire-row .v b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 3px; border-radius: 2px; font-weight: 500; }
+.ob-testlink {
+  margin-top: 12px; display:inline-flex; align-items:center; gap: 7px;
+  border: 1px solid var(--senu-hairline); background: #fff; border-radius: var(--senu-r-admin);
+  padding: 8px 14px; font-family: var(--senu-font-mono); font-size: 12px; color: #1A1714; cursor: pointer; font-weight: 500;
+}
+.ob-chips { display:flex; flex-wrap: wrap; gap: 6px; }
+.ob-chip { font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); padding: 4px 9px; }
+.ob-chip.on { color: #1A1714; background: #fff; border-color: #c9c4bb; font-weight: 500; }
+.ob-pay { border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); overflow: hidden; }
+.ob-pay-row { display:flex; align-items:center; justify-content: space-between; padding: 9px 12px; font-size: 12.5px; }
+.ob-pay-row + .ob-pay-row { border-top: 1px solid var(--senu-hairline); }
+.ob-pay-row .k { color: #4f4a43; }
+.ob-pay-row .v { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); color: #1A1714; }
+.ob-pay-row.total { background: #F6F5F2; }
+.ob-pay-row.total .k, .ob-pay-row.total .v { color: #1A1714; font-weight: 600; }
+.ob-note { margin-top: 10px; font-size: 11.5px; color: #8c867c; line-height: 1.5; }
+.ob-card.review { background: #F6F5F2; }
+.ob-launch {
+  margin-top: 14px; width: 100%; height: 42px; border: none; border-radius: var(--senu-r-admin);
+  background: var(--senu-ink); color: #fff; cursor: pointer; /* ink, not maroon — admin quarantine (§9) */
+  font-family: var(--senu-font-display); font-weight: 600; font-size: 14px; letter-spacing: 0.01em;
+}
+/* applied-discount tag inside the review step — lime live-accent (admin surface) */
+.ob-discount-applied {
+  display:inline-flex; align-items:center; gap: 5px;
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.02em;
+  color: #4f4a43; background: rgba(200,255,61,0.22); box-shadow: inset 1.5px 0 0 var(--senu-lime);
+  border-radius: 2px; padding: 2px 7px; font-feature-settings: normal;
+}
+/* segmented selector that fills its row (study type / who-assigns) */
+.ob-segment.full { display:flex; }
+.ob-segment.full span { flex: 1; text-align: center; padding: 8px 10px; }
+.ob-helper { margin-top: 8px; font-size: 11px; color: #8c867c; line-height: 1.45; }
+.ob-helper b { color: #1A1714; font-weight: 500; }
+/* arms mini-block (blinded experiment arms) */
+.ob-arms { margin-top: 4px; display:flex; flex-direction: column; gap: 10px; }
+.ob-arm {
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 10px 12px;
+}
+.ob-arm-head { display:flex; align-items:center; gap: 8px; }
+.ob-arm-name { font-family: var(--senu-font-display); font-weight: 600; font-size: 13px; color: #1A1714; }
+.ob-arm-letter {
+  width: 20px; height: 20px; border-radius: 50%; flex: 0 0 20px;
+  border: 1px solid var(--senu-hairline); background: #F6F5F2;
+  display:flex; align-items:center; justify-content:center;
+  font-family: var(--senu-font-mono); font-size: 11px; color: #1A1714; font-weight: 500;
+}
+.ob-arm-split {
+  margin-left: auto; font-family: var(--senu-font-mono); font-size: 10.5px; color: #8c867c;
+  letter-spacing: 0.02em;
+}
+.ob-arm-url {
+  margin-top: 8px; font-family: var(--senu-font-mono); font-size: 10.5px; color: #4f4a43;
+  background: #FAFAF9; border: 1px solid var(--senu-hairline); border-radius: 2px;
+  padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ob-arm-url b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 3px; border-radius: 2px; font-weight: 500; }
+/* arm-reporting (declared) sub-block — Mode A field-name + allowed-values + slot mapping */
+.ob-arm-report { display:flex; gap: 10px; }
+.ob-report-field { flex: 1; }
+.ob-report-k { display:block; font-family: var(--senu-font-mono); font-size: 9.5px; letter-spacing: 0.04em; text-transform: uppercase; color: #8c867c; margin-bottom: 5px; }
+.ob-arm-map { margin-top: 10px; border-top: 1px solid var(--senu-hairline); padding-top: 8px; display:flex; flex-direction: column; gap: 6px; }
+.ob-map-row { display:flex; align-items:center; gap: 8px; }
+.ob-map-val { margin-left: auto; font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; }
+.ob-map-val b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 4px; border-radius: 2px; font-weight: 500; }
+.ob-blinded {
+  display:inline-flex; align-items:center; gap: 5px; margin-top: 4px;
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.02em;
+  color: #4f4a43; background: rgba(26,23,20,0.05); border-radius: 2px; padding: 3px 8px;
+}
+/* blinded arm-balance bar in the study monitor */
+.armbar { display:flex; height: 7px; border-radius: 99px; overflow: hidden; margin-top: 8px; border: 1px solid var(--senu-hairline); }
+.armbar > i { display:block; height: 100%; }
+.armbar > i.a { background: #1A1714; }       /* arm A — ink */
+.armbar > i.b { background: #8c867c; }       /* arm B — muted ink (no meaning encoded) */
+.arm-legend { display:flex; align-items:center; gap: 16px; margin-top: 8px; font-family: var(--senu-font-mono); font-size: 11px; color: #4f4a43; font-feature-settings: var(--senu-tnum); }
+.arm-legend .sw { width: 9px; height: 9px; border-radius: 2px; display:inline-block; vertical-align: 0px; margin-right: 6px; }
+.arm-legend .sw.a { background: #1A1714; }
+.arm-legend .sw.b { background: #8c867c; }
+.armcell { font-family: var(--senu-font-mono); }
+
+/* ============================================================
+   SECTION HEADERS for the two desktop surfaces (customer vs platform)
+   ============================================================ */
+.surface-band {
+  margin: 52px clamp(24px,5vw,72px) 4px;
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+}
+.surface-band .sb-tag {
+  font-family: var(--senu-font-mono); font-size: 11px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: #e9e4dc; font-weight: 500;
+}
+.surface-band .sb-co {
+  font-family: var(--senu-font-display); font-weight: 700; font-size: 13px; letter-spacing: -0.01em;
+}
+.surface-band .sb-co.sidira { color: #cfc7bc; }
+.surface-band .sb-co.senu   { color: #cfc7bc; }
+.surface-band .sb-note { font-size: 12px; color: #8c8378; font-weight: 400; }
+
+/* ============================================================
+   MONEY-FLOW EXPLAINER (near-monochrome, between the two surfaces)
+   ============================================================ */
+.moneyflow-wrap { padding: 14px clamp(24px,5vw,72px) 26px; }
+.moneyflow {
+  background: #FAFAF9; color: #1A1714;
+  border: 1px solid var(--senu-hairline); border-radius: 12px;
+  padding: 22px 26px; max-width: 1010px;
+}
+.moneyflow-h {
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: #8c867c; margin-bottom: 16px;
+}
+.mf-diagram { display:flex; align-items:stretch; gap: 0; flex-wrap: wrap; }
+.mf-box {
+  flex: 1 1 0; min-width: 178px;
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 14px 16px;
+}
+.mf-box .role { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #8c867c; }
+.mf-box .co { font-family: var(--senu-font-display); font-weight: 700; font-size: 18px; color: #1A1714; margin-top: 4px; letter-spacing: -0.01em; }
+.mf-box .amt { font-family: var(--senu-font-mono); font-size: 13px; color: #1A1714; font-feature-settings: var(--senu-tnum); margin-top: 8px; }
+.mf-box .amt.green { color: var(--senu-payout); } /* only the participant box, confirmed money */
+.mf-box .sub { font-size: 11.5px; color: #8c867c; margin-top: 4px; font-weight: 400; line-height: 1.4; }
+.mf-arrow {
+  flex: 0 0 64px; display:flex; flex-direction: column; align-items:center; justify-content: center; gap: 5px;
+  color: #8c867c; padding: 0 6px;
+}
+.mf-arrow .lab { font-family: var(--senu-font-mono); font-size: 9px; letter-spacing: 0.04em; color: #8c867c; text-align:center; line-height: 1.3; }
+.mf-arrow svg { display:block; }
+.moneyflow-cap { margin-top: 16px; font-size: 12.5px; color: #4f4a43; line-height: 1.5; font-weight: 400; }
+.moneyflow-cap b { color: #1A1714; font-weight: 600; }
+
+/* ============================================================
+   CUSTOMER WALLET + PLATFORM REVENUE LEDGER (shared instrument table styles reused;
+   a few extras for the wallet balance hero + statement rows)
+   ============================================================ */
+.wallet-hero {
+  border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin);
+  background: #fff; padding: 18px 20px; display:flex; align-items:flex-end; justify-content: space-between; gap: 20px;
+}
+.wallet-hero .lab { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #8c867c; }
+.wallet-hero .big { font-family: var(--senu-font-mono); font-weight: 500; font-size: 34px; color: #1A1714; font-feature-settings: var(--senu-tnum); line-height: 1; margin-top: 6px; } /* business money = INK, not payout-green */
+.wallet-hero .meta { font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; margin-top: 8px; font-feature-settings: var(--senu-tnum); }
+.wallet-addfunds {
+  height: 40px; padding: 0 18px; border: none; border-radius: var(--senu-r-admin);
+  background: var(--senu-ink); color: #fff; cursor: pointer;
+  font-family: var(--senu-font-mono); font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
+  display:inline-flex; align-items:center; gap: 8px;
+}
+.wallet-addfunds .plus { color: var(--senu-lime); }
+.panel-h {
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #8c867c; margin: 22px 0 10px;
+}
+.budgetbar { height: 7px; border-radius: 99px; background: #ECE9E1; overflow: hidden; margin-top: 6px; }
+.budgetbar > i { display:block; height: 100%; background: #1A1714; border-radius: 99px; } /* spend = ink, not green */
+.kpi-strip { display:flex; gap: 0; border: 1px solid var(--senu-hairline); border-radius: var(--senu-r-admin); overflow:hidden; background:#fff; }
+.kpi {
+  flex: 1; padding: 14px 16px; border-right: 1px solid var(--senu-hairline);
+}
+.kpi:last-child { border-right: none; }
+.kpi .k { font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #8c867c; }
+.kpi .v { font-family: var(--senu-font-mono); font-size: 20px; color: #1A1714; font-feature-settings: var(--senu-tnum); margin-top: 6px; font-weight: 500; }
+.kpi .v .live { display:inline-block; width:7px;height:7px;border-radius:50%;background:var(--senu-lime);box-shadow:0 0 0 3px rgba(200,255,61,0.22);vertical-align: 2px; margin-right: 6px; }
+.tcell-net { font-weight: 600; color: #1A1714; } /* Senu net = ink, business money */
+
+/* ============================================================
+   REDUCED MOTION — disable the seal stamp + caret blink
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .seal.stamp { animation: none !important; transform: scale(1); opacity: 1; }
+  .otp-cell .caret { animation: none; }
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ HEADER BAND ============ -->
+<header class="board-header">
+  <div class="wordmark">Se<span class="mark-dot"></span>nu&nbsp;&nbsp;<span style="color:#cfc7bc;font-weight:500;font-size:0.62em;">செ•நு</span></div>
+  <p class="sub">Phase 1 — the internal data-feeder rig for Sidira. Tamil Nadu college students play 5-minute behavioral tasks and get paid via UPI (₹30 base + up to ₹20 effort bonus). The one job: convince an 18-year-old that <b style="color:#e9e4dc">this is real money, not a scam.</b></p>
+  <div class="legend">
+    <span class="swatch"><span class="chip" style="background:#7A1F2B"></span> maroon = brand / structure</span>
+    <span class="swatch"><span class="chip" style="background:#F2A516"></span> marigold = you're winning (≤12% / screen)</span>
+    <span class="swatch"><span class="chip" style="background:#1B7A4B"></span> green = money is real (confirmed payout only)</span>
+    <span class="swatch"><span class="chip" style="background:#C8FF3D"></span> lime = Sidira handshake (mark-tick + admin live only)</span>
+  </div>
+</header>
+
+<div class="board-section-label">Participant flow · mobile-first PWA · 18–23 TN college students · English by default, Tamil opt-in</div>
+
+<!-- ============ PARTICIPANT FLOW BOARD ============ -->
+<div class="flow-board">
+
+  <!-- 1 · SPLASH -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="splash">
+              <div class="aperture"><span class="aperture-dot" style="width:18px;height:18px"></span></div>
+              <div class="word">Se<span class="mark-dot" style="width:0.34em;height:0.34em"></span>nu</div>
+              <div style="font-family:var(--senu-font-display);font-weight:500;font-size:14px;color:var(--senu-ink-muted);margin-top:6px">செ•நு</div>
+              <div class="tag-ta" style="font-size:18px">5 minutes. Real money.</div>
+              <div class="tag-en">Paid to your UPI the moment you finish.</div>
+              <div class="splash-lang">
+                <button class="on">English</button><button>தமிழ்</button>
+              </div>
+            </div>
+            <div class="splash-foot">
+              <div class="sidira-lockup"><span class="ta">ஒரு Sidira தயாரிப்பு</span> · A Sidira product</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 01</div><div class="ttl">Splash / brand</div><div class="desc">Se•nu wordmark (English-first), struck-disc + lime tick, aperture-dot. Tamil செ•நு as secondary line. English / தமிழ் language choice (English default). Sidira lockup footer.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 2 · OTP -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar on-maroon"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="maroon-head" style="padding-top:18px">
+              <div class="eyebrow" style="color:rgba(255,255,255,0.65)">Step 1 of 3 · Verify</div>
+              <div class="h-title" style="margin-top:8px">Enter the code</div>
+              <div class="h-sub" style="margin-top:4px">Sent to +91 98••• ••432 by SMS</div>
+            </div>
+            <div class="app-pad">
+              <div class="otp-cells">
+                <div class="otp-cell">4</div>
+                <div class="otp-cell">9</div>
+                <div class="otp-cell">2</div>
+                <div class="otp-cell focus"><span class="caret"></span></div>
+                <div class="otp-cell"></div>
+                <div class="otp-cell"></div>
+              </div>
+              <div class="resend">Resend code in <span class="t">00:23</span></div>
+              <div class="trust-line">
+                <svg width="13" height="14" viewBox="0 0 13 14"><path d="M6.5 1l4.5 1.8v3.6c0 3-1.9 5.4-4.5 6.6C3.9 11.8 2 9.4 2 6.4V2.8L6.5 1z" fill="none" stroke="#6B6358" stroke-width="1.1"/></svg>
+                SMS verification by Supabase Auth
+              </div>
+              <div style="margin-top:auto"></div>
+            </div>
+            <div style="margin-top:auto" class="app-pad">
+              <button class="btn btn-primary">Verify</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 02</div><div class="ttl">Phone OTP</div><div class="desc">Six Martian-Mono coin-slot cells, maroon focus ring, resend timer. Quiet, document-grade.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 3 · COLLEGE DETAILS -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="app-pad">
+              <div class="eyebrow">Step 2 of 3 · About you</div>
+              <div class="h-title" style="margin-top:8px">College details</div>
+              <div class="h-sub" style="margin-top:4px">Used to verify you're a TN student. Never shared.</div>
+
+              <div class="field"><label>College name</label>
+                <div class="input">Anna University, Guindy</div>
+              </div>
+              <div class="field"><label>Type</label>
+                <div class="input">Engineering <span class="select-caret"><svg width="12" height="7" viewBox="0 0 12 7"><path d="M1 1l5 5 5-5" stroke="#6B6358" stroke-width="1.4" fill="none"/></svg></span></div>
+              </div>
+              <div class="field"><label>Degree & year</label>
+                <div style="display:flex;gap:10px">
+                  <div class="input" style="flex:1">B.E. CSE</div>
+                  <div class="input" style="width:96px">2nd yr <span class="select-caret"><svg width="12" height="7" viewBox="0 0 12 7"><path d="M1 1l5 5 5-5" stroke="#6B6358" stroke-width="1.4" fill="none"/></svg></span></div>
+                </div>
+              </div>
+              <div class="field"><label>City</label>
+                <div class="input">Chennai</div>
+              </div>
+            </div>
+            <div style="margin-top:auto" class="app-pad">
+              <button class="btn btn-primary">Continue</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 03</div><div class="ttl">College details</div><div class="desc">Clean form, sunk inset wells, hairline depth. College · type · degree/year · city.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 4 · UPI ID + CONSENT -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="app-pad">
+              <div class="eyebrow">Step 3 of 3 · Get paid</div>
+              <div class="h-title" style="margin-top:8px">Your UPI ID</div>
+
+              <div class="field" style="margin-top:14px">
+                <label>UPI ID</label>
+                <div class="input-wrap">
+                  <div class="input with-tick" style="font-family:var(--senu-font-mono);font-weight:500;font-feature-settings:var(--senu-tnum)">ananya@okhdfc</div>
+                  <span class="input-tick"><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1 5l3.5 3.5L11 1.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </div>
+              </div>
+
+              <div class="reassure">
+                <div style="display:flex;gap:8px;align-items:center">
+                  <svg width="16" height="16" viewBox="0 0 16 16" style="flex:0 0 16px"><rect x="1.5" y="6" width="13" height="8" rx="1.5" fill="none" stroke="#7A1F2B" stroke-width="1.2"/><path d="M4 6V4.2a4 4 0 018 0V6" fill="none" stroke="#7A1F2B" stroke-width="1.2"/></svg>
+                  <span style="color:var(--senu-ink);font-size:14px;font-weight:600;font-family:var(--senu-font-display)">Your money comes here</span>
+                </div>
+              </div>
+
+              <div class="trust-badge">
+                <svg width="13" height="15" viewBox="0 0 13 15"><rect x="2" y="6.5" width="9" height="7" rx="1.5" fill="none" stroke="#6B6358" stroke-width="1.1"/><path d="M4 6.5V4.5a2.5 2.5 0 015 0v2" fill="none" stroke="#6B6358" stroke-width="1.1"/></svg>
+                Razorpay secured · encrypted payout rails
+              </div>
+
+              <div class="consent-row">
+                <span class="cbox"><svg width="11" height="9" viewBox="0 0 11 9"><path d="M1 4.5L4 7.5 10 1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="txt">I am <b>18 or older</b> and consent to Senu processing my data under the <b>DPDP Act, 2023</b>, for behavioral research, anonymized before any export.</span>
+              </div>
+            </div>
+            <div style="margin-top:auto" class="app-pad">
+              <button class="btn btn-primary">Finish &amp; start earning</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 04</div><div class="ttl">UPI ID + DPDP consent</div><div class="desc">Live-validated handle, green tick, "your money comes here". Razorpay badge, 18+/DPDP gate, sober.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 5 · TASK LIST -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="app-pad" style="padding-bottom:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <div class="h-title" style="font-size:20px">Tasks for you</div>
+                <span class="streak" style="padding:5px 9px;font-size:12px"><svg width="12" height="14" viewBox="0 0 12 14"><path d="M6 0C6 4 2 4 2 8a4 4 0 008 0c0-2-1-3-2-4 0 2-2 2-2 0z" fill="#F2A516"/></svg> <span class="n">3</span></span>
+              </div>
+              <div class="h-sub" style="font-size:13px">Karthik · Anna University</div>
+            </div>
+            <div class="scroll app-pad" style="padding-top:4px">
+
+              <!-- task A: trust game (DONE, completion stamp) -->
+              <div class="task-card done">
+                <span class="completion-stamp"><svg width="10" height="9" viewBox="0 0 10 9"><path d="M1 4.5L3.5 7 9 1" stroke="#1B7A4B" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg> Done</span>
+                <div class="illus" style="background:rgba(122,31,43,0.06)">
+                  <svg width="64" height="34" viewBox="0 0 64 34"><circle cx="18" cy="17" r="9" fill="none" stroke="#7A1F2B" stroke-width="1.6"/><circle cx="46" cy="17" r="9" fill="none" stroke="#7A1F2B" stroke-width="1.6"/><path d="M27 17h10m0 0l-3-3m3 3l-3 3" stroke="#7A1F2B" stroke-width="1.4" fill="none"/></svg>
+                </div>
+                <div class="task-title">Trust Game<span class="en">Split the pot</span></div>
+                <div class="task-meta">
+                  <span class="pill pill-pay">₹50</span>
+                  <span class="pill pill-time"><svg width="11" height="11" viewBox="0 0 11 11" style="vertical-align:-1px"><circle cx="5.5" cy="5.5" r="4.8" fill="none" stroke="#6B6358" stroke-width="1"/><path d="M5.5 3v2.7L7 7" stroke="#6B6358" stroke-width="1" fill="none"/></svg> ~5 min</span>
+                </div>
+              </div>
+
+              <!-- task B: pattern puzzle -->
+              <div class="task-card">
+                <div class="illus" style="background:rgba(242,165,22,0.08)">
+                  <svg width="58" height="38" viewBox="0 0 58 38"><rect x="6" y="6" width="10" height="10" rx="2" fill="none" stroke="#9a6a06" stroke-width="1.4"/><rect x="22" y="6" width="10" height="10" rx="2" fill="#F2A516" opacity="0.5"/><rect x="38" y="6" width="10" height="10" rx="2" fill="none" stroke="#9a6a06" stroke-width="1.4"/><rect x="6" y="22" width="10" height="10" rx="2" fill="#F2A516" opacity="0.5"/><rect x="22" y="22" width="10" height="10" rx="2" fill="none" stroke="#9a6a06" stroke-width="1.4" stroke-dasharray="2 2"/><rect x="38" y="22" width="10" height="10" rx="2" fill="none" stroke="#9a6a06" stroke-width="1.4"/></svg>
+                </div>
+                <div class="task-title">Pattern Puzzle<span class="en">Find the rule</span></div>
+                <div class="task-meta">
+                  <span class="pill pill-pay">₹40</span>
+                  <span class="pill pill-time">~4 min</span>
+                </div>
+              </div>
+
+              <!-- task C: mock checkout -->
+              <div class="task-card">
+                <div class="illus" style="background:rgba(26,23,20,0.04)">
+                  <svg width="58" height="36" viewBox="0 0 58 36"><path d="M8 8h6l3 16h22l3-12H18" fill="none" stroke="#1A1714" stroke-width="1.5" stroke-linejoin="round"/><circle cx="22" cy="29" r="2.5" fill="#1A1714"/><circle cx="40" cy="29" r="2.5" fill="#1A1714"/></svg>
+                </div>
+                <div class="task-title">Mock Checkout<span class="en">Which do you buy?</span></div>
+                <div class="task-meta">
+                  <span class="pill pill-pay">₹50</span>
+                  <span class="pill pill-time">~5 min</span>
+                </div>
+              </div>
+
+              <!-- task D: skeleton (low-network law) -->
+              <div class="task-card" style="opacity:0.7">
+                <div class="illus sk" style="height:56px"></div>
+                <div class="sk" style="height:14px;width:62%"></div>
+                <div class="sk" style="height:11px;width:40%;margin-top:8px"></div>
+              </div>
+            </div>
+
+            <div class="balance-bar">
+              <span class="lab">Today's balance</span>
+              <span class="amt tnum"><span class="seal-mini"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5.5" fill="none" stroke="#1B7A4B" stroke-width="1.4"/><path d="M4 6.5l2 2 3.5-4" stroke="#1B7A4B" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span>₹50</span>
+            </div>
+            <div class="bottom-nav">
+              <a class="active"><svg width="20" height="20" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5" fill="currentColor"/><rect x="11" y="3" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Tasks</a>
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Earnings</a>
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 17c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Profile</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 05</div><div class="ttl">Task list / browse</div><div class="desc">Varied task cards (trust game · pattern · checkout), one soft shadow each, marigold payout pill, completion stamp. Sticky nav + balance bar.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 6 · TASK BRIEF -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:41</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <!-- card "grew" into header -->
+            <div class="brief-head">
+              <div style="display:flex;align-items:center;gap:8px;color:var(--senu-ink-muted);font-size:13px;font-weight:500"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M9 1L3 7l6 6" stroke="#6B6358" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Back to tasks</div>
+              <div class="brief-illus" style="background:rgba(26,23,20,0.04);margin-top:12px">
+                <svg width="80" height="50" viewBox="0 0 80 50"><path d="M12 12h8l4 22h30l4-16H26" fill="none" stroke="#1A1714" stroke-width="1.8" stroke-linejoin="round"/><circle cx="30" cy="40" r="3.4" fill="#1A1714"/><circle cx="54" cy="40" r="3.4" fill="#1A1714"/></svg>
+              </div>
+              <div class="task-title" style="font-size:19px">Mock Checkout<span class="en" style="font-size:13px">Which product do you actually buy?</span></div>
+            </div>
+            <div class="app-pad scroll" style="padding-top:14px">
+              <div class="payout-breakdown">
+                <div class="pb-row"><span class="k">Base pay (on completion)</span><span class="v">₹30</span></div>
+                <div class="pb-row"><span class="k">Effort bonus (up to)</span><span class="v">+ ₹20</span></div>
+                <div class="pb-row total"><span class="k">You can earn</span><span class="v" style="color:#9a6a06">up to ₹50</span></div>
+              </div>
+              <div class="brief-steps">
+                <div class="brief-step"><span class="n">1</span><span>You'll see a few product choices in a mock store.</span></div>
+                <div class="brief-step"><span class="n">2</span><span>Pick what you'd genuinely buy — no right answer.</span></div>
+                <div class="brief-step"><span class="n">3</span><span>~5 min. Finish honestly to unlock the full bonus.</span></div>
+              </div>
+            </div>
+            <div class="app-pad" style="border-top:1px solid var(--senu-hairline)">
+              <button class="btn btn-primary">Start · ~5 min</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 06</div><div class="ttl">Task brief</div><div class="desc">Card grew into header (continuity). ₹30 base + up to ₹20 bonus breakdown, maroon Start pill.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 7 · PLAYING -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:43</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body" style="padding:0">
+            <div style="display:flex;flex-direction:column;height:100%;background:var(--senu-surface-sunk)">
+              <!-- Senu in-app browser overlay header (§8.1): external game, Senu chrome -->
+              <div style="display:flex;align-items:center;gap:9px;padding:13px 14px;background:var(--senu-surface);border-bottom:1px solid var(--senu-hairline)">
+                <span style="width:18px;height:18px;border-radius:50%;background:var(--senu-primary);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto"><span style="width:6px;height:6px;border-radius:50%;background:#fff"></span></span>
+                <div style="flex:1;min-width:0;line-height:1.25">
+                  <div style="font-family:var(--senu-font-display);font-weight:600;font-size:12.5px;color:var(--senu-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Split the Loot</div>
+                  <div style="font-family:var(--senu-font-mono);font-size:8.5px;color:var(--senu-ink-muted);letter-spacing:.12em">A SENU TASK · 🔒 SECURED</div>
+                </div>
+                <span class="tnum" style="font-family:var(--senu-font-mono);font-size:11px;color:var(--senu-ink);background:var(--senu-surface-sunk);border:1px solid var(--senu-hairline);border-radius:99px;padding:3px 9px">2:48</span>
+                <span style="font-size:17px;color:var(--senu-ink-muted);flex:0 0 auto">✕</span>
+              </div>
+              <!-- external game viewport, rendered inside the overlay -->
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 20px;text-align:center;gap:14px">
+                <div style="font-family:var(--senu-font-mono);font-size:8px;color:#b3a89a;letter-spacing:.14em">decisionlab.click</div>
+                <div style="width:100%;background:var(--senu-surface);border:1px solid var(--senu-hairline);border-radius:14px;padding:18px 16px">
+                  <div style="font-family:var(--senu-font-mono);font-size:9px;color:var(--senu-ink-muted);letter-spacing:.12em" class="tnum">ROUND 3 OF 5</div>
+                  <div style="font-family:var(--senu-font-display);font-weight:700;font-size:16px;color:var(--senu-ink);margin-top:10px;line-height:1.3">You and Player&nbsp;B found a loot of 100 coins.</div>
+                  <div style="font-size:12.5px;color:var(--senu-ink-muted);margin-top:6px">How many coins do you offer Player&nbsp;B?</div>
+                  <div style="display:flex;gap:8px;margin-top:16px">
+                    <div style="flex:1;border:1px solid var(--senu-hairline);border-radius:10px;padding:12px 0;font-family:var(--senu-font-display);font-weight:600;font-size:15px;color:var(--senu-ink)" class="tnum">40</div>
+                    <div style="flex:1;border:2px solid var(--senu-ink);border-radius:10px;padding:12px 0;font-family:var(--senu-font-display);font-weight:700;font-size:15px;color:var(--senu-ink)" class="tnum">50</div>
+                    <div style="flex:1;border:1px solid var(--senu-hairline);border-radius:10px;padding:12px 0;font-family:var(--senu-font-display);font-weight:600;font-size:15px;color:var(--senu-ink)" class="tnum">60</div>
+                  </div>
+                </div>
+              </div>
+              <!-- Senu footer: progress tracked server-side, not page-trusted -->
+              <div style="padding:11px 14px;background:var(--senu-surface);border-top:1px solid var(--senu-hairline)">
+                <div class="progress-edge"><i></i></div>
+                <div style="display:flex;justify-content:space-between;margin-top:7px;font-family:var(--senu-font-mono);font-size:8.5px;color:var(--senu-ink-muted);letter-spacing:.08em"><span class="tnum">3 OF 5 ROUNDS</span><span>PROGRESS SAVED BY SENU</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 07</div><div class="ttl">Playing — in-app overlay</div><div class="desc">The decisionlab.click game runs <em>inside</em> a Senu-branded overlay (§8.1). Senu header + timer + footer wrap it; completion is server-verified on return, never page-trusted.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 8 · PAYOUT RECEIPT (HERO) -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:48</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="receipt-screen">
+              <div class="receipt">
+                <div class="perf"></div>
+                <div class="receipt-inner">
+                  <div class="seal stamp" id="payoutSeal">
+                    <svg width="38" height="38" viewBox="0 0 38 38"><path d="M9 19.5l6.5 6.5L29 11.5" stroke="#1B7A4B" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                  <div class="seal-verified">VERIFIED</div>
+                  <div class="amount tnum" id="payoutAmt">₹50</div>
+                  <div class="paid-bi">
+                    <div class="ta">Paid to your UPI</div>
+                  </div>
+                  <div class="paid-to">ananya@okh••• HDFC</div>
+                </div>
+                <div class="receipt-meta">
+                  <div class="rm-row"><span class="k">UTR reference</span><span class="v">UTR 408621735094</span></div>
+                  <div class="rm-row"><span class="k">Date · time</span><span class="v">21 Jun 2026 · 09:48</span></div>
+                  <div class="rm-row"><span class="k">Task</span><span class="v">CHKOUT-2291</span></div>
+                </div>
+                <div class="receipt-foot">
+                  <div class="lock"><span class="ta">ஒரு Sidira தயாரிப்பு</span><br>A Sidira product</div>
+                  <div class="upi-lockup">
+                    <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1l4 5-4 5-4-5z" fill="none" stroke="#6B6358" stroke-width="1"/></svg>
+                    UPI · Razorpay
+                  </div>
+                </div>
+                <button class="replay-btn" id="replaySeal">↻ replay seal</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 08 · HERO</div><div class="ttl">Completion + Payout receipt</div><div class="desc">4px sharp corners, perforated top, animated verified-green SEAL (1.15→1, 280ms), masked VPA, UTR in mono. Reads like a bank receipt — no confetti.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 9 · EARNINGS / PASSBOOK -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:48</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="app-pad" style="padding-bottom:6px">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between">
+                <div class="h-title" style="font-size:20px">Earnings</div>
+                <span class="streak"><svg width="13" height="15" viewBox="0 0 13 15"><path d="M6.5 0C6.5 4.5 2 4.5 2 9a4.5 4.5 0 009 0c0-2.2-1-3.4-2.2-4.5 0 2.2-2.3 2.2-2.3 0z" fill="#F2A516"/></svg> <span class="n">3</span>‑day streak</span>
+              </div>
+            </div>
+            <div class="app-pad scroll" style="padding-top:6px">
+              <div class="passbook-total">
+                <div>
+                  <div class="lab">Total earned</div>
+                  <div class="big tnum">₹240</div>
+                </div>
+                <div style="text-align:right">
+                  <div class="lab">This week</div>
+                  <div style="font-family:var(--senu-font-mono);font-weight:500;font-size:16px;color:#1B7A4B;font-feature-settings:var(--senu-tnum)">+₹140</div>
+                </div>
+              </div>
+
+              <div class="tape">
+                <div class="tape-row">
+                  <span class="tape-seal"><svg width="13" height="11" viewBox="0 0 13 11"><path d="M1 5.5l3.5 3.5L12 1.5" stroke="#1B7A4B" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <div class="meta"><div class="t">Mock Checkout</div><div class="d">21 Jun · 09:48 · UTR 4086…5094</div></div>
+                  <div class="amt">+₹50</div>
+                </div>
+                <div class="tape-row">
+                  <span class="tape-seal"><svg width="13" height="11" viewBox="0 0 13 11"><path d="M1 5.5l3.5 3.5L12 1.5" stroke="#1B7A4B" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <div class="meta"><div class="t">Trust Game</div><div class="d">21 Jun · 09:31 · UTR 4081…2210</div></div>
+                  <div class="amt">+₹50</div>
+                </div>
+                <div class="tape-row">
+                  <span class="tape-seal"><svg width="13" height="11" viewBox="0 0 13 11"><path d="M1 5.5l3.5 3.5L12 1.5" stroke="#1B7A4B" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <div class="meta"><div class="t">Pattern Puzzle</div><div class="d">20 Jun · 18:12 · UTR 3994…7781</div></div>
+                  <div class="amt">+₹40</div>
+                </div>
+                <div class="tape-row">
+                  <span class="tape-seal"><svg width="13" height="11" viewBox="0 0 13 11"><path d="M1 5.5l3.5 3.5L12 1.5" stroke="#1B7A4B" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <div class="meta"><div class="t">Reaction Test</div><div class="d">19 Jun · 20:05 · UTR 3902…6650</div></div>
+                  <div class="amt">+₹50</div>
+                </div>
+                <div class="tape-row">
+                  <span class="tape-seal"><svg width="13" height="11" viewBox="0 0 13 11"><path d="M1 5.5l3.5 3.5L12 1.5" stroke="#1B7A4B" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <div class="meta"><div class="t">Word Sort</div><div class="d">18 Jun · 17:40 · UTR 3850…1192</div></div>
+                  <div class="amt">+₹50</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="balance-bar">
+              <span class="lab">Available balance</span>
+              <span class="amt tnum"><span class="seal-mini"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5.5" fill="none" stroke="#1B7A4B" stroke-width="1.4"/><path d="M4 6.5l2 2 3.5-4" stroke="#1B7A4B" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span>₹240</span>
+            </div>
+            <div class="bottom-nav">
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Tasks</a>
+              <a class="active"><svg width="20" height="20" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="2.4" fill="currentColor"/></svg>Earnings</a>
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 17c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Profile</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 09</div><div class="ttl">Earnings / passbook</div><div class="desc">Ledger-tape: green-sealed paid rows, running tnum total at the head, marigold streak glow-ring. Reads like a bank passbook.</div></div>
+    </div>
+    <div class="connector"><svg viewBox="0 0 28 14"><path d="M0 7h22m0 0l-5-5m5 5l-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></div>
+  </div>
+
+  <!-- 10 · PROFILE -->
+  <div class="flow-item">
+    <div class="flow-cell">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="phone-screen">
+          <div class="statusbar"><span>9:49</span><span class="sb-icons"><svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="1.5" height="4" rx="0.75" fill="currentColor"/></svg></span></div>
+          <div class="phone-body">
+            <div class="app-pad scroll">
+              <div class="profile-card">
+                <div class="avatar">P</div>
+                <div class="h-title" style="font-size:18px">Priya Subramanian</div>
+                <div class="h-sub" style="font-size:13px">B.Sc. · PSG College of Arts & Science · Coimbatore</div>
+                <div class="tier-badge"><svg width="11" height="13" viewBox="0 0 11 13"><path d="M5.5 1l4 1.6v3.2c0 2.6-1.7 4.7-4 5.7C3.2 10.5 1.5 8.4 1.5 5.8V2.6L5.5 1z" fill="none" stroke="#7A1F2B" stroke-width="1.1"/><path d="M3.7 6l1.4 1.4 2.5-2.8" stroke="#7A1F2B" stroke-width="1.1" fill="none"/></svg> Verified · Tier 2</div>
+              </div>
+
+              <div class="profile-list">
+                <div class="pl-row"><span class="k">UPI on file</span><span class="v mono">priya@ok••• ✓</span></div>
+                <div class="pl-row"><span class="k">Phone</span><span class="v mono">+91 98••• ••432</span></div>
+                <div class="pl-row"><span class="k">College link</span><span class="v">PSG · NSS verified</span></div>
+                <div class="pl-row"><span class="k">Member since</span><span class="v mono">May 2026</span></div>
+              </div>
+
+              <div class="pl-row" style="margin-top:16px;border:1px solid var(--senu-hairline);border-radius:var(--senu-r-card);background:var(--senu-surface)">
+                <span class="k" style="font-weight:600;color:var(--senu-ink)">Language</span>
+                <span class="lang-toggle"><button class="on">English</button><button>தமிழ்</button></span>
+              </div>
+
+              <div class="pl-row" style="margin-top:12px;border:1px solid var(--senu-hairline);border-radius:var(--senu-r-card);background:var(--senu-surface);color:var(--senu-ink-muted)">
+                <span class="k">Data & DPDP record</span>
+                <span class="v" style="color:var(--senu-ink-muted)"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l5 4-5 4" stroke="#6B6358" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></span>
+              </div>
+            </div>
+
+            <div class="bottom-nav">
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Tasks</a>
+              <a><svg width="20" height="20" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Earnings</a>
+              <a class="active"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.2" fill="currentColor"/><path d="M3.5 17c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5" fill="currentColor"/></svg>Profile</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flow-caption"><div class="step">STEP 10</div><div class="ttl">Profile</div><div class="desc">Name, college, verification-tier badge, UPI on file (masked), English / தமிழ் language toggle (English default).</div></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============ TAMIL-MODE OPT-IN INSET ============ -->
+<div class="board-section-label">Language opt-in · what தமிழ் mode looks like (chosen on splash or in Profile — never forced)</div>
+<div class="lang-inset-wrap">
+  <div class="lang-inset">
+    <div class="lang-inset-note">
+      <div class="lang-inset-h">English is the default.</div>
+      <p>A TN student opening Senu sees clean English. Tamil is a <b>choice</b> — picked once on the splash <span class="lang-mini">English / தமிழ்</span> or any time in Profile. When Tamil mode is on, key labels (CTAs, money, consent) render in Tamil; the செ•நு wordmark and the "ஒரு Sidira தயாரிப்பு" brand line keep their Tamil glyphs in both modes (brand, not UI copy).</p>
+    </div>
+    <div class="lang-inset-demo">
+      <!-- DEFAULT (English) mini -->
+      <div class="lang-mini-frame">
+        <div class="lang-mini-cap">Default · English</div>
+        <div class="lang-mini-card">
+          <div class="lmc-title">Tasks for you</div>
+          <div class="lmc-sub">Karthik · Anna University</div>
+          <div class="lmc-pill">Start · ~5 min</div>
+        </div>
+      </div>
+      <!-- TAMIL opt-in mini -->
+      <div class="lang-mini-frame">
+        <div class="lang-mini-cap">Opt-in · தமிழ்</div>
+        <div class="lang-mini-card">
+          <div class="lmc-title">உங்கள் பணிகள்</div>
+          <div class="lmc-sub">கார்த்திக் · அண்ணா பல்கலைக்கழகம்</div>
+          <div class="lmc-pill">தொடங்கு · ~5 நிமிடம்</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CUSTOMER PORTAL — SIDIRA ============ -->
+<div class="surface-band">
+  <span class="sb-tag">Customer portal —</span>
+  <span class="sb-co sidira">Sidira</span>
+  <span class="sb-note">desktop · what the customer logs into · its balance, budgets, spend &amp; data — never Senu's revenue · lime = live accent · no maroon-as-fill</span>
+</div>
+
+<!-- A0 · ACCOUNT / WALLET (NEW — Sidira's money view) -->
+<div class="board-section-label" style="margin-top:18px">A · Account &amp; wallet — Sidira's prepaid balance, top-ups &amp; invoices</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">customer.senulabs.ai/account · Sidira</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Sidira on Senu
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Customer portal</h4>
+          <div class="rail-item active">Account &amp; wallet</div>
+          <div class="rail-item">Studies <span class="ct">4</span></div>
+          <div class="rail-item">New study</div>
+          <div class="rail-item">Invoices <span class="ct">6</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">This is Sidira's money. The Senu platform fee is never shown on this surface.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Account &amp; wallet <span class="sub">prepaid · 2026-W25</span></div>
+        </div>
+        <div class="wallet-hero">
+          <div>
+            <div class="lab">Available balance</div>
+            <div class="big tnum">₹1,20,000</div>
+            <div class="meta">₹20,000 held against live studies · ₹1,00,000 free to commit</div>
+          </div>
+          <button class="wallet-addfunds"><span class="plus">+</span> Add funds</button>
+        </div>
+
+        <div class="panel-h">Recent top-ups</div>
+        <table class="completions">
+          <thead><tr><th>date</th><th>method</th><th>reference</th><th>amount</th></tr></thead>
+          <tbody>
+            <tr><td>18 Jun 2026</td><td>NEFT</td><td>NEFT-SIDIRA-0918</td><td>₹1,00,000</td></tr>
+            <tr><td>02 Jun 2026</td><td>UPI</td><td>UPI-44102837</td><td>₹50,000</td></tr>
+            <tr><td>14 May 2026</td><td>NEFT</td><td>NEFT-SIDIRA-0514</td><td>₹50,000</td></tr>
+          </tbody>
+        </table>
+
+        <div class="panel-h">Invoices &amp; statements</div>
+        <table class="completions">
+          <thead><tr><th>invoice</th><th>period</th><th>studies billed</th><th>charged</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>INV-2026-06</td><td>2026-W25</td><td>Split the Loot</td><td>₹12,800</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+            <tr><td>INV-2026-05</td><td>2026-W22–23</td><td>Mock Checkout A/B · Reaction Baseline</td><td>₹40,540</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+            <tr><td>INV-2026-04</td><td>2026-W19</td><td>Word Sort pilot</td><td>₹6,000</td><td><span style="font-family:var(--senu-font-mono);font-size:11px;color:#8c867c">↧ PDF</span></td></tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. Figures are what Sidira <b>has</b> and <b>spends</b>; the Senu platform fee inside each charge is shown only on Senu's own platform-admin surface.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- B · STUDIES LIST -->
+<div class="board-section-label" style="margin-top:8px">B · Studies — Sidira's own experiments · spend vs budget</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">customer.senulabs.ai/studies · Sidira</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Sidira on Senu
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Customer portal</h4>
+          <div class="rail-item">Account &amp; wallet</div>
+          <div class="rail-item active">Studies <span class="ct">4</span></div>
+          <div class="rail-item">New study</div>
+          <div class="rail-item">Invoices <span class="ct">6</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · status</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Active</label>
+          <label class="rail-filter"><input type="checkbox" checked> Draft</label>
+          <label class="rail-filter"><input type="checkbox" checked> Completed</label>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Your studies <span class="sub">4 total · 1 active · ₹20,000 held · 2026-W25</span></div>
+          <button class="btn-export"><span class="arrow" style="font-size:14px;line-height:0">+</span> New study</button>
+        </div>
+        <table class="completions">
+          <thead>
+            <tr><th>study</th><th>type</th><th>task type</th><th>status</th><th>completions / target</th><th>spent / budget</th><th>updated</th></tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td style="font-family:var(--senu-font-display);font-weight:600">Split the Loot</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
+              <td>Game</td>
+              <td><span class="study-status active"><span class="status-dot" style="background:var(--senu-lime)"></span>active</span></td>
+              <td>128 / 200</td>
+              <td>₹12,800 / ₹20,000</td>
+              <td>just now</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Anchor &amp; Adjust</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
+              <td>Survey</td>
+              <td><span class="study-status draft"><span class="status-dot" style="background:#8c867c"></span>draft</span></td>
+              <td>0 / 150</td>
+              <td>₹0 / ₹15,000</td>
+              <td>2 days ago</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Mock Checkout A/B</td>
+              <td><span class="type-badge">Experiment <span class="arms">· 2 arms</span></span></td>
+              <td>Game</td>
+              <td><span class="study-status done"><span class="status-dot" style="background:#4f4a43"></span>completed</span></td>
+              <td>250 / 250</td>
+              <td>₹25,000 / ₹25,000</td>
+              <td>2026-W23</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Reaction Baseline</td>
+              <td><span class="type-badge collection">Data collection <span class="arms">· no arms</span></span></td>
+              <td>Game</td>
+              <td><span class="study-status done"><span class="status-dot" style="background:#4f4a43"></span>completed</span></td>
+              <td>180 / 180</td>
+              <td>₹18,000 / ₹18,000</td>
+              <td>2026-W22</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. "Spent / budget" is Sidira's own money — the all-in per-completion charge, not the participant payout alone, and never Senu's fee.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- C · ONBOARD EXPERIMENT (create flow) -->
+<div class="board-section-label" style="margin-top:8px">C · Onboard experiment — "Split the Loot" (Bring Your Own Task) · ends in Review, fund &amp; launch</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">customer.senulabs.ai/studies/new · Sidira</span>
+    </div>
+    <div class="onboard">
+      <div class="onboard-head">
+        <div class="admin-brand" style="font-size:14px">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          New study
+        </div>
+        <div class="onboard-steps">
+          <span class="ob-step done">1 Basics</span>
+          <span class="ob-step done">2 Task source</span>
+          <span class="ob-step active">3 Audience</span>
+          <span class="ob-step">4 Incentive</span>
+          <span class="ob-step">5 Review, fund &amp; launch</span>
+        </div>
+      </div>
+      <div class="onboard-grid">
+
+        <!-- LEFT column: basics + task source -->
+        <section class="ob-col">
+          <div class="ob-card">
+            <h5 class="ob-h">1 · Basics</h5>
+            <div class="ob-field"><label>Study title</label><div class="ob-input">Split the Loot</div></div>
+            <div class="ob-field"><label>Research intent</label><div class="ob-input">Cooperation &amp; fairness under uncertainty</div></div>
+            <div class="ob-field"><label>Task type</label>
+              <div class="ob-segment"><span class="on">Game</span><span>Survey</span><span>Choice</span></div>
+            </div>
+            <div class="ob-field" style="margin-top:14px"><label>Study type</label>
+              <div class="ob-segment full"><span>Data collection</span><span class="on">Experiment</span></div>
+              <div class="ob-helper">Most studies are <b>data collection</b> (one condition, no arms). Experiments compare <b>2+ arms</b>.</div>
+            </div>
+          </div>
+
+          <div class="ob-card">
+            <h5 class="ob-h">2 · Task source <span class="ob-tag">Bring your own task</span></h5>
+            <div class="ob-field"><label>Your task URL</label>
+              <div class="ob-input mono">https://decisionlab.click/game/split-the-loot</div>
+            </div>
+            <div class="ob-wire">
+              <div class="ob-wire-row"><span class="k">Participant link (auto-wired)</span>
+                <span class="v mono">…/split-the-loot?participant_id=<b>SENU_TOKEN</b></span></div>
+              <div class="ob-wire-row"><span class="k">Completion redirect</span>
+                <span class="v mono">senulabs.ai/complete?token=<b>…</b></span></div>
+            </div>
+            <button class="ob-testlink"><svg width="13" height="13" viewBox="0 0 13 13"><path d="M5 8l3-3M3.5 6.5L2 8a2.1 2.1 0 003 3l1.5-1.5M9.5 6.5L11 5a2.1 2.1 0 00-3-3L6.5 3.5" stroke="#1A1714" stroke-width="1.1" fill="none" stroke-linecap="round"/></svg> Test link — verify the round-trip</button>
+          </div>
+
+          <div class="ob-card">
+            <h5 class="ob-h">Experiment arms <span class="ob-tag">2 arms · blinded</span></h5>
+            <div class="ob-field"><label>Who assigns the arm?</label>
+              <div class="ob-segment full"><span class="on">Task (Mode A)</span><span>Senu (Mode B)</span></div>
+              <div class="ob-helper">Split the Loot randomizes internally and <b>reports the arm back</b> — Senu just records it. Senu does not flip the coin in Mode A.</div>
+            </div>
+            <div class="ob-field"><label>Task URL <span style="text-transform:none;letter-spacing:0;color:#8c867c">· one shared link, both arms</span></label>
+              <div class="ob-input mono">decisionlab.click/game/split-the-loot <span class="ob-arm-split" style="margin-left:auto">split: task-controlled</span></div>
+            </div>
+
+            <!-- Arm reporting (declared) — Mode A: the URL doesn't distinguish arms; the returned value does (§7.3) -->
+            <div class="ob-field" style="margin-bottom:0"><label>Arm reporting (declared)</label>
+              <div class="ob-arms">
+                <div class="ob-arm">
+                  <div class="ob-arm-report">
+                    <div class="ob-report-field">
+                      <span class="ob-report-k">field name</span>
+                      <div class="ob-input mono" style="min-height:32px;padding:6px 10px">arm</div>
+                    </div>
+                    <div class="ob-report-field">
+                      <span class="ob-report-k">allowed values</span>
+                      <div class="ob-input mono" style="min-height:32px;padding:6px 10px">A , B</div>
+                    </div>
+                  </div>
+                  <div class="ob-arm-map">
+                    <div class="ob-map-row"><span class="ob-arm-letter">A</span><span class="ob-arm-name">Arm A</span><span class="ob-map-val mono">←&nbsp;<b>A</b></span></div>
+                    <div class="ob-map-row"><span class="ob-arm-letter">B</span><span class="ob-arm-name">Arm B</span><span class="ob-map-val mono">←&nbsp;<b>B</b></span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="ob-helper" style="margin-top:8px">Split the Loot randomizes internally and returns this field on completion (e.g. <span style="font-family:var(--senu-font-mono)">…/complete?token=…&amp;<b>arm=B</b></span>) so Senu can tell A from B. Senu validates the value against this list and tags the row.</div>
+              <div class="ob-blinded" style="margin-top:8px">🔒 blinded · only you hold which arm is control vs treatment</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT column: audience + incentive + review -->
+        <section class="ob-col">
+          <div class="ob-card">
+            <h5 class="ob-h">3 · Audience <span class="ob-tag lime">editing</span></h5>
+            <div class="ob-field"><label>TN colleges</label>
+              <div class="ob-chips">
+                <span class="ob-chip on">Chennai</span><span class="ob-chip on">Coimbatore</span><span class="ob-chip">Madurai</span>
+                <span class="ob-chip on">Engineering</span><span class="ob-chip">Arts &amp; Science</span>
+                <span class="ob-chip on">1st–3rd yr</span><span class="ob-chip on">Eng / Tamil</span>
+                <span class="ob-chip on">Reputation ≥ Tier 2</span>
+              </div>
+            </div>
+            <div class="ob-field"><label>Target sample size</label>
+              <div class="ob-input mono" style="display:flex;align-items:center;justify-content:space-between">200 <span style="color:#8c867c;font-size:11px">participants</span></div>
+            </div>
+          </div>
+
+          <div class="ob-card">
+            <h5 class="ob-h">4 · Incentive</h5>
+            <div class="ob-pay">
+              <div class="ob-pay-row"><span class="k">Base (on completion)</span><span class="v mono">₹30</span></div>
+              <div class="ob-pay-row"><span class="k">Performance bonus (up to)</span><span class="v mono">+ ₹20</span></div>
+              <div class="ob-pay-row total"><span class="k">Max per completion</span><span class="v mono">₹50</span></div>
+            </div>
+            <div class="ob-note">Bonus releases on quality signals — attention-check pass · completion-time floor · unique device.</div>
+          </div>
+
+          <div class="ob-card review">
+            <h5 class="ob-h">5 · Review, fund &amp; launch</h5>
+            <div class="ob-pay">
+              <div class="ob-pay-row"><span class="k">Participant payout</span><span class="v mono">₹50</span></div>
+              <div class="ob-pay-row"><span class="k">Payment / compliance</span><span class="v mono">₹8</span></div>
+              <div class="ob-pay-row"><span class="k">Senu platform fee</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹42</s> ₹22</span></div>
+              <div class="ob-pay-row total"><span class="k">Per completion</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹100</s> ₹80</span></div>
+            </div>
+
+            <!-- Apply discount code (§7.2 — comes out of Senu's platform fee; payouts never reduced) -->
+            <div class="ob-field" style="margin:12px 0 0">
+              <label>Apply discount code</label>
+              <div style="display:flex;gap:8px;align-items:center">
+                <div class="ob-input mono" style="flex:1;justify-content:space-between">
+                  SIDIRA20
+                  <span class="ob-discount-applied"><svg width="11" height="9" viewBox="0 0 11 9" style="vertical-align:-1px"><path d="M1 4.5L4 7.5 10 1" stroke="#4f4a43" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> 20% off applied</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="ob-pay" style="margin-top:10px">
+              <div class="ob-pay-row"><span class="k">× 200 target</span><span class="v mono">—</span></div>
+              <div class="ob-pay-row"><span class="k">Discount (<span style="font-family:var(--senu-font-mono)">SIDIRA20</span> · 20%)</span><span class="v mono">− ₹4,000</span></div>
+              <div class="ob-pay-row total"><span class="k">Study budget</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹20,000</s> ₹16,000</span></div>
+            </div>
+            <div class="ob-note" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <span>Held against your balance</span>
+              <span class="mono tnum" style="color:#1A1714">₹1,20,000 → ₹1,04,000</span>
+            </div>
+            <div class="ob-note" style="margin-top:10px">Discount applies to Senu's platform fee — participant payouts are never reduced.</div>
+            <button class="ob-launch">Fund &amp; launch study</button>
+            <div class="ob-note" style="margin-top:10px">Illustrative — pricing gated. Balance after launch: ₹1,04,000.</div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- D · STUDY MONITOR (the completions console, scoped to one study) -->
+<div class="board-section-label" style="margin-top:8px">D · Study monitor — "Split the Loot" · spend-to-date vs budget · export → your Sidira workspace</div>
+<div class="desktop-wrap">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">customer.senulabs.ai/studies/split-the-loot · Sidira</span>
+    </div>
+    <div class="admin">
+
+      <!-- LEFT RAIL -->
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Split the Loot
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div style="margin-top:14px;font-family:var(--senu-font-mono);font-size:11px;color:#8c867c;display:flex;align-items:center;gap:6px"><svg width="11" height="11" viewBox="0 0 11 11"><path d="M7 2L3.5 5.5 7 9" stroke="#8c867c" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> All studies</div>
+
+        <div class="rail-group">
+          <h4>Views</h4>
+          <div class="rail-item active">Completions <span class="ct">128</span></div>
+          <div class="rail-item">Payouts <span class="ct">119</span></div>
+          <div class="rail-item">Participants <span class="ct">86</span></div>
+          <div class="rail-item">Quality flags <span class="ct">9</span></div>
+          <div class="rail-item">Exports <span class="ct">14</span></div>
+        </div>
+
+        <div class="rail-group">
+          <h4>Filter · arm <span style="font-weight:400;text-transform:none;letter-spacing:0">(blinded)</span></h4>
+          <label class="rail-filter"><input type="checkbox" checked> Arm A</label>
+          <label class="rail-filter"><input type="checkbox" checked> Arm B</label>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · status</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Paid</label>
+          <label class="rail-filter"><input type="checkbox" checked> Pending</label>
+          <label class="rail-filter"><input type="checkbox"> Failed</label>
+          <label class="rail-filter"><input type="checkbox" checked> Flagged only</label>
+        </div>
+        <div class="rail-group">
+          <h4>Cohort</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Anna University</label>
+          <label class="rail-filter"><input type="checkbox" checked> PSG · Coimbatore</label>
+        </div>
+      </aside>
+
+      <!-- CENTER TABLE -->
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Split the Loot · completions <span class="sub">128 / 200 · 9 flagged · 2026-W25</span></div>
+          <button class="btn-export"><span class="arrow">↧</span> Download anonymized → your Sidira workspace</button>
+        </div>
+        <div class="ob-note" style="margin:-2px 0 12px;display:flex;align-items:center;gap:6px"><span style="font-family:var(--senu-font-mono);font-size:10px;color:#4f4a43;background:rgba(26,23,20,0.05);border-radius:2px;padding:3px 8px">🔒 blinded</span> Arms blinded — Senu sees assignment balance, not meaning. Only Sidira de-blinds. Export rows are tagged by arm.</div>
+        <div class="kpi-strip" style="margin-bottom:14px">
+          <div class="kpi"><div class="k">Completions</div><div class="v tnum"><span class="live"></span>128 / 200</div></div>
+          <div class="kpi"><div class="k">Spent to date</div><div class="v tnum">₹12,800</div></div>
+          <div class="kpi"><div class="k">Study budget</div><div class="v tnum">₹20,000</div></div>
+          <div class="kpi"><div class="k">Remaining hold</div><div class="v tnum">₹7,200</div></div>
+        </div>
+        <div class="budgetbar"><i style="width:64%"></i></div>
+        <div class="ob-note" style="margin:6px 0 14px">₹12,800 of ₹20,000 spent (64%). Illustrative — pricing gated. This is Sidira's own spend; the Senu platform fee is not shown here.</div>
+        <div style="border:1px solid var(--senu-hairline);border-radius:var(--senu-r-admin);background:#fff;padding:11px 14px;margin-bottom:14px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between">
+            <div style="font-family:var(--senu-font-mono);font-size:10px;letter-spacing:0.06em;text-transform:uppercase;color:#8c867c">Arm assignment · balance</div>
+            <div style="font-family:var(--senu-font-mono);font-size:11px;color:#4f4a43" class="tnum">128 assigned · 50.0% / 50.0%</div>
+          </div>
+          <div class="armbar"><i class="a" style="width:50%"></i><i class="b" style="width:50%"></i></div>
+          <div class="arm-legend">
+            <span><span class="sw a"></span>Arm A · 64</span>
+            <span><span class="sw b"></span>Arm B · 64</span>
+            <span style="margin-left:auto;color:#8c867c">task-reported · Senu records, doesn't assign</span>
+          </div>
+        </div>
+        <div class="searchbar">
+          <div class="search-field"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4" fill="none" stroke="#8c867c" stroke-width="1.2"/><path d="M8.5 8.5L12 12" stroke="#8c867c" stroke-width="1.2"/></svg> participant_id / utr / device…</div>
+        </div>
+
+        <table class="completions">
+          <thead>
+            <tr>
+              <th>participant</th><th>arm</th><th>completed</th><th>time</th><th>quality</th><th>payout</th><th>amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td>p_8841</td><td class="armcell">Arm B</td><td>09:48:12</td><td>4m 51s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8839</td><td class="armcell">Arm A</td><td>09:31:04</td><td>5m 22s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8836</td><td class="armcell">Arm B</td><td>09:22:51</td><td>1m 09s</td>
+              <td><span class="adchip flag">⚡ too-fast</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>held</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8830</td><td class="armcell">Arm A</td><td>09:10:33</td><td>5m 40s</td>
+              <td><span class="adchip flag">⚑ failed-attn</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>review</td><td>₹30</td>
+            </tr>
+            <tr>
+              <td>p_8829</td><td class="armcell">Arm B</td><td>09:04:18</td><td>4m 12s</td>
+              <td><span class="adchip dup">⊘ dup-device</span></td>
+              <td class="status-failed"><span class="status-dot" style="background:#C8362A"></span>failed</td><td>—</td>
+            </tr>
+            <tr>
+              <td>p_8825</td><td class="armcell">Arm A</td><td>08:57:02</td><td>3m 48s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8821</td><td class="armcell">Arm B</td><td>08:49:55</td><td>5m 03s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8818</td><td class="armcell">Arm A</td><td>08:41:20</td><td>4m 37s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="ob-helper" style="margin-bottom:6px">Senu exports its <b>panel layer</b> — verified subjects + demographics + quality + arm, keyed by a <b>token</b> you join to your own gameplay (join model). Gameplay stays yours; <span style="font-family:var(--senu-font-mono);font-size:10px">"behavioral"</span> appears only if you opt into capture mode.</div>
+        <div class="payload">{ "token": "snu_a7f2c9", "study": "split_the_loot", "arm": "B",
+  "demographics": { "college_type": "eng", "year": 2, "city": "chennai", "lang": "en" },
+  "verified_unique": true,
+  "quality": { "time_on_task_s": 291, "attn_pass": true, "rt_floor_pass": true, "device_unique": true },
+  "payout": "paid", "consent": "dpdp_v1", "pii": "stripped"
+  // join your gameplay via token · "behavioral": {…} only in capture mode }</div>
+      </main>
+
+      <!-- RIGHT FRAUD DRAWER -->
+      <aside class="admin-drawer">
+        <div class="drawer-head">
+          <span class="drawer-id">p_8841</span>
+          <span class="drawer-live"><span class="live-dot"></span>just now</span>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Completion</h5>
+          <div class="dr-row"><span class="k">arm</span><span class="v">B <span style="color:#8c867c">· blinded</span></span></div>
+          <div class="dr-row"><span class="k">completed</span><span class="v">09:48:12</span></div>
+          <div class="dr-row"><span class="k">duration</span><span class="v">4m 51s</span></div>
+          <div class="dr-row"><span class="k">cohort</span><span class="v">Anna Univ · 2nd</span></div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Fraud / quality</h5>
+          <div class="fraud-box">
+            <div class="fraud-item"><span class="ok">✓</span> Completion-time floor (≥80%) <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Attention check <span style="margin-left:auto;color:#4f4a43">2/2</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Device fingerprint unique <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Phone-number uniqueness <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="bad">⚠</span> Response-time z-score <span style="margin-left:auto;color:#C77A12">0.4 · ok</span></div>
+          </div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Payout</h5>
+          <div class="dr-row"><span class="k">status</span><span class="v status-paid">paid</span></div>
+          <div class="dr-row"><span class="k">amount</span><span class="v">₹50</span></div>
+          <div class="dr-row"><span class="k">utr</span><span class="v">408621735094</span></div>
+          <div class="dr-row"><span class="k">vpa</span><span class="v">anon@okh•••</span></div>
+        </div>
+
+        <div class="drawer-actions">
+          <button class="dr-btn">Re-flag</button>
+          <button class="dr-btn primary">Approve bonus</button>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============ MONEY-FLOW EXPLAINER (between the two surfaces) ============ -->
+<div class="board-section-label" style="margin-top:44px;color:#cfc7bc;font-size:12px;letter-spacing:0.14em">Money flow — Sidira pays · Senu earns the spread · participants get paid (three separate ledgers)</div>
+<div class="moneyflow-wrap">
+  <div class="moneyflow">
+    <div class="moneyflow-h">One direction · ₹100 per verified completion</div>
+    <div class="mf-diagram">
+      <div class="mf-box">
+        <div class="role">Customer</div>
+        <div class="co">Sidira</div>
+        <div class="amt tnum">Funds ₹100 / completion</div>
+        <div class="sub">Prepaid balance, held per study budget.</div>
+      </div>
+      <div class="mf-arrow">
+        <span class="lab">pays<br>₹100</span>
+        <svg width="40" height="12" viewBox="0 0 40 12"><path d="M0 6h32m0 0l-6-5m6 5l-6 5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      </div>
+      <div class="mf-box">
+        <div class="role">Platform</div>
+        <div class="co">Senu</div>
+        <div class="amt tnum">Keeps ₹42 fee</div>
+        <div class="sub">Merchant-of-record · routes ₹8 to payment/compliance, ₹50 onward.</div>
+      </div>
+      <div class="mf-arrow">
+        <span class="lab">pays out<br>₹50 · UPI</span>
+        <svg width="40" height="12" viewBox="0 0 40 12"><path d="M0 6h32m0 0l-6-5m6 5l-6 5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      </div>
+      <div class="mf-box">
+        <div class="role">Participant</div>
+        <div class="co">Student</div>
+        <div class="amt tnum green">Gets ₹50</div>
+        <div class="sub">Confirmed money — verified-green payout seal.</div>
+      </div>
+    </div>
+    <div class="moneyflow-cap">Three separate ledgers. <b>Sidira pays, Senu earns the spread, participants get paid.</b> The ₹8 payment/compliance cost sits between them. No screen mixes a customer's budget with Senu's revenue. <span style="color:#8c867c">Illustrative — pricing gated.</span></div>
+  </div>
+</div>
+
+<!-- ============ PLATFORM ADMIN — SENU ============ -->
+<div class="surface-band">
+  <span class="sb-tag">Platform admin —</span>
+  <span class="sb-co senu">Senu</span>
+  <span class="sb-note">desktop · what the Senu operator logs into · revenue, platform fee, payouts &amp; fraud across all customers · the money Senu earns — the customer never sees this</span>
+</div>
+
+<!-- E · REVENUE / PLATFORM-FEE LEDGER (NEW — Senu's earnings) -->
+<div class="board-section-label" style="margin-top:18px">E · Revenue ledger — Senu's platform fee (net revenue) across customers</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/revenue · Senu</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item active">Revenue <span class="ct">₹1.4L</span></div>
+          <div class="rail-item">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item">Discount codes <span class="ct">2</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">Senu's own books. The customer never sees this surface.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Revenue ledger <span class="sub">platform fee = net revenue · 2026-W25 month-to-date</span></div>
+        </div>
+        <div class="kpi-strip" style="margin-bottom:16px">
+          <div class="kpi"><div class="k">Charged to customers</div><div class="v tnum">₹3,40,000</div></div>
+          <div class="kpi"><div class="k">Participant payouts</div><div class="v tnum">₹1,70,000</div></div>
+          <div class="kpi"><div class="k">Payment / UPI + TDS</div><div class="v tnum">₹27,200</div></div>
+          <div class="kpi"><div class="k">Senu net revenue</div><div class="v tnum"><span class="live"></span>₹1,42,800</div></div>
+        </div>
+        <table class="completions">
+          <thead>
+            <tr><th>study</th><th>customer</th><th>completions</th><th>charged</th><th>payouts disbursed</th><th>pay/UPI+TDS</th><th>Senu fee (net)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td style="font-family:var(--senu-font-display);font-weight:600">Split the Loot</td>
+              <td>Sidira</td>
+              <td>128</td>
+              <td>₹12,800</td>
+              <td>₹6,400</td>
+              <td>₹1,024</td>
+              <td class="tcell-net">₹5,376</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Mock Checkout A/B</td>
+              <td>Sidira</td>
+              <td>250</td>
+              <td>₹25,000</td>
+              <td>₹12,500</td>
+              <td>₹2,000</td>
+              <td class="tcell-net">₹10,500</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">Reaction Baseline</td>
+              <td>Sidira</td>
+              <td>180</td>
+              <td>₹18,000</td>
+              <td>₹9,000</td>
+              <td>₹1,440</td>
+              <td class="tcell-net">₹7,560</td>
+            </tr>
+            <tr style="border-top:2px solid var(--senu-hairline)">
+              <td style="font-family:var(--senu-font-display);font-weight:700">This month</td>
+              <td>all customers</td>
+              <td>3,400</td>
+              <td>₹3,40,000</td>
+              <td>₹1,70,000</td>
+              <td>₹27,200</td>
+              <td class="tcell-net" style="font-weight:700">₹1,42,800</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. "Senu fee (net)" is the money Senu <b>earns</b> (the spread, in ink — business money, not participant-green). The customer never sees this surface.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- F · PAYOUTS / FRAUD — Senu platform operational view across customers -->
+<div class="board-section-label" style="margin-top:8px">F · Payouts &amp; fraud — Senu's operational view across all customers &amp; participants</div>
+<div class="desktop-wrap">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/payouts · Senu</span>
+    </div>
+    <div class="admin">
+
+      <!-- LEFT RAIL -->
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item">Revenue</div>
+          <div class="rail-item active">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item">Discount codes <span class="ct">2</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · status</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Paid</label>
+          <label class="rail-filter"><input type="checkbox" checked> Held / review</label>
+          <label class="rail-filter"><input type="checkbox"> Failed</label>
+          <label class="rail-filter"><input type="checkbox" checked> Flagged only</label>
+        </div>
+        <div class="rail-group">
+          <h4>Filter · study</h4>
+          <label class="rail-filter"><input type="checkbox" checked> Split the Loot</label>
+          <label class="rail-filter"><input type="checkbox" checked> Mock Checkout A/B</label>
+        </div>
+      </aside>
+
+      <!-- CENTER TABLE -->
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Payouts &amp; fraud <span class="sub">across all customers · 1,140 paid · 9 flagged · 2026-W25</span></div>
+          <button class="btn-export"><span class="arrow">↧</span> Payout reconciliation CSV</button>
+        </div>
+        <div class="searchbar">
+          <div class="search-field"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="5.5" cy="5.5" r="4" fill="none" stroke="#8c867c" stroke-width="1.2"/><path d="M8.5 8.5L12 12" stroke="#8c867c" stroke-width="1.2"/></svg> participant_id / utr / device…</div>
+        </div>
+
+        <table class="completions">
+          <thead>
+            <tr>
+              <th>participant</th><th>study</th><th>completed</th><th>time</th><th>quality</th><th>payout</th><th>amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sel">
+              <td>p_8841</td><td>Split the Loot</td><td>09:48:12</td><td>4m 51s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8839</td><td>Mock Checkout A/B</td><td>09:31:04</td><td>5m 22s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+            <tr>
+              <td>p_8836</td><td>Split the Loot</td><td>09:22:51</td><td>1m 09s</td>
+              <td><span class="adchip flag">⚡ too-fast</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>held</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8830</td><td>Mock Checkout A/B</td><td>09:10:33</td><td>5m 40s</td>
+              <td><span class="adchip flag">⚑ failed-attn</span></td>
+              <td class="status-pending"><span class="status-dot" style="background:#C77A12"></span>review</td><td>₹30</td>
+            </tr>
+            <tr>
+              <td>p_8829</td><td>Split the Loot</td><td>09:04:18</td><td>4m 12s</td>
+              <td><span class="adchip dup">⊘ dup-device</span></td>
+              <td class="status-failed"><span class="status-dot" style="background:#C8362A"></span>failed</td><td>—</td>
+            </tr>
+            <tr>
+              <td>p_8825</td><td>Mock Checkout A/B</td><td>08:57:02</td><td>3m 48s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹40</td>
+            </tr>
+            <tr>
+              <td>p_8821</td><td>Split the Loot</td><td>08:49:55</td><td>5m 03s</td>
+              <td><span class="adchip" style="background:rgba(26,23,20,0.05);color:#4f4a43">clean</span></td>
+              <td class="status-paid"><span class="status-dot" style="background:#1B7A4B"></span>paid</td><td>₹50</td>
+            </tr>
+          </tbody>
+        </table>
+      </main>
+
+      <!-- RIGHT FRAUD DRAWER -->
+      <aside class="admin-drawer">
+        <div class="drawer-head">
+          <span class="drawer-id">p_8841</span>
+          <span class="drawer-live"><span class="live-dot"></span>just now</span>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Completion</h5>
+          <div class="dr-row"><span class="k">study</span><span class="v">Split the Loot</span></div>
+          <div class="dr-row"><span class="k">customer</span><span class="v">Sidira</span></div>
+          <div class="dr-row"><span class="k">completed</span><span class="v">09:48:12</span></div>
+          <div class="dr-row"><span class="k">duration</span><span class="v">4m 51s</span></div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Fraud / quality</h5>
+          <div class="fraud-box">
+            <div class="fraud-item"><span class="ok">✓</span> Completion-time floor (≥80%) <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Attention check <span style="margin-left:auto;color:#4f4a43">2/2</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Device fingerprint unique <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="ok">✓</span> Phone-number uniqueness <span style="margin-left:auto;color:#4f4a43">pass</span></div>
+            <div class="fraud-item"><span class="bad">⚠</span> Response-time z-score <span style="margin-left:auto;color:#C77A12">0.4 · ok</span></div>
+          </div>
+        </div>
+
+        <div class="drawer-sec">
+          <h5>Payout</h5>
+          <div class="dr-row"><span class="k">status</span><span class="v status-paid">paid</span></div>
+          <div class="dr-row"><span class="k">amount</span><span class="v">₹50</span></div>
+          <div class="dr-row"><span class="k">utr</span><span class="v">408621735094</span></div>
+          <div class="dr-row"><span class="k">vpa</span><span class="v">anon@okh•••</span></div>
+        </div>
+
+        <div class="drawer-actions">
+          <button class="dr-btn">Re-flag</button>
+          <button class="dr-btn primary">Approve bonus</button>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+</div>
+
+<!-- G · DISCOUNT CODES — Senu platform admin (§7.2 / §7) -->
+<div class="board-section-label" style="margin-top:8px">G · Discount codes — Senu's platform-admin manager (fixed or %, comes out of Senu's fee — never the payout)</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/discounts · Senu</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item">Revenue</div>
+          <div class="rail-item">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item active">Discount codes <span class="ct">2</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">A discount reduces the cost charged to the customer — it comes out of Senu's platform fee. Participant payouts are never discounted.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Discount codes <span class="sub">2 active · applied at Review, fund &amp; launch</span></div>
+          <button class="btn-export"><span class="arrow">+</span> New code</button>
+        </div>
+        <table class="completions">
+          <thead>
+            <tr><th>code</th><th>type</th><th>value</th><th>scope</th><th>expiry</th><th>uses</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">SIDIRA20</td>
+              <td>%</td>
+              <td>20%</td>
+              <td>Sidira</td>
+              <td>2026-12-31</td>
+              <td>3/∞</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">LAUNCH500</td>
+              <td>Fixed</td>
+              <td>₹500</td>
+              <td>All</td>
+              <td>—</td>
+              <td>12</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. Each code is a <b>fixed amount</b> or a <b>percentage</b>, with optional scope (per-customer), expiry, and usage cap. Applied by the customer while designing a study; nets against Senu revenue. The customer never sees this manager.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="board-section-label" style="margin-bottom:0">Two surfaces, two logins, three ledgers. <b style="color:#e9e4dc">Customer portal (Sidira)</b> = wallet · studies · fund &amp; launch · own-data export. <b style="color:#e9e4dc">Platform admin (Senu)</b> = revenue · payouts &amp; fraud · discount codes. Sidira pays · Senu earns the spread · participants get paid.</div>
+
+<div class="foot-note">
+  Self-contained mock · no build step · Anek Tamil + Martian Mono via Google Fonts · payout seal animates on load, <code>↻ replay</code> re-stamps · honors <code>prefers-reduced-motion</code>.<br>
+  Se•nu (செ•நு) — The Festival Ledger · v1 design system · ஒரு Sidira தயாரிப்பு · A Sidira product
+</div>
+
+<script>
+(function () {
+  var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var seal = document.getElementById('payoutSeal');
+  var amt  = document.getElementById('payoutAmt');
+  var btn  = document.getElementById('replaySeal');
+
+  // count-up the ₹ figure once, in sync with the seal (tnum), unless reduced-motion
+  function countUp(target) {
+    if (prefersReduced) { amt.textContent = '₹' + target; return; }
+    var start = null, dur = 600;
+    function step(ts) {
+      if (!start) start = ts;
+      var p = Math.min((ts - start) / dur, 1);
+      var v = Math.round(target * (0.22 + 0.78 * p)); // ease-ish, never below a sensible floor
+      amt.textContent = '₹' + Math.min(v, target);
+      if (p < 1) requestAnimationFrame(step);
+      else amt.textContent = '₹' + target;
+    }
+    requestAnimationFrame(step);
+  }
+
+  function stamp() {
+    if (prefersReduced) {
+      // instant final state — payout still confirmed, no animation
+      seal.classList.remove('stamp');
+      amt.textContent = '₹50';
+      return;
+    }
+    seal.classList.remove('stamp');
+    void seal.offsetWidth;       // reflow to restart the CSS animation
+    seal.classList.add('stamp');
+    countUp(50);
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }  // one soft haptic, the only one
+  }
+
+  // run the defining beat once on load
+  window.addEventListener('load', function () {
+    if (prefersReduced) { seal.classList.remove('stamp'); amt.textContent = '₹50'; }
+    else { countUp(50); }
+  });
+
+  if (btn) btn.addEventListener('click', stamp);
+})();
+</script>
+
+</body>
+</html>
