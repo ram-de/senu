@@ -1,0 +1,66 @@
+/* Senu — The Festival Ledger · design tokens (v1, 2026-06-21)
+ * Source: design council synthesis. Canonical doc: design/system/DESIGN.md
+ * Rules baked in: payout-green is SACRED (confirmed money only); marigold ≤12%
+ * per screen; lime is quarantined to the mark-tick + admin; depth = hairline/inset
+ * (drop-shadows banned except the one task-card shadow). */
+:root {
+  /* color — surfaces (light) */
+  --senu-bg: #FBF9F4;
+  --senu-surface: #FFFFFF;
+  --senu-surface-sunk: #F1EEE6;
+  --senu-ink: #1A1714;
+  --senu-ink-muted: #6B6358;
+  --senu-hairline: rgba(26,23,20,0.10);
+  /* color — brand */
+  --senu-primary: #7A1F2B;        /* maroon — brand/structure */
+  --senu-primary-press: #5E1620;
+  --senu-accent: #F2A516;         /* marigold — reward/streak, <=12% of screen */
+  /* color — payout (SACRED, confirmed money only) */
+  --senu-payout: #1B7A4B;         /* verified green */
+  --senu-payout-seal: #0E5235;
+  /* color — semantic */
+  --senu-error: #C8362A;
+  --senu-warn: #C77A12;           /* held distinct from --senu-accent */
+  --senu-info: #7A1F2B;
+  /* color — Sidira handshake (mark-tick + admin live accent ONLY) */
+  --senu-lime: #C8FF3D;
+  /* color — dark mode */
+  --senu-bg-dark: #14110E;
+  --senu-surface-dark: #1F1B17;
+  --senu-surface-sunk-dark: #181410;
+  --senu-primary-dark: #C84A5A;
+  /* type */
+  --senu-font-display: "Anek Tamil","Anek Latin",system-ui,sans-serif;
+  --senu-font-body: "Anek Latin","Anek Tamil","Mukta Malar",system-ui,sans-serif;
+  --senu-font-mono: "Martian Mono",ui-monospace,monospace;
+  --senu-fw-display: 700;
+  --senu-fw-label: 600;
+  --senu-fw-body: 500;
+  --senu-fw-prose: 400;
+  --senu-tnum: "tnum" 1;
+  /* type scale (rem, 1rem=16px) */
+  --senu-text-xs: .75rem;   --senu-text-sm: .875rem;  --senu-text-base: 1rem;
+  --senu-text-lg: 1.125rem; --senu-text-xl: 1.25rem;  --senu-text-2xl: 1.5rem;
+  --senu-text-3xl: 1.875rem;--senu-text-display: 2.25rem; /* hard cap */
+  /* space (4px base) */
+  --senu-s1: 4px; --senu-s2: 8px; --senu-s3: 12px; --senu-s4: 16px;
+  --senu-s6: 24px; --senu-s8: 32px; --senu-s12: 48px; --senu-s16: 64px;
+  /* radius */
+  --senu-r-card: 12px;
+  --senu-r-input: 12px;
+  --senu-r-pill: 9999px;
+  --senu-r-receipt: 4px;   /* ledger-document corners */
+  --senu-r-admin: 4px;     /* instrument corners */
+  /* elevation — hairline/inset law; one shadow for task cards only */
+  --senu-shadow-card: 0 2px 8px rgba(26,23,20,0.06);
+  /* touch */
+  --senu-tap-min: 44px;
+  --senu-tap-primary: 56px;
+  /* motion */
+  --senu-dur-instant: 120ms;   /* scroll/tab/hover/list — frequency-gated */
+  --senu-dur-seal: 280ms;      /* payout seal stamp */
+  --senu-dur-count: 600ms;     /* tnum count-up */
+  --senu-ease-quint: cubic-bezier(.22,1,.36,1);   /* ease-out-quint, no bounce */
+  --senu-ease-paper: cubic-bezier(.4,0,.2,1);
+  --senu-haptic: 12;           /* navigator.vibrate(ms) */
+}

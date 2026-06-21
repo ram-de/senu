@@ -1,0 +1,206 @@
+# Senu — Design System: The Festival Ledger
+
+> Canonical source of truth for every visual, UI, and brand decision in Senu.
+> v1, 2026-06-21. Produced by a 5-direction design council (impeccable ·
+> ui-ux-pro-max · design-taste-frontend · design-motion-principles · Tamil/India
+> brand-trust lens), 3 judges, synthesis. Provenance: `COUNCIL.md`. Tokens:
+> `tokens.css`. Read this before touching any Senu UI.
+
+## 0. The one job
+
+Convince an 18-year-old on a ₹6,000 Android over campus wifi that **this is real
+money, not a survey-for-cash scam** — while keeping the daily-return loop
+motivating. Senu can't win on pay (₹50/5-min ≈ $7.20/hr is *below* Prolific's $8
+floor — see `research/NEED_RESEARCH.md`); it wins on **legitimacy and instant,
+visibly-honest payout.** Every decision below serves that.
+
+## 1. Identity & relationship to Sidira
+
+**DECISIVE: distinct Senu identity — a sibling to Sidira, not a clone.** Senu does
+NOT inherit Sidira's "Reading Console" (paper-bench + dark-glass + phosphor-lime +
+narrow-uppercase wordmark). On a Gen-Z Tamil student deciding whether to trust an
+app with their UPI ID, that instrument language reads cold, foreign, and
+official-government-form — the precise conversion killer.
+
+What Senu **inherits is grammar, not skin** — four invariants:
+1. **Tabular numerals (`tnum`)** on every rupee amount, count, OTP, timer, admin cell.
+2. **Hairline / inset depth** — drop-shadows banned on chrome and money surfaces;
+   depth comes from 1px hairlines and inset wells. (One soft warm shadow permitted
+   on playful task cards only.)
+3. **A single load-bearing accent budget** per surface.
+4. **The refuse-list discipline** (§9).
+
+The **family handshake is literal in exactly two places**: Sidira's signal-lime
+(`#C8FF3D`) appears ONLY as a 2px tick inside the Senu mark and as the live/active
+accent in the **admin** console (the one surface a Sidira operator touches). The
+footer carries a quiet bilingual lockup **"ஒரு Sidira தயாரிப்பு · A Sidira product"**.
+
+> In one line: **Sidira is the lab; Senu is the festival ground outside it.**
+
+### 1.1 Wordmark & mark
+- **Wordmark:** செ•நு / Senu in Anek (display 700), Tamil + Latin on one baseline.
+  The **"•" is the brand atom**: a small struck-disc carrying a 2px signal-lime tick
+  at upper-right (the Sidira gene) — a friendly dot to a student, a one-blade
+  quotation of Sidira's six-blade diaphragm to a researcher.
+- **Mark (icon/favicon):** the Sidira six-blade aperture re-cut as a struck-coin rim
+  in maroon `#7A1F2B`; the aperture center IS the coin face; one 2px lime tick on a
+  blade. This is the **only participant-facing place lime appears.**
+- Ship **one SVG mark + one SVG lockup** and reuse. Do not recreate as raster.
+- Founder-mode dual-color mark variant: brand-mode surfaces only (favicon, app icon,
+  public landing) + the in-product completion aperture-close beat — never resting in
+  the participant nav or dashboard (mirrors Sidira DESIGN.md §1.3).
+
+## 2. Color
+
+Light-first with an honest dark mode (low-end OLED battery + TN outdoor glare). Body
+is a true near-white, **not cream** — deliberately rejecting parchment and the 2026
+AI-sand default. Full values in `tokens.css`.
+
+| Role | Token | Hex | Rule |
+|---|---|---|---|
+| Background | `--senu-bg` | `#FBF9F4` | clean fresh paper, faint warm tilt |
+| Surface | `--senu-surface` | `#FFFFFF` | cards, money UI |
+| Sunk | `--senu-surface-sunk` | `#F1EEE6` | inputs / wells |
+| Ink | `--senu-ink` | `#1A1714` | warm near-black |
+| Ink muted | `--senu-ink-muted` | `#6B6358` | passes body contrast |
+| **Primary (maroon)** | `--senu-primary` | `#7A1F2B` | brand chrome, mark, primary buttons, headers |
+| **Accent (marigold)** | `--senu-accent` | `#F2A516` | streaks/XP/in-progress sweep, **≤12% of any screen** |
+| **Payout (verified green)** | `--senu-payout` | `#1B7A4B` | **SACRED — confirmed money ONLY**; green on screen literally means "₹ in your account" |
+| Payout seal | `--senu-payout-seal` | `#0E5235` | seal/stroke pair |
+| Error | `--senu-error` | `#C8362A` | |
+| Warn | `--senu-warn` | `#C77A12` | **held distinct from marigold** so a warning never reads as a reward |
+| Lime (Sidira handshake) | `--senu-lime` | `#C8FF3D` | **QUARANTINED** to mark-tick + admin live accent; never fills, never on a participant money surface |
+
+**Three colors carry the whole emotional contract: maroon = brand/structure,
+marigold = you're winning, green = money is real.** Payout green always pairs with
+the seal/check icon (never color alone). Contrast verified: maroon on bg 8.9:1;
+ink-muted body 6.8:1; payout green text/icon ≥5:1.
+
+Dark mode: `--senu-bg-dark #14110E`, surfaces `#1F1B17`; maroon lifts to `#C84A5A`;
+marigold + green hold; lime quarantine unchanged.
+
+## 3. Typography
+
+- **Display/UI:** **Anek** (Anek Tamil + Anek Latin, Ek Type) — one superfamily
+  carries both scripts at identical weight/rhythm, killing the bilingual mismatch
+  that is the #1 tell of a lazy India app. Weights: 700 task titles / rupee figure,
+  600 buttons/labels, 500 body, 400 long bilingual prose (consent, brief) at 16px+.
+  Long-Tamil-prose fallback: **Mukta Malar**.
+- **Money / OTP / IDs / timers / admin tables:** **Martian Mono** (tight weight,
+  `tnum` on) — squared geometry makes a UPI ref or 6-digit OTP read as
+  machine-verified. The "real infrastructure" cue at the riskiest trust moments.
+- Contrast axis pairing (humanist variable sans vs squared mono); never two similar sans.
+- **Hard rule:** no display face above **700 weight or 44px** — energy comes from
+  color and motion, not shouting type.
+- **Bilingual rule:** Tamil line first, English secondary at 0.85× in ink-muted —
+  on **money / consent / CTA labels only**, never every microcopy line.
+- Scale (rem): .75 / .875 / 1 / 1.125 / 1.25 / 1.5 / 1.875 / 2.25 (display cap).
+
+## 4. Spacing, radius, elevation
+
+- **Space:** 4px base; participant rhythm 16/24; inline money rows use a tight 12px
+  step. Scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64.
+- **Radius:** participant cards & buttons 12px; chips/payout-badges full-pill;
+  primary CTA pill ≥56px tall. **The Payout Receipt breaks the scale — 4px sharp
+  corners + perforated top edge** (a ledger document; the contrast is the trust
+  signal). Admin radius 4px everywhere, no pills.
+- **Elevation:** hairline-and-inset is the law. Chrome + all money surfaces: 1px
+  hairline + inset wells; drop-shadows **banned** on receipt, OTP, earnings tape,
+  admin. One permitted soft shadow, task cards only: `0 2px 8px rgba(26,23,20,.06)`.
+- **Touch:** 44px min target, 56px primary; money + primary action always in the
+  lower 60% of viewport (one-hand reach).
+- **Low-network law:** skeletons are first-class; every screen renders meaningful
+  text+layout at 2G **before** color assets load.
+
+## 5. Motion — "settle, then confirm"
+
+Warm where motivation lives; suddenly quiet and document-like at the two trust
+moments (OTP, payout). **Frequency-gated** (the low-end-Android perf contract):
+frequent interactions (scroll, tab, hover, list-enter) are instant ≤120ms; springs
+are reserved **surgically** for rare money moments. Spring physics, never linear,
+**never bounce/elastic on money** (bounce reads casino).
+
+Signature moments:
+1. **The Payout Seal** (defining beat) — on confirmed UPI payout a circular
+   verified-green seal STAMPS onto the receipt (scale 1.15→1, 280ms ease-out-quint),
+   one soft haptic `vibrate(12)`, press-shadow settles, ₹ figure counts up once in
+   Martian-Mono `tnum`, bottom money-bar increments in sync. Notary stamp on paper —
+   **no confetti, no coin-drop** (both read cheap/casino near real money).
+2. **Flow spine** — shared-element `layoutId` on the green CTA: "தொடங்கு / Start"
+   morphs into "Submit · Get paid"; task card grows into brief header. Continuity =
+   trust; nothing teleports.
+3. **Task completion** — card edge fills marigold left→right, folds into earnings tape (pulses once).
+4. **Streak ignite** — streak number gets a brief marigold glow-ring on daily return.
+5. **App-open** — the செ• aperture-dot does one quiet aperture-close (280ms, once, never loops).
+
+`prefers-reduced-motion`: seal crossfades, counters snap, glows static, layoutId
+becomes instant swap — payout still confirmed visually + haptically. Admin motion =
+underline-wipes + row-expand only.
+
+## 6. Signature components
+
+1. **Payout Receipt** (hero / trust anchor) — 4px sharp corners, perforated top,
+   white on bg. Verified-green seal · ₹ in Anek 700 · "Paid to name@upi" (masked
+   VPA) · UTR ref in Martian-Mono `tnum` · timestamp · hairline "ஒரு Sidira
+   தயாரிப்பு · A Sidira product" + Razorpay/UPI lockup. Reads as a bank receipt,
+   engineered to be screenshot-and-shared. **Benchmark against real UPI receipts.**
+2. **OTP / Verify field** — six discrete Martian-Mono coin-slot cells, maroon focus
+   ring, auto-advance, verified-tick, resend timer. The strongest "real
+   infrastructure" signal at the riskiest moment (phone signup).
+3. **Task Card** — rounded 12px, one soft shadow, task-type illustration slot (NO
+   diyas/kolam/temple clip-art — culture lives in palette+type+metaphor), marigold
+   payout pill (₹50), time chip, corner completion stamp. Cards **vary by type** so
+   the feed never reads as identical-grid slop. Bilingual title.
+4. **Earnings Meter** — a horizontal ledger-**tape** (the thunduppadi made digital),
+   not a ring chart: paid entries stack as green-sealed rows with a running `tnum`
+   total. Persistent slim version pinned to bottom nav (balance = emotional anchor);
+   tap expands into the **passbook** (reconciled, exportable; reads as a bank
+   passbook, not a game scoreboard).
+5. **Admin Completions Table** — 3-pane (rail filters · table · fraud drawer),
+   Martian-Mono `tnum`, hairline rows, no zebra, 4px radius. Fraud/quality flags
+   (too-fast · failed-attention · duplicate-device) as icon-first maroon/warn chips.
+   Lime = live/active accent. **"Download anonymized JSON/CSV → Sidira" is a
+   first-class primary button** — the actual Phase-1 deliverable, never buried.
+
+## 7. The two surfaces
+
+- **Participant** — mobile-first PWA, no install, single-column, thumb-first. Warm
+  maroon-and-marigold, proudly Tamil + Gen-Z, zero temple/rangoli clip-art. LOUD for
+  motivation (streaks, completion sweep, earnings tape); QUIET and document-like at
+  OTP + payout. Bottom nav: Tasks / Earnings / Profile (56px). Bilingual
+  Tamil-primary on money/consent/CTA. Fast on cheap Android over 3G; honest dark mode.
+- **Admin** — desktop, internal single-operator. Near-monochrome, hairline-ruled,
+  `tnum`-tabular, dense, calm, 4px corners; quarantined lime as the live accent. The
+  one surface that wears Sidira's DNA. Export-to-Sidira is the prominent affordance.
+
+## 8. Flow (participant)
+
+splash → phone-OTP → college details → UPI id (live-validated, "உங்கள் பணம் இங்கே
+வரும் / Your money comes here") → browse task cards → task brief (card grows into
+header) → play (BYO-task redirect w/ participant token) → completion (marigold sweep)
+→ instant UPI payout (green seal stamps) → earnings/passbook. DPDP consent + 18+ gate
+at signup, rendered with receipt-grade sobriety.
+
+## 9. Refuse list (auto-fail in review)
+
+- ❌ Confetti, coin-drop animations, press-squish, or heavy haptics near money (casino read).
+- ❌ Diyas / kolam / temple / rangoli / gold-gradient ornament. Culture = palette + native type + metaphor only.
+- ❌ Payout-green used for anything but confirmed money. Marigold > 12% of a screen.
+- ❌ Lime on any participant surface; maroon in admin. (Quarantine is CI-enforceable.)
+- ❌ Drop-shadows on receipt / OTP / earnings tape / admin / chrome.
+- ❌ Display type > 44px or > 700 weight. Two similar sans paired.
+- ❌ Bilingual stacking on every microcopy line (clutter); receipt that looks like a fake-Paytm screenshot.
+
+## 10. Open questions (carry into build)
+
+1. **Receipt fidelity** — benchmark against 3-4 real Razorpay/UPI confirmations (UTR
+   format, masked-VPA convention, seal weight) before build.
+2. **Anek Tamil hinting** at 16px on a real sub-₹6,000 Android over 3G — validate or
+   commit to Mukta Malar fallback for long Tamil prose.
+3. **Lime/maroon quarantine** — make it a CI lint, not a guideline.
+4. **Marigold vs warn** on a real low-end LCD in sunlight — verify hue separation holds.
+5. **DPDP consent surface** — gated on the legal read (PLAN.md validation #14);
+   reserve space for a fuller consent record than one checkbox.
+6. **Dark mode scope** — confirm in or out of Phase 1.
+7. **Task-card illustrations** — explicit asset brief (palette+type+metaphor only)
+   before any illustrator starts; highest kitsch-risk surface.
