@@ -122,8 +122,16 @@ export const consents = pgTable("consents", {
 export const studies = pgTable("studies", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  // Participant-facing display title (the card/brief heading, DESIGN §6). `name`
+  // is the internal/admin label; `title` is what the student reads. Defaults to
+  // `name` at seed time when a study doesn't distinguish the two.
+  title: text("title").notNull(),
   mode: studyModeEnum("mode").notNull(),
   taskUrl: text("task_url").notNull(),
+  // Per-completion price in integer paise — the participant payout for finishing
+  // this study (DESIGN §7.2). Phase 1 reads this onto the completion webhook's
+  // `amountPaise` and the task-list reward chip; never a float (money.ts A3).
+  pricePaise: bigint("price_paise", { mode: "bigint" }).notNull(),
   // For experiments: the declared arm field name in the completion payload and
   // the allowed set Senu validates against (DESIGN §7.3 / §8.1). Null for
   // data_collection studies.

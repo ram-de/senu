@@ -6,3 +6,12 @@ export { createCompletionRepo } from "./repos/completionRepo.js";
 export { createVerifyDeps } from "./repos/verifyDeps.js";
 export { createOtpStore } from "./repos/otpStore.js";
 export { createOnboardStore } from "./repos/onboardStore.js";
+export { createTaskStore } from "./repos/taskStore.js";
+export {
+  seedDemo,
+  DEMO_STUDY_NAME,
+  DEMO_HMAC_SECRET_REF,
+  DEMO_PRICE_PAISE,
+  LEDGER_ACCOUNT_SEEDS,
+  type SeedResult,
+} from "./seed.js";

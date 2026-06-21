@@ -1,0 +1,39 @@
+import { formatPaise, listAvailableTasks } from "@senu/core";
+import { getSession } from "../../../../lib/session";
+import { taskStore } from "../../../../lib/stores";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/tasks/list — available studies for the signed-in participant (DESIGN
+ * §6 / step 5). Already-completed studies are EXCLUDED by the store (one card =
+ * one earnable task). Requires a `participant` session.
+ *
+ * The reward is returned both as paise (machine) and a formatted ₹ string. The
+ * reward chip renders in marigold (≤12%, §2) — never payout-green here; no money
+ * is confirmed at the list stage.
+ */
+export async function GET(): Promise<Response> {
+  const session = await getSession();
+  if (!session || session.stage !== "participant" || !session.participantId) {
+    return Response.json(
+      { ok: false, reason: "no_participant_session" },
+      { status: 401 },
+    );
+  }
+
+  const cards = await listAvailableTasks(session.participantId, taskStore());
+
+  return Response.json({
+    ok: true,
+    tasks: cards.map((c) => ({
+      studyId: c.studyId,
+      title: c.title,
+      pricePaise: Number(c.pricePaise),
+      rewardFormatted: formatPaise(Number(c.pricePaise)),
+      minTimeS: c.minTimeS,
+      approxMinutes: Math.max(1, Math.round(c.minTimeS / 60)),
+    })),
+  });
+}

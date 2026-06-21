@@ -5,6 +5,7 @@ export * from "./ledger.js";
 export * from "./repos.js";
 export * from "./verifyCompletion.js";
 export * from "./completionService.js";
+export * from "./startTask.js";
 export * from "./otp.js";
 export * from "./onboarding.js";
 export * from "./session.js";

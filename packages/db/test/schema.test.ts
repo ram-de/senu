@@ -12,6 +12,7 @@ import {
   otpCodes,
   participants,
   payoutStateEnum,
+  studies,
   studyModeEnum,
 } from "../src/schema.js";
 
@@ -133,5 +134,34 @@ describe("db schema dedup constraints (P0-2)", () => {
     expect(allSql).toContain('CREATE TABLE "otp_codes"');
     expect(allSql).toContain('"code_hash" text NOT NULL');
     expect(allSql).toContain('CREATE TABLE "otp_requests"');
+  });
+});
+
+// Build #3: studies carries the participant-facing title + per-completion price.
+describe("db schema studies (task-play loop)", () => {
+  const cols = getTableColumns(studies);
+
+  it("studies has a title + price_paise the task list + payout read", () => {
+    expect(cols.title.name).toBe("title");
+    expect(cols.title.notNull).toBe(true);
+    expect(cols.pricePaise.name).toBe("price_paise");
+    expect(cols.pricePaise.notNull).toBe(true);
+    // already-present task-play columns the runner/verify rely on.
+    expect(cols.taskUrl.name).toBe("task_url");
+    expect(cols.minTimeS.name).toBe("min_time_s");
+    expect(cols.hmacSecretRef.name).toBe("hmac_secret_ref");
+  });
+
+  it("a migration adds the studies title + price_paise columns", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain('ALTER TABLE "studies" ADD COLUMN "title" text NOT NULL');
+    expect(allSql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "price_paise" bigint NOT NULL',
+    );
   });
 });

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Lang, type StringKey, translator } from "../lib/i18n";
 import { Wordmark } from "./Wordmark";
 import { OtpInput } from "./OtpInput";
+import { TaskApp } from "./TaskApp";
 import { CheckIcon, LockIcon, ShieldIcon, WalletIcon } from "./icons";
 
 type Step = "splash" | "phone" | "otp" | "college" | "upi" | "home";
@@ -428,53 +429,7 @@ export function OnboardingFlow() {
     );
   }
 
-  // step === "home" (placeholder)
-  return (
-    <HomePlaceholder
-      tr={tr}
-      name={college ? (college.split(",")[0] ?? "") : ""}
-      participantId={participantId}
-    />
-  );
-}
-
-function HomePlaceholder({
-  tr,
-  name,
-  participantId,
-}: {
-  tr: (k: StringKey) => string;
-  name: string;
-  participantId: string | null;
-}) {
-  return (
-    <main className="screen" data-screen="home">
-      <div className="home-head">
-        <div className="eyebrow">{tr("home_greeting")}</div>
-        <div className="h-title" style={{ marginTop: 6 }}>
-          {name || "Senu"}
-        </div>
-      </div>
-      <div className="passbook-total">
-        <div className="lab">{tr("home_balance_label")}</div>
-        {/* ₹0 in muted ink — payout-green is reserved for confirmed money only. */}
-        <div className="big">₹0</div>
-      </div>
-      <div className="empty-card">{tr("home_passbook_empty")}</div>
-      <div className="empty-card">{tr("home_tasks_coming")}</div>
-      {participantId && (
-        <div className="splash-foot" data-testid="participant-id">
-          id · {participantId}
-        </div>
-      )}
-      <div className="grow" />
-      <nav className="bottom-nav" aria-label="Primary">
-        <a className="active" aria-current="page">
-          {tr("nav_tasks")}
-        </a>
-        <a>{tr("nav_earnings")}</a>
-        <a>{tr("nav_profile")}</a>
-      </nav>
-    </main>
-  );
+  // step === "home" — the real play loop (Tasks / brief / runner / seal /
+  // earnings), replacing the build-#2 placeholder.
+  return <TaskApp tr={tr} name={college ? (college.split(",")[0] ?? "") : ""} />;
 }
