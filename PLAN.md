@@ -57,6 +57,37 @@ unproven, competitive, commoditizing layer.
 > Gate for any deferred item pulled forward: "Does Sidira need it to get fed?"
 > If no → stays deferred.
 
+## North Star (Phase 2+ — the foundry, NOT now)
+
+The unicorn version: Senu graduates from **panel-as-a-service** (customer brings the
+task; Senu supplies verified subjects + trust + payment — Phase 1) to a **behavioral-
+data foundry** (customer **describes the data/intent they want** → Senu **designs the
+game/puzzle/survey, runs it on its panel, captures everything, and delivers a clean
+non-WEIRD dataset**). Senu then owns task design + subjects + capture + delivery — high
+margin, real moat. This is the "best case unicorn" from the founding brief; the
+"data-feeder for Sidira" is the worst case we're building first.
+
+Staged ladder (each rung earns the next):
+1. **Now** — BYO task, panel-as-a-service (feed Sidira; join model, DESIGN.md §7.4).
+2. **Template library** — a few *validated* parameterized instruments (trust/dictator
+   game, reaction/attention, simple surveys) the customer configures. Low validity risk.
+3. **AI Task Builder** — intent in natural language → LLM-assisted design on top of the
+   validated library → researcher-in-the-loop approval → Senu builds/runs/captures.
+4. **Full foundry** — "describe the data you want → get a validated non-WEIRD dataset."
+
+Why deferred, not wrong: Phase-1 customer (Sidira) **owns its tasks**, so BYO is the
+right wedge; and the hard part is task **validity** (bad design = garbage data) — which
+is *Sidira's* core expertise (anchor customer doubles as task-design R&D partner). Pull
+forward only on validated external demand (#15).
+
+Two decisions the foundry forces (revisit then, not now):
+- **Data ownership / IP** — when Senu builds + captures, who owns the dataset? Selling
+  the same non-WEIRD dataset to *multiple* buyers (a data **product**) is where the moat
+  + margin live. Decide deliberately.
+- **Heavier compliance** — capture-mode routes all behavioral data through Senu, so
+  DPDP/consent/anonymization sit on Senu (vs join-mode, where gameplay stays with the
+  customer). See #12/#14.
+
 ## The 3 validation assignments (do in parallel with the build)
 
 These are the riskiest unverified assumptions from the research. Treat as
