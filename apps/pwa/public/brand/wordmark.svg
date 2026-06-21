@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 72" role="img" aria-label="Senu">
+  <title>Senu wordmark — Se•nu, Anek 700, maroon with solid maroon struck-disc dot</title>
+  <!-- Webfont expected: Anek Latin 700. Mock-grade fallback: sans-serif. -->
+  <!-- "Se" -->
+  <text x="8" y="58" font-family="'Anek Latin', sans-serif" font-weight="700"
+        font-size="64" letter-spacing="-1" fill="#7A1F2B">Se</text>
+  <!-- The brand atom: solid maroon struck-disc dot, optically centered in the word gap on the x-height midline -->
+  <circle cx="93" cy="41" r="9" fill="#7A1F2B"/>
+  <!-- "nu" -->
+  <text x="109" y="58" font-family="'Anek Latin', sans-serif" font-weight="700"
+        font-size="64" letter-spacing="-1" fill="#7A1F2B">nu</text>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 96" role="img" aria-label="Senu">
+  <title>Senu lockup — aperture mark + Se•nu wordmark</title>
+  <!-- Mark, scaled from the 128 master to ~72px, vertically centered -->
+  <g transform="translate(12,12) scale(0.5625)">
+    <circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/>
+    <g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M 68.60 45.56 L 82.26 58.76 L 77.67 77.20 L 59.40 82.44 L 45.74 69.24 L 50.33 50.80 Z"/>
+      <g stroke-width="3.5" stroke-linecap="round">
+        <path d="M 68.60 45.56 L 61.29 20.08"/>
+        <path d="M 82.26 58.76 L 100.68 39.69"/>
+        <path d="M 77.67 77.20 L 103.39 83.61"/>
+        <path d="M 59.40 82.44 L 66.71 107.92"/>
+        <path d="M 45.74 69.24 L 27.32 88.31"/>
+        <path d="M 50.33 50.80 L 24.61 44.39"/>
+      </g>
+    </g>
+  </g>
+  <!-- Wordmark, optically aligned to the mark's center line -->
+  <g transform="translate(104,0)">
+    <text x="0" y="62" font-family="'Anek Latin', sans-serif" font-weight="700"
+          font-size="52" letter-spacing="-0.8" fill="#7A1F2B">Se</text>
+    <circle cx="69" cy="45" r="7.3" fill="#7A1F2B"/>
+    <text x="82" y="62" font-family="'Anek Latin', sans-serif" font-weight="700"
+          font-size="52" letter-spacing="-0.8" fill="#7A1F2B">nu</text>
+  </g>
+</svg>

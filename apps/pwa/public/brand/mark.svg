@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Senu mark">
+  <title>Senu mark — struck-coin aperture, all maroon</title>
+  <!-- Coin rim -->
+  <circle cx="64" cy="64" r="49" fill="none" stroke="#7A1F2B" stroke-width="6"/>
+  <!-- Six-blade aperture (the coin face) -->
+  <g fill="none" stroke="#7A1F2B" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 64.00 44.00 L 81.32 54.00 L 81.32 74.00 L 64.00 84.00 L 46.68 74.00 L 46.68 54.00 Z"/>
+    <g stroke-width="3.5" stroke-linecap="round">
+      <path d="M 64.00 44.00 L 78.37 19.78"/>
+      <path d="M 81.32 54.00 L 109.48 54.33"/>
+      <path d="M 81.32 74.00 L 95.11 98.56"/>
+      <path d="M 64.00 84.00 L 49.63 108.22"/>
+      <path d="M 46.68 74.00 L 18.52 73.67"/>
+      <path d="M 46.68 54.00 L 32.89 29.44"/>
+    </g>
+  </g>
+</svg>
