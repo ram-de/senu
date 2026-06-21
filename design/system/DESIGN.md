@@ -92,8 +92,13 @@ marigold + green hold; lime quarantine unchanged.
 - Contrast axis pairing (humanist variable sans vs squared mono); never two similar sans.
 - **Hard rule:** no display face above **700 weight or 44px** — energy comes from
   color and motion, not shouting type.
-- **Bilingual rule:** Tamil line first, English secondary at 0.85× in ink-muted —
-  on **money / consent / CTA labels only**, never every microcopy line.
+- **Language rule (v1.1):** **English is the default.** Tamil is an **opt-in**
+  language mode, offered as a small "English / தமிழ்" choice at onboarding and in
+  Profile. The UI renders in English unless the user chooses Tamil; **never force
+  Tamil or bilingual stacking by default.** When Tamil mode is on, key labels (CTAs,
+  money, consent) render in Tamil. The செ•நு wordmark keeps its Tamil glyphs in both
+  modes (it is the brand, not UI copy). Anek covers both scripts, so the language
+  switch is a content choice, not a font change.
 - Scale (rem): .75 / .875 / 1 / 1.125 / 1.25 / 1.5 / 1.875 / 2.25 (display cap).
 
 ## 4. Spacing, radius, elevation
@@ -165,21 +170,44 @@ underline-wipes + row-expand only.
 ## 7. The two surfaces
 
 - **Participant** — mobile-first PWA, no install, single-column, thumb-first. Warm
-  maroon-and-marigold, proudly Tamil + Gen-Z, zero temple/rangoli clip-art. LOUD for
-  motivation (streaks, completion sweep, earnings tape); QUIET and document-like at
-  OTP + payout. Bottom nav: Tasks / Earnings / Profile (56px). Bilingual
-  Tamil-primary on money/consent/CTA. Fast on cheap Android over 3G; honest dark mode.
-- **Admin** — desktop, internal single-operator. Near-monochrome, hairline-ruled,
+  maroon-and-marigold, Gen-Z, zero temple/rangoli clip-art. **English by default,
+  Tamil opt-in** (§3 language rule). LOUD for motivation (streaks, completion sweep,
+  earnings tape); QUIET and document-like at OTP + payout. Bottom nav: Tasks /
+  Earnings / Profile (56px). Fast on cheap Android over 3G; honest dark mode.
+- **Operator / Admin** — desktop, internal single-operator. This is also the
+  **customer surface**: in Phase 1 the customer is Sidira, and experiments are
+  onboarded here (no public researcher portal). Near-monochrome, hairline-ruled,
   `tnum`-tabular, dense, calm, 4px corners; quarantined lime as the live accent. The
-  one surface that wears Sidira's DNA. Export-to-Sidira is the prominent affordance.
+  one surface that wears Sidira's DNA. Holds: **Studies list · Onboard experiment
+  (BYO task) · Study monitor · Export-to-Sidira**. Export is the prominent affordance.
+
+## 7.1 Customer / experiment-onboarding flow (operator console)
+
+Phase-1 customer onboarding = a lean internal study-creation flow (BYO task), not a
+self-serve marketplace. The canonical example is onboarding **Split the Loot**:
+1. **New Study** — title, research intent, task type (game).
+2. **Task source = Bring Your Own Task** — paste the task URL; Senu wires
+   `?participant_id=SENU_TOKEN` + completion redirect `senu.sidira.ai/complete?token=…`;
+   a "test link" verifies the round-trip.
+3. **Audience** — TN colleges (city, type, year, language, min reputation) + target
+   sample size.
+4. **Incentive** — ₹30 base + up to ₹20 bonus (performance-based) or flat; quality
+   signals that release the bonus.
+5. **Review & launch** — cost estimate (sample × per-completion) → live to pool.
+6. **Monitor** — the completions console scoped to the study.
+7. **Export → Sidira** — anonymized dataset feeds the simulation engine.
+
+Deferred (NOT here): AI Task Builder, template library, self-serve researcher signup,
+reputation marketplace. Those return only when an external buyer is validated.
 
 ## 8. Flow (participant)
 
-splash → phone-OTP → college details → UPI id (live-validated, "உங்கள் பணம் இங்கே
-வரும் / Your money comes here") → browse task cards → task brief (card grows into
-header) → play (BYO-task redirect w/ participant token) → completion (marigold sweep)
-→ instant UPI payout (green seal stamps) → earnings/passbook. DPDP consent + 18+ gate
-at signup, rendered with receipt-grade sobriety.
+splash (with a small English / தமிழ் language choice) → phone-OTP → college details
+→ UPI id (live-validated, "Your money comes here") → browse task cards → task brief
+(card grows into header) → play (BYO-task redirect w/ participant token) → completion
+(marigold sweep) → instant UPI payout (green seal stamps) → earnings/passbook. DPDP
+consent + 18+ gate at signup, rendered with receipt-grade sobriety. All copy English
+by default; Tamil only when the user opts in.
 
 ## 9. Refuse list (auto-fail in review)
 
@@ -189,7 +217,7 @@ at signup, rendered with receipt-grade sobriety.
 - ❌ Lime on any participant surface; maroon in admin. (Quarantine is CI-enforceable.)
 - ❌ Drop-shadows on receipt / OTP / earnings tape / admin / chrome.
 - ❌ Display type > 44px or > 700 weight. Two similar sans paired.
-- ❌ Bilingual stacking on every microcopy line (clutter); receipt that looks like a fake-Paytm screenshot.
+- ❌ Forcing Tamil by default or bilingual stacking. English is default; Tamil is opt-in (§3). Receipt that looks like a fake-Paytm screenshot.
 
 ## 10. Open questions (carry into build)
 
