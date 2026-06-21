@@ -1,14 +1,15 @@
 import { and, count, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
-import type {
-  AttemptStatusView,
-  EarningEntry,
-  EarningsStore,
-  LiveAttempt,
-  StartTaskStudy,
-  TaskCard,
-  TaskListStore,
-  TaskStatusStore,
-  TaskStore,
+import {
+  RESERVATION_GRACE_MS,
+  type AttemptStatusView,
+  type EarningEntry,
+  type EarningsStore,
+  type LiveAttempt,
+  type StartTaskStudy,
+  type TaskCard,
+  type TaskListStore,
+  type TaskStatusStore,
+  type TaskStore,
 } from "@senu/core";
 import type { SenuDatabase } from "../client.js";
 import { attempts, completions, payouts, studies } from "../schema.js";
@@ -91,7 +92,18 @@ export function createTaskStore(
     },
 
     async reserveAttempt(input) {
+      // Grace cutoff for counting live-issued: an attempt holds its slot until
+      // `grace` AFTER expiry, covering the window where a completion accepted
+      // just before expiry is still committing (codex P0). `now` (strict) is the
+      // cutoff for the same-participant reuse re-check.
+      const graceCutoff = new Date(
+        input.now.getTime() - RESERVATION_GRACE_MS,
+      );
+
       // Uncapped: no budget check — insert unconditionally (pre-cap behaviour).
+      // (Same-participant concurrent double-issue is possible but benign with no
+      // cap — the dup-completion guard still prevents double pay; startTask's
+      // pre-check handles the common sequential re-open.)
       if (input.targetCompletions === null) {
         const [row] = await db
           .insert(attempts)
@@ -105,14 +117,22 @@ export function createTaskStore(
           })
           .returning({ id: attempts.id });
         if (!row) throw new Error("failed to insert attempt");
-        return { ok: true, id: row.id };
+        return {
+          ok: true,
+          id: row.id,
+          token: input.token,
+          expiresAt: input.expiresAt,
+          reused: false,
+        };
       }
 
       // Capped: count-and-insert ATOMICALLY. Lock the study row `FOR UPDATE` so
       // concurrent starts serialize on it — two students at slot N-1 can never
       // both reserve the Nth+1 slot (race-safe; also closes the #11 reuse race).
       // FULL when `completed + live-issued >= target`, where live-issued =
-      // `issued` attempts not yet expired (expired issued tokens free the slot).
+      // `issued` attempts past `graceCutoff` (so a just-expired attempt whose
+      // completion is mid-commit still counts; truly-abandoned tokens free their
+      // slot `grace` after expiry).
       const target = input.targetCompletions;
       return db.transaction(async (tx) => {
         // Lock the study row; serializes concurrent reservations on this study.
@@ -121,6 +141,36 @@ export function createTaskStore(
           .from(studies)
           .where(eq(studies.id, input.studyId))
           .for("update");
+
+        // Same-participant reuse UNDER the lock: if this participant already has
+        // a live (issued + unexpired by strict `now`) attempt for this study,
+        // return it instead of burning a second slot (codex P1).
+        const [existing] = await tx
+          .select({
+            id: attempts.id,
+            token: attempts.token,
+            expiresAt: attempts.expiresAt,
+          })
+          .from(attempts)
+          .where(
+            and(
+              eq(attempts.participantId, input.participantId),
+              eq(attempts.studyId, input.studyId),
+              eq(attempts.status, "issued"),
+              gt(attempts.expiresAt, input.now),
+            ),
+          )
+          .orderBy(desc(attempts.issuedAt))
+          .limit(1);
+        if (existing) {
+          return {
+            ok: true as const,
+            id: existing.id,
+            token: existing.token,
+            expiresAt: existing.expiresAt,
+            reused: true,
+          };
+        }
 
         const [completedRow] = await tx
           .select({ value: sql<number>`count(*)::int` })
@@ -135,7 +185,7 @@ export function createTaskStore(
             and(
               eq(attempts.studyId, input.studyId),
               eq(attempts.status, "issued"),
-              gt(attempts.expiresAt, input.liveNow),
+              gt(attempts.expiresAt, graceCutoff),
             ),
           );
         const liveIssuedCount = liveRow?.value ?? 0;
@@ -156,7 +206,13 @@ export function createTaskStore(
           })
           .returning({ id: attempts.id });
         if (!row) throw new Error("failed to insert attempt");
-        return { ok: true as const, id: row.id };
+        return {
+          ok: true as const,
+          id: row.id,
+          token: input.token,
+          expiresAt: input.expiresAt,
+          reused: false,
+        };
       });
     },
 
@@ -237,7 +293,9 @@ export function createTaskStore(
 
       const fillByStudy = new Map<string, number>();
       if (cappedIds.length) {
-        const now = new Date();
+        // Match the reservation gate's grace cutoff so the feed's `full` flag
+        // agrees with what reserveAttempt would actually do (codex P0 grace).
+        const now = new Date(Date.now() - RESERVATION_GRACE_MS);
         const completedCounts = await db
           .select({ studyId: completions.studyId, value: count() })
           .from(completions)

@@ -2,6 +2,7 @@ import "server-only";
 import {
   DevOtpProvider,
   DuplicateParticipantError,
+  RESERVATION_GRACE_MS,
   isExpired,
   type AttemptStatusView,
   type CreateConsentInput,
@@ -226,10 +227,30 @@ function memTaskStore(): MemTaskStore {
     },
     async reserveAttempt(input) {
       // In-memory mirror of the DB reserveAttempt: the no-DB dev/CI path is
-      // single-threaded so the count-and-insert is trivially atomic here. Full
-      // when completed + live-issued >= target (expired issued tokens free a
-      // slot). Uncapped (null) inserts unconditionally.
+      // single-threaded so the count-and-insert is trivially atomic here.
+      const graceCutoff = new Date(input.now.getTime() - RESERVATION_GRACE_MS);
       if (input.targetCompletions !== null) {
+        // Same-participant reuse (mirror codex P1): return an existing live
+        // (strict-now) attempt instead of burning a second slot.
+        const existing = mem.attempts.find(
+          (a) =>
+            a.participantId === input.participantId &&
+            a.studyId === input.studyId &&
+            a.status === "issued" &&
+            !isExpired(a.expiresAt, input.now),
+        );
+        if (existing) {
+          return {
+            ok: true,
+            id: existing.id,
+            token: existing.token,
+            expiresAt: existing.expiresAt,
+            reused: true,
+          };
+        }
+        // Full when completed + live-issued >= target, where live-issued counts
+        // attempts past the grace cutoff (so a just-expired, mid-completion
+        // attempt still holds its slot — codex P0).
         const completedCount = mem.completions.filter(
           (c) => c.studyId === input.studyId,
         ).length;
@@ -237,7 +258,7 @@ function memTaskStore(): MemTaskStore {
           (a) =>
             a.studyId === input.studyId &&
             a.status === "issued" &&
-            !isExpired(a.expiresAt, input.liveNow),
+            !isExpired(a.expiresAt, graceCutoff),
         ).length;
         if (completedCount + liveIssuedCount >= input.targetCompletions) {
           return { ok: false, reason: "study_full" };
@@ -253,7 +274,13 @@ function memTaskStore(): MemTaskStore {
         status: "issued",
         expiresAt: input.expiresAt,
       });
-      return { ok: true, id };
+      return {
+        ok: true,
+        id,
+        token: input.token,
+        expiresAt: input.expiresAt,
+        reused: false,
+      };
     },
     async getAttemptStatus(
       token,
@@ -278,7 +305,9 @@ function memTaskStore(): MemTaskStore {
           .filter((c) => c.participantId === participantId)
           .map((c) => c.studyId),
       );
-      const now = new Date();
+      // Match the reservation gate's grace cutoff so the feed's full flag agrees
+      // with what reserveAttempt would do (codex P0 grace) — mirror the DB feed.
+      const graceCutoff = new Date(Date.now() - RESERVATION_GRACE_MS);
       return mem.studies
         .filter((s) => !done.has(s.id))
         .map((s) => {
@@ -291,7 +320,7 @@ function memTaskStore(): MemTaskStore {
               (a) =>
                 a.studyId === s.id &&
                 a.status === "issued" &&
-                !isExpired(a.expiresAt, now),
+                !isExpired(a.expiresAt, graceCutoff),
             ).length;
             full = completed + live >= s.targetCompletions;
           }

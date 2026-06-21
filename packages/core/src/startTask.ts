@@ -61,9 +61,20 @@ export interface TaskStore {
    * unconditionally (pre-cap behaviour, no count). On a full study it returns
    * `{ ok: false }` and writes NOTHING.
    *
-   * `liveNow` is the cutoff for counting live-issued attempts: an attempt is
-   * "live" if `status = 'issued'` AND `expires_at > liveNow`, so expired issued
-   * tokens free their slot.
+   * SAME-PARTICIPANT REUSE IS HANDLED HERE, under the lock: if the participant
+   * already has a live attempt for this study, the store RETURNS IT (reused:true)
+   * instead of inserting a second one. startTask's pre-check (`getLiveAttempt`)
+   * catches the common sequential re-open; this in-transaction re-check closes the
+   * concurrent same-participant race so two near-simultaneous starts can't burn
+   * two budget slots (codex P1).
+   *
+   * Counting uses a GRACE window below `now` (`RESERVATION_GRACE_MS`): an attempt
+   * counts as live-issued if `status = 'issued'` AND `expires_at > now - grace`.
+   * The grace covers the window between an attempt's expiry and the commit of a
+   * completion that was accepted just before expiry — without it, a concurrent
+   * start in that window would see the slot as free and oversell by one when the
+   * in-flight completion lands (codex P0). Truly-abandoned tokens still free their
+   * slot, just `grace` after expiry instead of exactly at it.
    */
   reserveAttempt(input: {
     participantId: string;
@@ -74,10 +85,24 @@ export interface TaskStore {
     expiresAt: Date;
     /** The cap to enforce; null = uncapped (insert unconditionally). */
     targetCompletions: number | null;
-    /** Cutoff for "live-issued": issued attempts with expires_at > liveNow count. */
-    liveNow: Date;
-  }): Promise<{ ok: true; id: string } | { ok: false; reason: "study_full" }>;
+    /** The current time. The store derives the grace cutoff (now - grace) for
+     * counting live-issued, and uses `now` strictly for the reuse re-check. */
+    now: Date;
+  }): Promise<
+    | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+    | { ok: false; reason: "study_full" }
+  >;
 }
+
+/**
+ * Grace below `now` for counting a slot as still reserved after its token's
+ * expiry. Must exceed the worst-case latency between a completion being ACCEPTED
+ * by `verifyCompletion` (which happens before expiry) and its row COMMITTING — so
+ * a completion racing expiry never lets a concurrent start oversell the budget
+ * (codex P0). 10 minutes dwarfs real commit latency (sub-second) while being
+ * negligible against the 2h token TTL.
+ */
+export const RESERVATION_GRACE_MS = 10 * 60 * 1000;
 
 export interface StartTaskInput {
   participantId: string;
@@ -199,19 +224,23 @@ export async function startTask(
     arm: null, // Mode A: arm declared by the task at completion (§7.3).
     expiresAt: issued.expiresAt,
     targetCompletions: study.targetCompletions,
-    liveNow: now(),
+    now: now(),
   });
 
   if (!reserved.ok) return { ok: false, reason: reserved.reason };
 
+  // Use the token/expiry the store actually persisted: on a concurrent
+  // same-participant race it may have returned an EXISTING live attempt
+  // (reused) rather than the freshly-minted token, so the launch URL must carry
+  // the persisted token — not `issued.token`, which was never written.
   return {
     ok: true,
     attemptId: reserved.id,
-    token: issued.token,
-    expiresAt: issued.expiresAt,
+    token: reserved.token,
+    expiresAt: reserved.expiresAt,
     taskUrl: study.taskUrl,
-    launchUrl: buildLaunchUrl(study.taskUrl, issued.token, completeBaseUrl),
-    reused: false,
+    launchUrl: buildLaunchUrl(study.taskUrl, reserved.token, completeBaseUrl),
+    reused: reserved.reused,
   };
 }
 

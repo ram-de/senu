@@ -23,9 +23,19 @@ const fakeStore = {
   hasCompletedStudy: vi.fn(async () => false),
   getLiveAttempt: vi.fn(async () => null),
   reserveAttempt: vi.fn(
-    async (): Promise<
-      { ok: true; id: string } | { ok: false; reason: "study_full" }
-    > => ({ ok: true, id: "attempt_1" }),
+    async (input: {
+      token: string;
+      expiresAt: Date;
+    }): Promise<
+      | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+      | { ok: false; reason: "study_full" }
+    > => ({
+      ok: true,
+      id: "attempt_1",
+      token: input.token,
+      expiresAt: input.expiresAt,
+      reused: false,
+    }),
   ),
   getAttemptStatus: vi.fn(),
   listAvailableStudies: vi.fn(async (): Promise<TaskCard[]> => []),
@@ -48,7 +58,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   fakeStore.hasCompletedStudy.mockResolvedValue(false);
   fakeStore.getLiveAttempt.mockResolvedValue(null);
-  fakeStore.reserveAttempt.mockResolvedValue({ ok: true, id: "attempt_1" });
+  fakeStore.reserveAttempt.mockImplementation(
+    async (input: { token: string; expiresAt: Date }) => ({
+      ok: true as const,
+      id: "attempt_1",
+      token: input.token,
+      expiresAt: input.expiresAt,
+      reused: false,
+    }),
+  );
   fakeStore.listAvailableStudies.mockResolvedValue([]);
   fakeStore.listEarnings.mockResolvedValue([]);
 });
