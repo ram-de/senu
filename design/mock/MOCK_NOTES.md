@@ -57,6 +57,38 @@
 > Anchor & Adjust, Mock Checkout A/B) vs **Data collection · no arms** (Reaction
 > Baseline) — to make the distinction visible. The Senu-side monitor **never prints
 > "Treatment"/"Control"** — only "Arm A/B" — keeping blinding visually honest.
+>
+> **v1.4 (2026-06-21 — lime-free wordmark · discount codes · Mode-A declared-arm fix):**
+> three surgical revisions tracking the UPDATED DESIGN.md §1.1 / §7 / §7.1 / §7.2 / §7.3.
+> (10) **The lime tick is removed from the wordmark dot (founder: "don't like the green
+> thing on the logo").** Both the splash "Se•nu" `.mark-dot`, the splash aperture-dot, and
+> the board-header `.mark-dot` are now a **solid maroon `#7A1F2B` disc** (keeping the
+> maroon struck-disc strike, dropping the `#C8FF3D` `::after` tick). After this, lime
+> appears **only** as the operator/admin live/active accent — never on the wordmark or any
+> participant surface. (11) **Discount codes (§7.2).** (a) A NEW **Platform admin — Senu**
+> screen (frame **G**, `admin.senulabs.ai/discounts`): a near-monochrome hairline
+> "Discount codes" manager — columns **CODE · TYPE (Fixed / %) · VALUE · SCOPE · EXPIRY ·
+> USES** with two example rows (`SIDIRA20` · % · 20% · Sidira · 2026-12-31 · 3/∞ ;
+> `LAUNCH500` · Fixed · ₹500 · All · — · 12) + a **"+ New code"** ink button (lime "+");
+> tnum, 4px radius, lime live-accent, **NO maroon**. "Discount codes" is also added to the
+> platform-admin rail on frames E/F. (b) The customer-portal **Review, fund & launch** step
+> gains an **"Apply discount code"** field showing `SIDIRA20` (20% off) **applied**: the
+> per-completion price **₹100 → ₹80** — the ₹20 discount is **absorbed by the Senu fee
+> ₹42 → ₹22**, while **participant payout ₹50 + payment/compliance ₹8 stay UNCHANGED**;
+> budget **₹20,000 → ₹16,000** (− ₹4,000); held against balance **₹1,20,000 → ₹1,04,000**;
+> one-line note "Discount applies to Senu's platform fee — participant payouts are never
+> reduced." Ink "Fund & launch study" CTA kept. (12) **Mode-A arms block fixed (founder
+> caught this).** The Onboard "Experiment arms" card previously showed TWO arm rows (Arm A /
+> Arm B) on the **same** `decisionlab.click/game/split-the-loot` URL — wrongly implying the
+> URL distinguishes the arms. In Mode A it does not; the **returned value** does. Replaced
+> with **one task URL** + an **"Arm reporting (declared)"** sub-block: a **field name**
+> input (`arm`) and an **allowed values** input (`A , B`), each value mapped to an arm slot
+> (Arm A ← `A`, Arm B ← `B`), helper "Split the Loot randomizes internally and returns this
+> field on completion (e.g. `…/complete?token=…&arm=B`) so Senu can tell A from B. Senu
+> validates the value against this list and tags the row." The **🔒 blinded** note and the
+> **split: task-controlled** (no editable %) line are kept. The Study monitor's blinded
+> Arm A / Arm B balance view is unchanged and consistent (its arm values = the declared
+> A/B).
 
 ## Layout
 
@@ -197,6 +229,15 @@ earns; the customer never sees this):**
     single-study), 3-pane, fraud chips (too-fast · failed-attn · dup-device), payout
     status (paid green dot / held / failed), a "Payout reconciliation CSV" export, and
     the per-participant fraud/quality drawer (study + customer = Sidira).
+17. **Discount codes (G · NEW · v1.4)** — Senu's platform-admin discount-code manager
+    (`admin.senulabs.ai/discounts`). A near-monochrome hairline table: **CODE · TYPE
+    (Fixed / %) · VALUE · SCOPE · EXPIRY · USES**, two example rows (`SIDIRA20` · % · 20% ·
+    Sidira · 2026-12-31 · 3/∞ ; `LAUNCH500` · Fixed · ₹500 · All · — · 12) + a **"+ New
+    code"** ink button (lime "+"). tnum, 4px radius, lime live-accent, **no maroon**. A rail
+    note states the discount comes out of Senu's platform fee and the participant payout is
+    never discounted; the customer never sees this manager. Customers apply a code at the
+    portal's **Review, fund & launch** step (frame C), where `SIDIRA20` shows applied
+    (price ₹100 → ₹80 via the Senu fee ₹42 → ₹22; payout/pass-through unchanged).
 
 ## Motion
 
@@ -212,8 +253,8 @@ earns; the customer never sees this):**
 |---|---|---|
 | ❌ Confetti / coin-drop / press-squish / heavy haptics near money | ✅ honored | Seal is a notary stamp (scale-settle only). Single `vibrate(12)`, the only haptic. No confetti/coins anywhere. |
 | ❌ Diyas / kolam / temple / rangoli / gold-gradient ornament | ✅ honored | Task illustrations are abstract metaphor only (linked circles, grid, cart). Culture = palette + Tamil type + receipt metaphor. |
-| ❌ Payout-green for anything but confirmed money; marigold > 12% | ✅ honored | Audited every `#1B7A4B`/`--senu-payout` use: receipt seal, completion stamp (=paid), balance/passbook totals + rows, week-credited, study-monitor + payouts payout=paid status dots, and the **money-flow explainer's participant box ("Gets ₹50")** — all confirmed *participant* money. **Business money is rendered in INK, never participant-green:** Sidira's wallet balance (₹1,20,000), study spend/budget figures, the money-flow Sidira/Senu boxes, the budget bar, and **all of Senu's revenue-ledger figures incl. "Senu net revenue ₹1,42,800"** are ink + tnum — so green stays the sacred "₹ in a *participant's* account" signal. The one green validation tick on the UPI input is kept (brief-mandated affordance). Headless audit: across the 6 desktop frames, **9 payout-green status-dots (all participant "paid")**, zero green on any business-money figure. Marigold is participant-only, well under 12% per screen. |
-| ❌ Lime on any participant surface; maroon in admin | ✅ honored (NO exception) | Lime appears only as the participant mark-tick (`.mark-dot::after`, `.aperture-dot::after`) and as the desktop live/active accent (LIVE dots, active rail items, selected rows, export arrows, onboard token highlights, active study-status dot, wallet "+" and revenue-net live-dots, instrument mark icons). Headless computed-style audit across all 10 phones + 6 desktops: **0 lime hits on participant phone elements; 0 maroon hits on ANY desktop surface (customer portal OR platform admin).** The prior v1.1 sanctioned-maroon exception (the "Launch study" CTA) is gone — both the customer "Fund & launch study" and "+ New study" CTAs are dark-ink fill (`.ob-launch` / `.btn-export` / `.wallet-addfunds`). Maroon is now participant-brand only; every desktop surface is maroon-free. |
+| ❌ Payout-green for anything but confirmed money; marigold > 12% | ✅ honored | Audited every `#1B7A4B`/`--senu-payout` use: receipt seal, completion stamp (=paid), balance/passbook totals + rows, week-credited, study-monitor + payouts payout=paid status dots, and the **money-flow explainer's participant box ("Gets ₹50")** — all confirmed *participant* money. **Business money is rendered in INK, never participant-green:** Sidira's wallet balance (₹1,20,000), study spend/budget figures, the money-flow Sidira/Senu boxes, the budget bar, and **all of Senu's revenue-ledger figures incl. "Senu net revenue ₹1,42,800"** are ink + tnum — so green stays the sacred "₹ in a *participant's* account" signal. The one green validation tick on the UPI input is kept (brief-mandated affordance). Headless audit: across the 6 desktop frames, **9 payout-green status-dots (all participant "paid")**, zero green on any business-money figure. Marigold is participant-only, well under 12% per screen. **v1.4 discount math protects payouts:** applying `SIDIRA20` (20% off) reduces only the **Senu platform fee (₹42 → ₹22)** and therefore the per-completion price (₹100 → ₹80) and budget (₹20,000 → ₹16,000); the **participant payout (₹50) and payment/compliance (₹8) are never touched** — the sacred money stays whole, and all these business-money figures stay INK. |
+| ❌ Lime in the logo/mark, on any participant surface; maroon in admin | ✅ honored (NO exception) | **v1.4: the lime tick is REMOVED from the wordmark dot** (founder call). The `.mark-dot::after` / `.aperture-dot::after` lime-tick pseudo-elements are deleted; the dot is now a **solid maroon disc** (maroon strike kept). Lime now appears **only** as the desktop live/active accent (LIVE dots, active rail items, selected rows, export/`+ New code` arrows, onboard token highlights, the review-step "discount applied" tag, active study-status dot, wallet "+" and revenue-net live-dots, instrument mark icons). Headless computed-style audit across all **10 phones + 7 desktops**: **0 lime hits on participant phone elements (incl. the now-maroon wordmark dot — all 3 dots show `::after content:none`, bg `rgb(122,31,43)`); 0 lime on the wordmark; 0 maroon hits on ANY desktop surface (customer portal OR platform admin, incl. the new Discount-codes frame G).** Both the customer "Fund & launch study" and "+ New study"/"+ New code" CTAs are dark-ink fill (`.ob-launch` / `.btn-export` / `.wallet-addfunds`). Maroon is now participant-brand only; every desktop surface is maroon-free. |
 | ❌ Drop-shadows on receipt / OTP / earnings tape / admin / chrome | ✅ honored | Receipt, OTP cells, earnings tape, admin, balance bar, bottom nav all use 1px hairline + inset wells only. The single permitted soft drop-shadow (`--senu-shadow-card`) is on task cards only. The phone bezel / desktop window shadows are device-mockup chrome (the board's frame), not app UI. |
 | ❌ Display type > 44px or > 700 weight; two similar sans paired | ✅ honored | Largest display is the splash wordmark at 42px; receipt ₹ at 40px. No weight > 700 (grep-verified). Pairing is humanist Anek vs squared Martian Mono — a true contrast axis, never two sans. |
 | ❌ Forcing Tamil by default or bilingual stacking; fake-Paytm receipt | ✅ honored (v1.1 + v1.2) | **English is the default everywhere in the participant UI.** All previously Tamil-primary surfaces render English; Tamil is an **opt-in** (splash + Profile toggle, English `.on`) plus one illustrative inset. **v1.2:** the primary **wordmark is now English-first "Se•nu"** (DESIGN.md §1.1) on the splash and board header; Tamil **செ•நு** survives only as a small secondary/bilingual touch (splash secondary line, header inset), never the primary lockup. The only Tamil glyphs by default are that secondary wordmark touch and the **"ஒரு Sidira தயாரிப்பு · A Sidira product"** brand lockup — both exempt as brand, not UI copy. Receipt benchmarked to real UPI confirmations (masked VPA, UTR, seal-not-celebration). |
@@ -279,14 +320,15 @@ earns; the customer never sees this):**
 Rendered headlessly (gstack browse, `file:///tmp/senu-mock.html`): **no console
 errors, no failed network requests.** `document.fonts.check` reports both **Anek
 Tamil (700) and Martian Mono (500) loaded**. DOM audit confirms **10 phone frames +
-6 desktop frames** — Customer portal (Sidira): Account & wallet · Studies · Onboard ·
-Study monitor; the money-flow explainer; Platform admin (Senu): Revenue ledger ·
-Payouts & fraud — plus the language opt-in inset, the splash language choice, and the
-payout seal carrying its `stamp` class on load. Wordmark check: splash `.word` =
-"Senu", board header = "Senu · செ•நு" (English-first). Computed-style quarantine
-audit across all 16 frames: **0 lime hits on participant phone elements; 0 maroon hits
-on ANY desktop surface (the prior sanctioned `.ob-launch` maroon CTA is now ink); 9
-payout-green status-dots, all participant "paid".** Money-rule spot-check: Sidira
+7 desktop frames** (v1.4 adds Discount codes · G) — Customer portal (Sidira): Account &
+wallet · Studies · Onboard · Study monitor; the money-flow explainer; Platform admin
+(Senu): Revenue ledger · Payouts & fraud · Discount codes — plus the language opt-in
+inset, the splash language choice, and the payout seal carrying its `stamp` class on load.
+Wordmark check: splash `.word` = "Senu", board header = "Senu · செ•நு" (English-first;
+v1.4 wordmark dot is a solid maroon disc, no lime tick). Computed-style quarantine
+audit across all 17 frames: **0 lime hits on participant phone elements (incl. the
+now-maroon wordmark dot); 0 maroon hits on ANY desktop surface (the prior sanctioned
+`.ob-launch` maroon CTA is now ink); 9 payout-green status-dots, all participant "paid".** Money-rule spot-check: Sidira
 wallet balance (₹1,20,000), study spend/budget, and Senu net revenue (₹1,42,800) all
 render in INK (`rgb(26,23,20)`) + tnum; the money-flow participant box ("Gets ₹50")
 renders payout-green (`rgb(27,122,75)`). Visual spot-checks (splash, wallet, money-flow,
@@ -312,3 +354,23 @@ the blinding note, and 3 Experiment / 1 Data-collection type badges all present.
 spot-checks of the onboard, studies-list, and monitor frames confirm the additions match
 the existing instrument style. Business money stays ink; payout-green untouched (still
 participant-only).
+
+**v1.4 re-verification (lime-free wordmark · discount codes · Mode-A declared arm):**
+re-rendered headlessly (gstack browse) — **no console errors, no failed requests; Anek
+Tamil 700 + Martian Mono 500 both loaded; the payout seal still carries `stamp` on load;
+frame count now 10 phone + 7 desktop frames** (the new Discount-codes frame G is the +1).
+**Lime-free-wordmark audit:** all 3 wordmark dots (`.mark-dot` ×2 + `.aperture-dot`)
+compute to `background: rgb(122,31,43)` with `::after { content: none }` — the lime tick
+is gone; `0 lime hits on the wordmark`. **Quarantine audit:** `0 lime hits on any `.phone`
+participant element; 0 maroon hits on any `.desktop` element` (frame G included). **Discount
+math check (read from the rendered DOM):** review step prints Senu platform fee `₹42 ₹22`,
+Per completion `₹100 ₹80`, participant payout `₹50` and payment/compliance `₹8` UNCHANGED,
+Discount `− ₹4,000`, Study budget `₹20,000 ₹16,000`, Held `₹1,20,000 → ₹1,04,000`, plus the
+"participant payouts are never reduced" note — math correct, payouts protected. **Mode-A
+arms check:** the Experiment-arms card now has **one** task URL + an Arm-reporting block with
+field-name input `arm`, allowed-values input `A , B`, slot mapping `Arm A ← A` / `Arm B ← B`,
+the `arm=B` helper example, the 🔒 blinded note, and **0** old duplicate `.ob-arm-url` rows.
+**Discount-codes frame G:** the CODE · TYPE · VALUE · SCOPE · EXPIRY · USES table renders the
+two example rows + the ink "+ New code" button (lime "+"), lime live-dot, near-monochrome,
+no maroon. Visual spot-checks (splash + header wordmark, review step, arms block, frame G)
+confirm all four surfaces match the existing instrument/participant style.

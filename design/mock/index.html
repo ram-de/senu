@@ -113,7 +113,7 @@ html, body {
   line-height: 1.5;
   font-weight: 400;
 }
-/* The brand atom "•" struck-disc + 2px lime tick */
+/* The brand atom "•" — solid maroon struck-disc, NO lime tick (v1.2 founder call) */
 .mark-dot {
   display: inline-block;
   position: relative;
@@ -130,14 +130,7 @@ html, body {
   transform: rotate(-22deg);
   border-radius: 2px;
 }
-.mark-dot::after { /* 2px lime tick (the Sidira gene) */
-  content: ""; position: absolute;
-  width: 2px; height: 0.34em;
-  background: var(--senu-lime);
-  top: -0.12em; right: -0.04em;
-  transform: rotate(34deg);
-  border-radius: 1px;
-}
+/* lime tick removed — wordmark dot is all maroon; lime is admin-live-accent only */
 
 /* ---- Legend ---- */
 .legend {
@@ -390,15 +383,12 @@ html, body {
 .sidira-lockup { font-family: var(--senu-font-body); font-size: 12px; color: var(--senu-ink-muted); font-weight: 500; }
 .sidira-lockup .ta { color: var(--senu-ink); font-family: var(--senu-font-display); }
 
-/* aperture dot, large, for splash */
+/* aperture dot, large, for splash — solid maroon, NO lime tick (v1.2 founder call) */
 .aperture-dot {
   width: 14px; height: 14px; border-radius: 50%;
   background: var(--senu-primary); position: relative; display:inline-block;
 }
-.aperture-dot::after {
-  content:""; position:absolute; width:3px; height: 7px; background: var(--senu-lime);
-  top:-4px; right:-2px; transform: rotate(34deg); border-radius:1.5px;
-}
+/* lime tick removed from the splash aperture-dot — wordmark surface is lime-free */
 
 /* ============================================================
    OTP
@@ -830,6 +820,13 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   background: var(--senu-ink); color: #fff; cursor: pointer; /* ink, not maroon — admin quarantine (§9) */
   font-family: var(--senu-font-display); font-weight: 600; font-size: 14px; letter-spacing: 0.01em;
 }
+/* applied-discount tag inside the review step — lime live-accent (admin surface) */
+.ob-discount-applied {
+  display:inline-flex; align-items:center; gap: 5px;
+  font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.02em;
+  color: #4f4a43; background: rgba(200,255,61,0.22); box-shadow: inset 1.5px 0 0 var(--senu-lime);
+  border-radius: 2px; padding: 2px 7px; font-feature-settings: normal;
+}
 /* segmented selector that fills its row (study type / who-assigns) */
 .ob-segment.full { display:flex; }
 .ob-segment.full span { flex: 1; text-align: center; padding: 8px 10px; }
@@ -859,6 +856,14 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ob-arm-url b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 3px; border-radius: 2px; font-weight: 500; }
+/* arm-reporting (declared) sub-block — Mode A field-name + allowed-values + slot mapping */
+.ob-arm-report { display:flex; gap: 10px; }
+.ob-report-field { flex: 1; }
+.ob-report-k { display:block; font-family: var(--senu-font-mono); font-size: 9.5px; letter-spacing: 0.04em; text-transform: uppercase; color: #8c867c; margin-bottom: 5px; }
+.ob-arm-map { margin-top: 10px; border-top: 1px solid var(--senu-hairline); padding-top: 8px; display:flex; flex-direction: column; gap: 6px; }
+.ob-map-row { display:flex; align-items:center; gap: 8px; }
+.ob-map-val { margin-left: auto; font-family: var(--senu-font-mono); font-size: 11px; color: #8c867c; }
+.ob-map-val b { color: #1A1714; background: rgba(200,255,61,0.22); padding: 0 4px; border-radius: 2px; font-weight: 500; }
 .ob-blinded {
   display:inline-flex; align-items:center; gap: 5px; margin-top: 4px;
   font-family: var(--senu-font-mono); font-size: 10px; letter-spacing: 0.02em;
@@ -1721,26 +1726,32 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
               <div class="ob-segment full"><span class="on">Task (Mode A)</span><span>Senu (Mode B)</span></div>
               <div class="ob-helper">Split the Loot randomizes internally and <b>reports the arm back</b> — Senu just records it. Senu does not flip the coin in Mode A.</div>
             </div>
-            <div class="ob-field" style="margin-bottom:0"><label>Arms</label>
+            <div class="ob-field"><label>Task URL <span style="text-transform:none;letter-spacing:0;color:#8c867c">· one shared link, both arms</span></label>
+              <div class="ob-input mono">decisionlab.click/game/split-the-loot <span class="ob-arm-split" style="margin-left:auto">split: task-controlled</span></div>
+            </div>
+
+            <!-- Arm reporting (declared) — Mode A: the URL doesn't distinguish arms; the returned value does (§7.3) -->
+            <div class="ob-field" style="margin-bottom:0"><label>Arm reporting (declared)</label>
               <div class="ob-arms">
                 <div class="ob-arm">
-                  <div class="ob-arm-head">
-                    <span class="ob-arm-letter">A</span>
-                    <span class="ob-arm-name">Arm A</span>
-                    <span class="ob-arm-split">split: task-controlled</span>
+                  <div class="ob-arm-report">
+                    <div class="ob-report-field">
+                      <span class="ob-report-k">field name</span>
+                      <div class="ob-input mono" style="min-height:32px;padding:6px 10px">arm</div>
+                    </div>
+                    <div class="ob-report-field">
+                      <span class="ob-report-k">allowed values</span>
+                      <div class="ob-input mono" style="min-height:32px;padding:6px 10px">A , B</div>
+                    </div>
                   </div>
-                  <div class="ob-arm-url">decisionlab.click/game/<b>split-the-loot</b> · arm reported by task</div>
-                </div>
-                <div class="ob-arm">
-                  <div class="ob-arm-head">
-                    <span class="ob-arm-letter">B</span>
-                    <span class="ob-arm-name">Arm B</span>
-                    <span class="ob-arm-split">split: task-controlled</span>
+                  <div class="ob-arm-map">
+                    <div class="ob-map-row"><span class="ob-arm-letter">A</span><span class="ob-arm-name">Arm A</span><span class="ob-map-val mono">←&nbsp;<b>A</b></span></div>
+                    <div class="ob-map-row"><span class="ob-arm-letter">B</span><span class="ob-arm-name">Arm B</span><span class="ob-map-val mono">←&nbsp;<b>B</b></span></div>
                   </div>
-                  <div class="ob-arm-url">decisionlab.click/game/<b>split-the-loot</b> · arm reported by task</div>
                 </div>
               </div>
-              <div class="ob-blinded">🔒 blinded · only you hold which arm is control vs treatment</div>
+              <div class="ob-helper" style="margin-top:8px">Split the Loot randomizes internally and returns this field on completion (e.g. <span style="font-family:var(--senu-font-mono)">…/complete?token=…&amp;<b>arm=B</b></span>) so Senu can tell A from B. Senu validates the value against this list and tags the row.</div>
+              <div class="ob-blinded" style="margin-top:8px">🔒 blinded · only you hold which arm is control vs treatment</div>
             </div>
           </div>
         </section>
@@ -1777,19 +1788,33 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
             <div class="ob-pay">
               <div class="ob-pay-row"><span class="k">Participant payout</span><span class="v mono">₹50</span></div>
               <div class="ob-pay-row"><span class="k">Payment / compliance</span><span class="v mono">₹8</span></div>
-              <div class="ob-pay-row"><span class="k">Senu platform fee</span><span class="v mono">₹42</span></div>
-              <div class="ob-pay-row total"><span class="k">Per completion</span><span class="v mono">₹100</span></div>
+              <div class="ob-pay-row"><span class="k">Senu platform fee</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹42</s> ₹22</span></div>
+              <div class="ob-pay-row total"><span class="k">Per completion</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹100</s> ₹80</span></div>
             </div>
+
+            <!-- Apply discount code (§7.2 — comes out of Senu's platform fee; payouts never reduced) -->
+            <div class="ob-field" style="margin:12px 0 0">
+              <label>Apply discount code</label>
+              <div style="display:flex;gap:8px;align-items:center">
+                <div class="ob-input mono" style="flex:1;justify-content:space-between">
+                  SIDIRA20
+                  <span class="ob-discount-applied"><svg width="11" height="9" viewBox="0 0 11 9" style="vertical-align:-1px"><path d="M1 4.5L4 7.5 10 1" stroke="#4f4a43" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> 20% off applied</span>
+                </div>
+              </div>
+            </div>
+
             <div class="ob-pay" style="margin-top:10px">
               <div class="ob-pay-row"><span class="k">× 200 target</span><span class="v mono">—</span></div>
-              <div class="ob-pay-row total"><span class="k">Study budget</span><span class="v mono">₹20,000</span></div>
+              <div class="ob-pay-row"><span class="k">Discount (<span style="font-family:var(--senu-font-mono)">SIDIRA20</span> · 20%)</span><span class="v mono">− ₹4,000</span></div>
+              <div class="ob-pay-row total"><span class="k">Study budget</span><span class="v mono"><s style="color:#8c867c;text-decoration-thickness:1px">₹20,000</s> ₹16,000</span></div>
             </div>
             <div class="ob-note" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px">
               <span>Held against your balance</span>
-              <span class="mono tnum" style="color:#1A1714">₹1,20,000 → ₹1,00,000</span>
+              <span class="mono tnum" style="color:#1A1714">₹1,20,000 → ₹1,04,000</span>
             </div>
+            <div class="ob-note" style="margin-top:10px">Discount applies to Senu's platform fee — participant payouts are never reduced.</div>
             <button class="ob-launch">Fund &amp; launch study</button>
-            <div class="ob-note" style="margin-top:10px">Illustrative — pricing gated. Balance after launch: ₹1,00,000.</div>
+            <div class="ob-note" style="margin-top:10px">Illustrative — pricing gated. Balance after launch: ₹1,04,000.</div>
           </div>
         </section>
 
@@ -1926,10 +1951,13 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           </tbody>
         </table>
 
-        <div class="payload">{ "participant": "anon_a7f2", "study": "split_the_loot", "arm": "B",
-  "demo_bucket": "TN/eng/2nd-yr",
-  "behavioral": { "offer": 40, "accept": true, "rt_ms": [1840,2210,990,3120,1755] },
-  "quality": { "attn_pass": true, "rt_floor_pass": true }, "pii": "stripped" }</div>
+        <div class="ob-helper" style="margin-bottom:6px">Senu exports its <b>panel layer</b> — verified subjects + demographics + quality + arm, keyed by a <b>token</b> you join to your own gameplay (join model). Gameplay stays yours; <span style="font-family:var(--senu-font-mono);font-size:10px">"behavioral"</span> appears only if you opt into capture mode.</div>
+        <div class="payload">{ "token": "snu_a7f2c9", "study": "split_the_loot", "arm": "B",
+  "demographics": { "college_type": "eng", "year": 2, "city": "chennai", "lang": "en" },
+  "verified_unique": true,
+  "quality": { "time_on_task_s": 291, "attn_pass": true, "rt_floor_pass": true, "device_unique": true },
+  "payout": "paid", "consent": "dpdp_v1", "pii": "stripped"
+  // join your gameplay via token · "behavioral": {…} only in capture mode }</div>
       </main>
 
       <!-- RIGHT FRAUD DRAWER -->
@@ -2041,6 +2069,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           <div class="rail-item">Payouts &amp; fraud <span class="ct">1,140</span></div>
           <div class="rail-item">Participants <span class="ct">312</span></div>
           <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item">Discount codes <span class="ct">2</span></div>
         </div>
         <div class="rail-group">
           <h4>Note</h4>
@@ -2129,6 +2158,7 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
           <div class="rail-item active">Payouts &amp; fraud <span class="ct">1,140</span></div>
           <div class="rail-item">Participants <span class="ct">312</span></div>
           <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item">Discount codes <span class="ct">2</span></div>
         </div>
         <div class="rail-group">
           <h4>Filter · status</h4>
@@ -2244,7 +2274,69 @@ table.completions tr:hover td { background: rgba(0,0,0,0.015); }
   </div>
 </div>
 
-<div class="board-section-label" style="margin-bottom:0">Two surfaces, two logins, three ledgers. <b style="color:#e9e4dc">Customer portal (Sidira)</b> = wallet · studies · fund &amp; launch · own-data export. <b style="color:#e9e4dc">Platform admin (Senu)</b> = revenue · payouts &amp; fraud. Sidira pays · Senu earns the spread · participants get paid.</div>
+<!-- G · DISCOUNT CODES — Senu platform admin (§7.2 / §7) -->
+<div class="board-section-label" style="margin-top:8px">G · Discount codes — Senu's platform-admin manager (fixed or %, comes out of Senu's fee — never the payout)</div>
+<div class="desktop-wrap" style="padding-bottom:20px">
+  <div class="desktop">
+    <div class="desktop-bar">
+      <span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+      <span class="url">admin.senulabs.ai/discounts · Senu</span>
+    </div>
+    <div class="admin" style="grid-template-columns: 232px 1fr; min-height: 0;">
+      <aside class="admin-rail">
+        <div class="admin-brand">
+          <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#1A1714" stroke-width="1.4"/><circle cx="8" cy="8" r="2" fill="#1A1714"/><rect x="11.5" y="1.4" width="1.6" height="3.4" rx="0.8" fill="#C8FF3D" transform="rotate(34 12 3)"/></svg>
+          Senu Platform
+          <span class="admin-live"><span class="live-dot"></span>LIVE</span>
+        </div>
+        <div class="rail-group">
+          <h4>Platform admin</h4>
+          <div class="rail-item">Revenue</div>
+          <div class="rail-item">Payouts &amp; fraud <span class="ct">1,140</span></div>
+          <div class="rail-item">Participants <span class="ct">312</span></div>
+          <div class="rail-item">Customers <span class="ct">1</span></div>
+          <div class="rail-item active">Discount codes <span class="ct">2</span></div>
+        </div>
+        <div class="rail-group">
+          <h4>Note</h4>
+          <div class="rail-filter" style="color:#8c867c;font-family:var(--senu-font-mono);font-size:11px;line-height:1.5;display:block">A discount reduces the cost charged to the customer — it comes out of Senu's platform fee. Participant payouts are never discounted.</div>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main-head">
+          <div class="admin-h1">Discount codes <span class="sub">2 active · applied at Review, fund &amp; launch</span></div>
+          <button class="btn-export"><span class="arrow">+</span> New code</button>
+        </div>
+        <table class="completions">
+          <thead>
+            <tr><th>code</th><th>type</th><th>value</th><th>scope</th><th>expiry</th><th>uses</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">SIDIRA20</td>
+              <td>%</td>
+              <td>20%</td>
+              <td>Sidira</td>
+              <td>2026-12-31</td>
+              <td>3/∞</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--senu-font-display);font-weight:600">LAUNCH500</td>
+              <td>Fixed</td>
+              <td>₹500</td>
+              <td>All</td>
+              <td>—</td>
+              <td>12</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ob-note" style="margin-top:14px">Illustrative — pricing gated. Each code is a <b>fixed amount</b> or a <b>percentage</b>, with optional scope (per-customer), expiry, and usage cap. Applied by the customer while designing a study; nets against Senu revenue. The customer never sees this manager.</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="board-section-label" style="margin-bottom:0">Two surfaces, two logins, three ledgers. <b style="color:#e9e4dc">Customer portal (Sidira)</b> = wallet · studies · fund &amp; launch · own-data export. <b style="color:#e9e4dc">Platform admin (Senu)</b> = revenue · payouts &amp; fraud · discount codes. Sidira pays · Senu earns the spread · participants get paid.</div>
 
 <div class="foot-note">
   Self-contained mock · no build step · Anek Tamil + Martian Mono via Google Fonts · payout seal animates on load, <code>↻ replay</code> re-stamps · honors <code>prefers-reduced-motion</code>.<br>
