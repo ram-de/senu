@@ -275,13 +275,18 @@ table.t .disp { font-family: var(--senu-font-display); font-weight: 600; }
 }
 .s-paid { color: var(--senu-payout); }
 .s-paid .status-dot { background: var(--senu-payout); }
-.s-processing, .s-created, .s-approved { color: var(--senu-warn); }
-.s-processing .status-dot, .s-created .status-dot, .s-approved .status-dot { background: var(--senu-warn); }
+/* held (build #7): a withheld effort-bonus is INK/AMBER — NOT confirmed money, so
+   NEVER payout-green (§9). It groups with the in-flight warn states. */
+.s-processing, .s-created, .s-approved, .s-held { color: var(--senu-warn); }
+.s-processing .status-dot, .s-created .status-dot, .s-approved .status-dot, .s-held .status-dot { background: var(--senu-warn); }
 .s-failed, .s-reversed { color: var(--senu-error); }
 .s-failed .status-dot, .s-reversed .status-dot { background: var(--senu-error); }
 
 /* a row that needs manual resolution (failed / reversed) — surfaced prominently */
 tr.unresolved td { background: rgba(200, 54, 42, 0.05); }
+/* a withheld bonus row needing operator action (build #7) — amber, never red/green */
+tr.withheld td { background: rgba(199, 122, 18, 0.06); }
+.chip.held { background: rgba(199, 122, 18, 0.12); color: var(--senu-warn); }
 
 /* fraud / quality chips */
 .chip {

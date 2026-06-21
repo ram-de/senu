@@ -21,6 +21,13 @@ export const createStudySchema = z
     taskUrl: z.string().trim().url("taskUrl must be a URL"),
     // Rupees on the wire (the form shows ₹); converted to paise below.
     priceRupees: z.number().positive("price must be positive"),
+    // The discretionary effort-bonus in rupees (build #7). Optional — omitted/0
+    // ⇒ base-only study. Auto-released on a clean completion; withheld for review
+    // on a flagged one.
+    bonusRupees: z
+      .number()
+      .nonnegative("bonus must be zero or positive")
+      .optional(),
     armField: z.string().trim().min(1).optional(),
     armValues: z.array(z.string().trim().min(1)).optional(),
     minTimeS: z.number().int().nonnegative().default(0),
@@ -64,6 +71,8 @@ export function toCreateStudyInput(body: CreateStudyBody): CreateStudyInput {
     // rupeesToPaise validates + rounds to a safe integer Paise; the study row
     // stores paise as bigint (A3), so widen the validated number.
     pricePaise: BigInt(rupeesToPaise(body.priceRupees)),
+    // Build #7: effort-bonus in paise (0 ⇒ base-only). Same paise discipline (A3).
+    bonusPaise: BigInt(rupeesToPaise(body.bonusRupees ?? 0)),
     armField: isExperiment ? (body.armField ?? null) : null,
     armValues: isExperiment ? (body.armValues ?? null) : null,
     minTimeS: body.minTimeS,

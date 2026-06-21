@@ -112,6 +112,10 @@ const en: Dict = {
   earnings_empty: "No earnings yet — finish a task and it shows here.",
   earnings_on_its_way: "on its way",
   earnings_available: "Available balance",
+  // build #7: the effort-bonus leg in the passbook (ink until it settles, §9)
+  earnings_bonus: "Effort bonus",
+  earnings_bonus_held: "pending review",
+  earnings_bonus_on_its_way: "bonus on its way",
   // generic
   back: "Back",
   loading: "Please wait…",
@@ -207,6 +211,9 @@ const ta: Dict = {
   earnings_empty: "இன்னும் வருமானம் இல்லை — ஒரு பணியை முடித்தால் இங்கே தெரியும்.",
   earnings_on_its_way: "வந்துகொண்டிருக்கிறது",
   earnings_available: "கிடைக்கும் இருப்பு",
+  earnings_bonus: "முயற்சி போனஸ்",
+  earnings_bonus_held: "பரிசீலனையில்",
+  earnings_bonus_on_its_way: "போனஸ் வந்துகொண்டிருக்கிறது",
   back: "பின்",
   loading: "காத்திருக்கவும்…",
   error_generic: "ஏதோ தவறு. மீண்டும் முயற்சிக்கவும்.",

@@ -1,5 +1,6 @@
 import {
   applyCompletion,
+  shouldAutoReleaseBonus,
   verifyCompletion,
   type ApplyCompletionDeps,
   type LedgerAccountIds,
@@ -21,8 +22,14 @@ export const SIGNATURE_HEADER = "x-senu-signature";
 export interface CompletionHandlerDeps {
   verify: VerifyCompletionDeps;
   apply: ApplyCompletionDeps;
-  /** Per-completion payout amount in integer paise. */
+  /** The BASE per-completion payout in integer paise (study `pricePaise`). */
   amountPaise: bigint;
+  /**
+   * The discretionary EFFORT-BONUS in integer paise (build #7, study
+   * `bonusPaise`). 0/absent ⇒ no bonus leg. A clean + quality-ok completion
+   * auto-releases it; a borderline one withholds it to the operator queue.
+   */
+  bonusPaise?: bigint;
   /** Ledger account ids for the cost txn. */
   accounts: LedgerAccountIds;
   now?: () => Date;
@@ -80,10 +87,19 @@ export async function handleCompletion(
     return { status: 422, body: { ok: false, reason: verified.reason } };
   }
 
+  // Build #7: pay THIS study's base + effort-bonus. The per-study amounts flow
+  // through verify (`normalized.basePaise/bonusPaise`); the env amounts are only
+  // a fallback for fakes/tests that omit study economics. The bonus auto-releases
+  // on a clean + quality-ok completion (scales to many completions — no operator
+  // in the clean path); a borderline one is withheld to the operator queue.
+  const basePaise = verified.normalized.basePaise ?? deps.amountPaise;
+  const bonusPaise = verified.normalized.bonusPaise ?? deps.bonusPaise ?? 0n;
   const result = await applyCompletion(
     {
       normalized: verified.normalized,
-      amountPaise: deps.amountPaise,
+      basePaise,
+      bonusPaise,
+      bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
       accounts: deps.accounts,
     },
     deps.apply,
@@ -104,6 +120,11 @@ export async function handleCompletion(
       payoutId: result.payout.id,
       payoutState: result.payout.state,
       payoutCreated: result.payoutCreated,
+      // Build #7: the effort-bonus leg (null when the study has no bonus). State
+      // is `created` when auto-released, `held` when withheld for review.
+      bonusPayoutId: result.bonusPayout?.id ?? null,
+      bonusState: result.bonusPayout?.state ?? null,
+      bonusReleased: result.bonusReleased,
     },
   };
 }

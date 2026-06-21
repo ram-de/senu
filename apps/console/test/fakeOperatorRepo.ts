@@ -9,8 +9,9 @@ import type {
   PayoutsByState,
   StudyListRow,
   StudyStats,
+  WithheldBonusRow,
 } from "@senu/db";
-import type { FraudKind, LedgerBook, PayoutState } from "@senu/core";
+import type { FraudKind, LedgerBook, PayoutLeg, PayoutState } from "@senu/core";
 
 /**
  * In-memory OperatorRepo (build #5 tests). Implements the SAME aggregation rules
@@ -41,6 +42,8 @@ export interface FakePayout {
   participantId: string;
   amountPaise: bigint;
   state: PayoutState;
+  /** Build #7: `base` (auto-released price) or `bonus` (gated). Default base. */
+  leg?: PayoutLeg;
   utr: string | null;
   providerRef: string | null;
   createdAt: Date;
@@ -153,10 +156,16 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
       let totalPaid = 0n;
       let outstanding = 0n;
       for (const s of ps) {
+        // `held` bonuses have no ledger backing (build #7) — excluded from money
+        // totals (mirrors operatorRepo.ts).
+        if (s.state === "held") continue;
         if (s.state === "paid") totalPaid += s.amountPaise;
         else outstanding += s.amountPaise;
       }
-      const totalCost = ps.reduce((a, s) => a + s.amountPaise, 0n);
+      const totalCost = ps.reduce(
+        (a, s) => (s.state === "held" ? a : a + s.amountPaise),
+        0n,
+      );
       return {
         completions,
         liveIssued,
@@ -184,6 +193,7 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
             participantId: p.participantId,
             amountPaise: p.amountPaise,
             state: p.state,
+            leg: p.leg ?? "base",
             utr: p.utr,
             providerRef: p.providerRef,
             createdAt: p.createdAt,
@@ -196,7 +206,9 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
         .sort((a, b) => b.verifiedAt.getTime() - a.verifiedAt.getTime())
         .slice(0, limit)
         .map((c) => {
-          const p = state.payouts.find((x) => x.completionId === c.id);
+          const legs = state.payouts.filter((x) => x.completionId === c.id);
+          const base = legs.find((x) => (x.leg ?? "base") === "base");
+          const bonus = legs.find((x) => x.leg === "bonus");
           return {
             id: c.id,
             studyId: c.studyId,
@@ -206,10 +218,39 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
             durationS: c.durationS,
             attentionPass: c.attentionPass,
             verifiedAt: c.verifiedAt,
-            payoutState: p?.state ?? null,
-            amountPaise: p?.amountPaise ?? null,
+            payoutState: base?.state ?? null,
+            amountPaise: base?.amountPaise ?? null,
+            bonusState: bonus?.state ?? null,
+            bonusPaise: bonus?.amountPaise ?? null,
           };
         });
+    },
+    async listWithheldBonuses(limit = 200): Promise<WithheldBonusRow[]> {
+      const held = state.payouts.filter(
+        (p) => p.leg === "bonus" && p.state === "held",
+      );
+      return held
+        .map((p) => {
+          const c = state.completions.find((x) => x.id === p.completionId);
+          const base = state.payouts.find(
+            (x) =>
+              x.completionId === p.completionId && (x.leg ?? "base") === "base",
+          );
+          return {
+            payoutId: p.id,
+            completionId: p.completionId,
+            studyId: c?.studyId ?? "?",
+            studyName: c ? studyName(c.studyId) : "?",
+            attemptToken: c?.token ?? "?",
+            participantId: p.participantId,
+            bonusPaise: p.amountPaise,
+            baseState: base?.state ?? null,
+            basePaise: base?.amountPaise ?? null,
+            verifiedAt: c?.verifiedAt ?? new Date(0),
+          };
+        })
+        .sort((a, b) => b.verifiedAt.getTime() - a.verifiedAt.getTime())
+        .slice(0, limit);
     },
     async listFraudFlags(limit = 200): Promise<FraudFlagRow[]> {
       return [...state.fraud]
@@ -247,6 +288,8 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
           let totalPaid = 0n;
           let outstanding = 0n;
           for (const p of ps) {
+            // `held` bonuses have no ledger backing (build #7) — excluded.
+            if (p.state === "held") continue;
             totalCost += p.amountPaise;
             if (p.state === "paid") totalPaid += p.amountPaise;
             else outstanding += p.amountPaise;

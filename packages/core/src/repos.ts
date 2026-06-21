@@ -15,11 +15,23 @@ export type LedgerBook = "cash" | "payout" | "cost";
 export type LedgerDirection = "debit" | "credit";
 export type PayoutState =
   | "created"
+  // `held` (build #7) — a withheld effort-bonus leg awaiting operator action.
+  // No cost/liability recognized, no provider call, no cash leg until released.
+  | "held"
   | "approved"
   | "processing"
   | "paid"
   | "failed"
   | "reversed";
+
+/**
+ * Which leg of a completion's payout a row is (build #7). The `base` leg is the
+ * study's `pricePaise`, auto-released on a clean completion as today. The `bonus`
+ * leg is the discretionary effort-bonus (`bonusPaise`): auto-released alongside
+ * the base on a clean + quality-ok completion, but WITHHELD in `held` when the
+ * completion is flagged — only an operator `Approve bonus` releases it.
+ */
+export type PayoutLeg = "base" | "bonus";
 export type FraudKind =
   | "too_fast"
   | "attention_fail"
@@ -38,6 +50,15 @@ export interface StudyRecord {
   minTimeS: number;
   /** The HMAC secret material itself (resolved from `hmacSecretRef` upstream). */
   hmacSecret: string;
+  /**
+   * The study's BASE payout in integer paise (build #7). Optional so in-memory
+   * verify fakes may omit it; when present it is the source of truth for the
+   * completion's base amount (the env amount is only a fallback).
+   */
+  pricePaise?: bigint;
+  /** The study's discretionary EFFORT-BONUS in integer paise (build #7). 0/absent
+   * ⇒ base-only. Source of truth for the bonus leg (env is only a fallback). */
+  bonusPaise?: bigint;
 }
 
 export interface AttemptRecord {
@@ -62,6 +83,8 @@ export interface PayoutRecord {
   participantId: string;
   amountPaise: bigint;
   state: PayoutState;
+  /** `base` (auto-released price) or `bonus` (gated effort-bonus). Build #7. */
+  leg: PayoutLeg;
   utr: string | null;
   idempotencyKey: string;
   /** The provider-side payout id once `createPayout` has run; null before. */
@@ -162,6 +185,14 @@ export interface EnqueuePayoutInput {
   participantId: string;
   amountPaise: bigint;
   idempotencyKey: string;
+  /** Which leg this payout is (build #7). Defaults to `base` when omitted. */
+  leg?: PayoutLeg;
+  /**
+   * Initial state (build #7). A withheld effort-bonus is inserted directly in
+   * `held` (no ledger backing, no enqueue) until an operator approves it; the
+   * base leg and an auto-released bonus use the default `created`.
+   */
+  state?: Extract<PayoutState, "created" | "held">;
 }
 
 /**
@@ -224,6 +255,18 @@ export interface CompletionServiceDeps {
 // Payout state-machine persistence (build #4 — the money-OUT engine)
 // ---------------------------------------------------------------------------
 
+/**
+ * Cost-recognition ledger accounts (build #7 bonus release). Recognizing the
+ * bonus cost+liability mirrors `applyCompletion`'s completion-cost txn: debit
+ * `cost` (expense up), credit `payout` (we now owe the participant the bonus).
+ * Posted ONLY when a held bonus is released `held → created`, and REVERSED when a
+ * still-unsettled bonus is re-held — never for a bonus that already settled.
+ */
+export interface CostAccountIds {
+  cost: string;
+  payout: string;
+}
+
 /** Settlement ledger accounts the payout state machine posts against (A4). */
 export interface SettlementAccountIds {
   /**
@@ -251,6 +294,12 @@ export interface PayoutStore {
   getById(payoutId: string): Promise<PayoutRecord | null>;
   /** Read a payout by its provider-side ref (the webhook references this). */
   getByProviderRef(providerRef: string): Promise<PayoutRecord | null>;
+  /**
+   * Read the BONUS-leg payout for a completion, or null if none exists (build
+   * #7). The operator actions resolve the held/created bonus from the completion
+   * the console shows.
+   */
+  getBonusByCompletion(completionId: string): Promise<PayoutRecord | null>;
   /**
    * Advance `created → processing` and persist the provider ref. A no-op (returns
    * false) if the row is not in `created` (idempotent / state guard) — so two

@@ -212,7 +212,10 @@ export function createFakeCompletionDeps(opts: FakeCompletionOptions = {}): {
             completionId: input.completionId,
             participantId: input.participantId,
             amountPaise: input.amountPaise,
-            state: "created",
+            // Build #7: honor the leg + the requested initial state (a withheld
+            // bonus is inserted directly in `held`).
+            state: input.state ?? "created",
+            leg: input.leg ?? "base",
             utr: null,
             idempotencyKey: input.idempotencyKey,
           };

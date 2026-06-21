@@ -873,6 +873,12 @@ input.input::placeholder { color: #a39a8d; }
 }
 .tape-row .amt.pending { color: var(--senu-ink-muted); }
 
+/* build #7: the effort-bonus sub-row sits indented under its base completion. It
+   is muted ink while held/in-flight — NEVER payout-green until it settles (§9). */
+.tape-row.bonus-row { padding-top: 4px; padding-bottom: 12px; padding-left: 40px; }
+.tape-row.bonus-row + .tape-row { border-top: 1px solid var(--senu-hairline); }
+.tape-row.bonus-row .meta .t { color: var(--senu-ink-muted); font-weight: 500; }
+
 /* persistent balance bar — confirmed money only, so payout-green is honest here */
 .balance-bar {
   display: flex;

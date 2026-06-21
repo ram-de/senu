@@ -43,6 +43,12 @@ function inMemoryStore(seed: PayoutRecord[]): {
       for (const r of rows.values()) if (r.providerRef === ref) return { ...r };
       return null;
     },
+    async getBonusByCompletion(completionId) {
+      for (const r of rows.values()) {
+        if (r.completionId === completionId && r.leg === "bonus") return { ...r };
+      }
+      return null;
+    },
     async markProcessing(id, providerRef) {
       const r = rows.get(id);
       if (!r || r.state !== "created") return false;
@@ -98,6 +104,7 @@ function row(over: Partial<PayoutRecord> = {}): PayoutRecord {
     participantId: "part1",
     amountPaise: AMOUNT,
     state: "processing",
+    leg: "base",
     utr: null,
     idempotencyKey: "tok1",
     providerRef: "pout_RZP_1",

@@ -12,6 +12,7 @@ import {
 import type {
   FraudKind,
   LedgerBook,
+  PayoutLeg,
   PayoutState,
   StudyMode,
 } from "@senu/core";
@@ -57,6 +58,8 @@ export interface CreateStudyInput {
   mode: StudyMode;
   taskUrl: string;
   pricePaise: bigint;
+  /** Effort-bonus in paise (build #7); 0 ⇒ base-only study. */
+  bonusPaise: bigint;
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
@@ -106,6 +109,8 @@ export interface PayoutRow {
   participantId: string;
   amountPaise: bigint;
   state: PayoutState;
+  /** Build #7: `base` (auto-released price) or `bonus` (gated effort-bonus). */
+  leg: PayoutLeg;
   utr: string | null;
   providerRef: string | null;
   createdAt: Date;
@@ -121,8 +126,16 @@ export interface CompletionRow {
   durationS: number;
   attentionPass: boolean;
   verifiedAt: Date;
+  /** The BASE payout state + amount (the auto-released completion price). */
   payoutState: PayoutState | null;
   amountPaise: bigint | null;
+  /**
+   * The EFFORT-BONUS leg (build #7), or null when the study has no bonus. The
+   * operator panel renders held/review bonuses in ink/amber and only ever turns
+   * a bonus payout-green once it actually settles (`paid`, §9).
+   */
+  bonusState: PayoutState | null;
+  bonusPaise: bigint | null;
 }
 
 export interface FraudFlagRow {
@@ -133,6 +146,22 @@ export interface FraudFlagRow {
   attemptToken: string;
   studyId: string;
   studyName: string;
+}
+
+/** A withheld (`held`) effort-bonus needing operator action (build #7). */
+export interface WithheldBonusRow {
+  payoutId: string;
+  completionId: string;
+  studyId: string;
+  studyName: string;
+  attemptToken: string;
+  participantId: string;
+  /** The withheld bonus amount in paise — INK/AMBER, never payout-green (§9). */
+  bonusPaise: bigint;
+  /** The base leg's state, so the panel shows "base paid · bonus held". */
+  baseState: PayoutState | null;
+  basePaise: bigint | null;
+  verifiedAt: Date;
 }
 
 export interface LedgerBookBalance {
@@ -169,6 +198,8 @@ export interface OperatorRepo {
   }): Promise<PayoutRow[]>;
   listRecentCompletions(limit?: number): Promise<CompletionRow[]>;
   listFraudFlags(limit?: number): Promise<FraudFlagRow[]>;
+  /** Withheld (`held`) effort-bonuses awaiting operator action (build #7). */
+  listWithheldBonuses(limit?: number): Promise<WithheldBonusRow[]>;
   getMoneyView(): Promise<MoneyView>;
 }
 
@@ -178,6 +209,13 @@ export interface OperatorRepo {
 
 /** A payout is "settled" only in `paid`; everything else is still owed. */
 const SETTLED: PayoutState = "paid";
+/**
+ * A `held` effort-bonus (build #7) has NO ledger backing — its cost+liability is
+ * recognized only when an operator approves it. It is therefore excluded from
+ * recognized-cost / outstanding-liability money totals (it still shows in the
+ * per-state breakdown for visibility).
+ */
+const HELD: PayoutState = "held";
 /** The terminal-but-unsettled states that need manual operator resolution. */
 export const UNRESOLVED_PAYOUT_STATES: readonly PayoutState[] = [
   "failed",
@@ -251,6 +289,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
           mode: input.mode,
           taskUrl: input.taskUrl,
           pricePaise: input.pricePaise,
+          bonusPaise: input.bonusPaise,
           armField: input.armField,
           armValues: input.armValues,
           minTimeS: input.minTimeS,
@@ -296,14 +335,22 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
       let totalPaid = 0n;
       let outstanding = 0n;
       for (const s of byState) {
+        // A `held` bonus (build #7) has NO ledger backing — its cost+liability
+        // is recognized only on operator approval. So it is neither paid nor an
+        // outstanding liability; it is excluded from the money totals (it still
+        // appears in `payoutsByState` for visibility).
+        if (s.state === HELD) continue;
         if (s.state === SETTLED) totalPaid += s.amountPaise;
         else outstanding += s.amountPaise;
       }
 
-      // Cost = Σ payout amounts ever recognized (one COST txn per completion
-      // credits the payout liability for the completion's price). The total
-      // across all states is the cost recognized.
-      const totalCost = byState.reduce((acc, s) => acc + s.amountPaise, 0n);
+      // Cost = Σ payout amounts ever RECOGNIZED. Every state except `held` posted
+      // a cost txn that credited the payout liability; `held` recognized nothing,
+      // so it is excluded from recognized cost.
+      const totalCost = byState.reduce(
+        (acc, s) => (s.state === HELD ? acc : acc + s.amountPaise),
+        0n,
+      );
 
       return {
         completions: Number(completionCount),
@@ -326,6 +373,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
           participantId: payouts.participantId,
           amountPaise: payouts.amountPaise,
           state: payouts.state,
+          leg: payouts.leg,
           utr: payouts.utr,
           providerRef: payouts.providerRef,
           createdAt: payouts.createdAt,
@@ -350,6 +398,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         participantId: r.participantId,
         amountPaise: r.amountPaise,
         state: r.state as PayoutState,
+        leg: r.leg as PayoutLeg,
         utr: r.utr,
         providerRef: r.providerRef,
         createdAt: r.createdAt,
@@ -358,6 +407,8 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
     },
 
     async listRecentCompletions(limit = 100) {
+      // BASE leg scoped to `leg='base'` (build #7) so the two legs don't double
+      // the row; the bonus leg is looked up separately and merged in.
       const rows = await db
         .select({
           id: completions.id,
@@ -373,21 +424,100 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         })
         .from(completions)
         .innerJoin(studies, eq(completions.studyId, studies.id))
-        .leftJoin(payouts, eq(payouts.completionId, completions.id))
+        .leftJoin(
+          payouts,
+          and(
+            eq(payouts.completionId, completions.id),
+            eq(payouts.leg, "base"),
+          ),
+        )
         .orderBy(desc(completions.verifiedAt))
         .limit(limit);
-      return rows.map((r) => ({
-        id: r.id,
-        studyId: r.studyId,
-        studyName: r.studyName,
-        attemptToken: r.attemptToken,
-        arm: r.arm,
-        durationS: r.durationS,
-        attentionPass: r.attentionPass,
-        verifiedAt: r.verifiedAt,
-        payoutState: (r.payoutState as PayoutState | null) ?? null,
-        amountPaise: r.amountPaise ?? null,
-      }));
+
+      const bonusRows = await db
+        .select({
+          completionId: payouts.completionId,
+          state: payouts.state,
+          amountPaise: payouts.amountPaise,
+        })
+        .from(payouts)
+        .where(eq(payouts.leg, "bonus"));
+      const bonusByCompletion = new Map(
+        bonusRows.map((b) => [
+          b.completionId,
+          { state: b.state as PayoutState, amountPaise: b.amountPaise },
+        ]),
+      );
+
+      return rows.map((r) => {
+        const bonus = bonusByCompletion.get(r.id);
+        return {
+          id: r.id,
+          studyId: r.studyId,
+          studyName: r.studyName,
+          attemptToken: r.attemptToken,
+          arm: r.arm,
+          durationS: r.durationS,
+          attentionPass: r.attentionPass,
+          verifiedAt: r.verifiedAt,
+          payoutState: (r.payoutState as PayoutState | null) ?? null,
+          amountPaise: r.amountPaise ?? null,
+          bonusState: bonus?.state ?? null,
+          bonusPaise: bonus?.amountPaise ?? null,
+        };
+      });
+    },
+
+    async listWithheldBonuses(limit = 200) {
+      const heldRows = await db
+        .select({
+          payoutId: payouts.id,
+          completionId: payouts.completionId,
+          participantId: payouts.participantId,
+          bonusPaise: payouts.amountPaise,
+          studyId: completions.studyId,
+          studyName: studies.name,
+          attemptToken: completions.token,
+          verifiedAt: completions.verifiedAt,
+        })
+        .from(payouts)
+        .innerJoin(completions, eq(payouts.completionId, completions.id))
+        .innerJoin(studies, eq(completions.studyId, studies.id))
+        .where(and(eq(payouts.leg, "bonus"), eq(payouts.state, "held")))
+        .orderBy(desc(completions.verifiedAt))
+        .limit(limit);
+
+      // The base leg's state per completion (so the panel reads "base · bonus").
+      const baseRows = await db
+        .select({
+          completionId: payouts.completionId,
+          state: payouts.state,
+          amountPaise: payouts.amountPaise,
+        })
+        .from(payouts)
+        .where(eq(payouts.leg, "base"));
+      const baseByCompletion = new Map(
+        baseRows.map((b) => [
+          b.completionId,
+          { state: b.state as PayoutState, amountPaise: b.amountPaise },
+        ]),
+      );
+
+      return heldRows.map((r) => {
+        const base = baseByCompletion.get(r.completionId);
+        return {
+          payoutId: r.payoutId,
+          completionId: r.completionId,
+          studyId: r.studyId,
+          studyName: r.studyName,
+          attemptToken: r.attemptToken,
+          participantId: r.participantId,
+          bonusPaise: r.bonusPaise,
+          baseState: base?.state ?? null,
+          basePaise: base?.amountPaise ?? null,
+          verifiedAt: r.verifiedAt,
+        };
+      });
     },
 
     async listFraudFlags(limit = 200) {
@@ -480,6 +610,8 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         let outstanding = 0n;
         for (const g of grouped) {
           if (g.studyId !== s.id) continue;
+          // Exclude `held` bonuses — no ledger backing (build #7).
+          if ((g.state as PayoutState) === HELD) continue;
           const amt = BigInt(g.amountPaise);
           totalCost += amt;
           if ((g.state as PayoutState) === SETTLED) totalPaid += amt;

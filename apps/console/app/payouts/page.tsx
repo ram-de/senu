@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 const ALL_STATES: PayoutState[] = [
   "created",
+  "held",
   "approved",
   "processing",
   "paid",
@@ -119,6 +120,7 @@ export default async function PayoutsPage() {
             <thead>
               <tr>
                 <th>study</th>
+                <th>leg</th>
                 <th>participant</th>
                 <th>state</th>
                 <th className="num">amount</th>
@@ -131,12 +133,17 @@ export default async function PayoutsPage() {
               {payouts.map((p) => (
                 <tr key={p.id} className={isUnresolved(p.state) ? "unresolved" : ""}>
                   <td className="disp">{p.studyName}</td>
+                  <td>
+                    <span className={"chip " + (p.leg === "bonus" ? "flag" : "clean")}>
+                      {p.leg}
+                    </span>
+                  </td>
                   <td>{p.participantId.slice(0, 10)}</td>
                   <td>
                     <StatusPill state={p.state} />
                   </td>
                   <td className="num">
-                    {/* paid is the only payout-green amount */}
+                    {/* paid is the only payout-green amount (§9); held bonus = amber */}
                     <span className={p.state === "paid" ? "s-paid" : ""}>
                       {rupees(p.amountPaise)}
                     </span>

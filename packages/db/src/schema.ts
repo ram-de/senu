@@ -37,13 +37,26 @@ export const ledgerDirectionEnum = pgEnum("ledger_direction", [
 ]);
 
 export const payoutStateEnum = pgEnum("payout_state", [
+  // `held` (build #7) — the withheld effort-bonus leg: the bonus is OWED-IF-
+  // APPROVED but its cost/liability is NOT yet recognized and NO provider call
+  // has been made. A held payout posts NO ledger entry (it may never be owed);
+  // only an operator `Approve bonus` releases it `held → created`, recognizing
+  // the bonus cost+liability at THAT point and enqueuing it like any payout.
   "created",
+  "held",
   "approved",
   "processing",
   "paid",
   "failed",
   "reversed",
 ]);
+
+// A payout's leg (build #7). Every completion's BASE payout auto-releases on a
+// clean verify (as today); the EFFORT-BONUS payout is a distinct, separately-
+// gated leg (DESIGN §7.1 ₹30 base + up to ₹20 bonus). `leg` distinguishes the
+// two payout rows that can exist for one completion. Default `base` is safe on
+// the existing single-payout rows.
+export const payoutLegEnum = pgEnum("payout_leg", ["base", "bonus"]);
 
 export const fraudKindEnum = pgEnum("fraud_kind", [
   "too_fast",
@@ -132,6 +145,16 @@ export const studies = pgTable("studies", {
   // this study (DESIGN §7.2). Phase 1 reads this onto the completion webhook's
   // `amountPaise` and the task-list reward chip; never a float (money.ts A3).
   pricePaise: bigint("price_paise", { mode: "bigint" }).notNull(),
+  // The discretionary EFFORT-BONUS in integer paise (build #7, DESIGN §7.1: ₹30
+  // base + up to ₹20 bonus). `price_paise` keeps its existing meaning — the BASE
+  // payout that auto-releases on a clean completion — and `bonus_paise` is the
+  // additional, separately-gated leg. NOT NULL DEFAULT 0 is safe on the existing
+  // non-empty `studies` table: every current study reads as base-only (no bonus)
+  // until an operator sets one. A clean + quality-ok completion auto-releases the
+  // bonus too; a flagged one withholds it to the operator queue.
+  bonusPaise: bigint("bonus_paise", { mode: "bigint" })
+    .notNull()
+    .default(sql`0`),
   // For experiments: the declared arm field name in the completion payload and
   // the allowed set Senu validates against (DESIGN §7.3 / §8.1). Null for
   // data_collection studies.
@@ -288,6 +311,11 @@ export const payouts = pgTable(
       .references(() => participants.id),
     amountPaise: bigint("amount_paise", { mode: "bigint" }).notNull(),
     state: payoutStateEnum("state").notNull().default("created"),
+    // Which leg of the completion's payout this row is (build #7). `base` is the
+    // auto-released completion price; `bonus` is the gated effort-bonus leg, which
+    // may sit in `held` until an operator approves it. Default `base` is safe on
+    // existing single-leg rows.
+    leg: payoutLegEnum("leg").notNull().default("base"),
     utr: text("utr"),
     // The RazorpayX provider-side payout id, set when the state machine advances
     // `created → processing` (build #4). Null until the provider has created the
@@ -304,7 +332,47 @@ export const payouts = pgTable(
   },
   // The reconciler sweeps by state (`created` with no providerRef, `processing`
   // to poll), so index it for those scans (build #6 durable backbone).
-  (t) => [index("payouts_state_idx").on(t.state)],
+  (t) => [
+    index("payouts_state_idx").on(t.state),
+    // At most ONE payout per (completion, leg) — a second base or bonus payout
+    // for the same completion is a DB error, not a double-pay (build #7). The
+    // bonus leg is also keyed by `<token>:bonus` on idempotency_key, so the
+    // approve/auto-release path is idempotent at both seams.
+    uniqueIndex("payouts_completion_leg_idx").on(t.completionId, t.leg),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Bonus review audit (build #7) — every operator Approve-bonus / Re-flag action
+// ---------------------------------------------------------------------------
+
+// An immutable audit trail for the two operator actions on a completion's
+// effort-bonus (DESIGN §7.1 manual review). `approve_bonus` releases a held
+// bonus (held → created, settles like any payout); `reflag` pushes a clean
+// completion back to the queue, HOLDING the (unpaid) bonus and recording a
+// review — it never claws back already-`paid` base money (Phase-1 boundary).
+export const bonusReviewActionEnum = pgEnum("bonus_review_action", [
+  "approve_bonus",
+  "reflag",
+]);
+
+export const bonusReviews = pgTable(
+  "bonus_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    completionId: uuid("completion_id")
+      .notNull()
+      .references(() => completions.id),
+    action: bonusReviewActionEnum("action").notNull(),
+    // The operator who took the action (the build-#5 operator session subject).
+    operator: text("operator").notNull(),
+    // Optional free-text note (why re-flagged / approved).
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("bonus_reviews_completion_idx").on(t.completionId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -344,3 +412,5 @@ export type LedgerBalance = typeof ledgerBalances.$inferSelect;
 export type Payout = typeof payouts.$inferSelect;
 export type NewPayout = typeof payouts.$inferInsert;
 export type FraudFlag = typeof fraudFlags.$inferSelect;
+export type BonusReview = typeof bonusReviews.$inferSelect;
+export type NewBonusReview = typeof bonusReviews.$inferInsert;

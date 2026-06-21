@@ -31,6 +31,10 @@ interface CompletionState {
 interface CompletionDepsOptions {
   /** Force the UNIQUE(participant_id, study_id) violation (P0-2). */
   duplicateParticipantStudy?: Set<string>;
+  /** Per-study economics carried on the study record (build #7 P1a): when set,
+   * verify normalizes them and the handler pays the STUDY's base/bonus, not env. */
+  studyPricePaise?: bigint;
+  studyBonusPaise?: bigint;
 }
 
 // One transactional money-mutation store (P0-1): writes go to a staging copy
@@ -71,7 +75,8 @@ function fakeCompletionDeps(
             completionId: input.completionId,
             participantId: input.participantId,
             amountPaise: input.amountPaise,
-            state: "created",
+            state: input.state ?? "created",
+            leg: input.leg ?? "base",
             utr: null,
             idempotencyKey: input.idempotencyKey,
           };
@@ -158,6 +163,14 @@ function buildDeps(opts: CompletionDepsOptions = {}): {
     armValues: null,
     minTimeS: 30,
     hmacSecret: SECRET,
+    // Build #7 P1a: when the test supplies per-study economics, the completion
+    // must pay THESE (via verify→normalized), not the env fallback.
+    ...(opts.studyPricePaise !== undefined
+      ? { pricePaise: opts.studyPricePaise }
+      : {}),
+    ...(opts.studyBonusPaise !== undefined
+      ? { bonusPaise: opts.studyBonusPaise }
+      : {}),
   };
   const attempt: AttemptRecord = {
     id: "attempt_1",
@@ -206,6 +219,31 @@ function validBody(token = "senu_tok_1") {
 // --- tests ----------------------------------------------------------------
 
 describe("POST /api/complete (handler)", () => {
+  it("pays the STUDY's base + effort-bonus (build #7 P1a) even when the env bonus is unset", async () => {
+    // The study carries ₹50 base + ₹20 bonus; deps.bonusPaise (env) is unset.
+    // Pre-fix this produced NO bonus row (env-driven); now it must create the
+    // bonus leg at the study's amount.
+    const { deps, state } = buildDeps({
+      studyPricePaise: 5000n,
+      studyBonusPaise: 2000n,
+    });
+    const { rawBody, signature } = validBody();
+
+    const res = await handleCompletion({ rawBody, signature }, deps);
+
+    expect(res.status).toBe(200);
+    expect((res.body as { bonusPayoutId: string | null }).bonusPayoutId).not
+      .toBeNull();
+    expect((res.body as { bonusState: string | null }).bonusState).toBe(
+      "created",
+    );
+    // Two payout legs: base at 5000, bonus at the study's 2000 (not env).
+    const amounts = [...state.payoutsByKey.values()]
+      .map((p) => p.amountPaise)
+      .sort((a, b) => Number(a - b));
+    expect(amounts).toEqual([2000n, 5000n]);
+  });
+
   it("returns 200, writes a completion, and enqueues a payout for a valid request", async () => {
     const { deps, state, queue } = buildDeps();
     const { rawBody, signature } = validBody();

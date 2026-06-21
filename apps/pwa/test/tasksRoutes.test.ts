@@ -231,6 +231,7 @@ describe("GET /api/earnings", () => {
         verifiedAt: new Date(),
         payoutState: "paid",
         utr: "UTR1",
+        bonus: null,
       },
       {
         completionId: "c2",
@@ -239,6 +240,7 @@ describe("GET /api/earnings", () => {
         verifiedAt: new Date(),
         payoutState: "created",
         utr: null,
+        bonus: null,
       },
     ]);
     const res = await earningsGet();

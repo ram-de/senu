@@ -8,6 +8,7 @@ export { createVerifyDeps } from "./repos/verifyDeps.js";
 export { createOtpStore } from "./repos/otpStore.js";
 export { createOnboardStore } from "./repos/onboardStore.js";
 export { createTaskStore } from "./repos/taskStore.js";
+export { createBonusReviewStore } from "./repos/bonusReviewStore.js";
 export {
   createOperatorRepo,
   UNRESOLVED_PAYOUT_STATES,
@@ -19,6 +20,7 @@ export {
   type PayoutRow,
   type CompletionRow,
   type FraudFlagRow,
+  type WithheldBonusRow,
   type LedgerBookBalance,
   type MoneyView,
 } from "./repos/operatorRepo.js";
@@ -27,6 +29,7 @@ export {
   DEMO_STUDY_NAME,
   DEMO_HMAC_SECRET_REF,
   DEMO_PRICE_PAISE,
+  DEMO_BONUS_PAISE,
   LEDGER_ACCOUNT_SEEDS,
   type SeedResult,
 } from "./seed.js";

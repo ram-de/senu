@@ -237,7 +237,10 @@ export function createTaskStore(
         );
       if (!attempt) return null;
 
-      // The completion (if any) carries the price; the payout carries the state.
+      // The completion (if any) carries the price; the BASE payout carries the
+      // state the seal reads. Scope to `leg='base'` so the bonus leg (build #7)
+      // doesn't surface here — the seal confirms the base; the bonus rides the
+      // passbook with its own honest state.
       const [row] = await db
         .select({
           completionId: completions.id,
@@ -245,7 +248,13 @@ export function createTaskStore(
           payoutState: payouts.state,
         })
         .from(completions)
-        .leftJoin(payouts, eq(payouts.completionId, completions.id))
+        .leftJoin(
+          payouts,
+          and(
+            eq(payouts.completionId, completions.id),
+            eq(payouts.leg, "base"),
+          ),
+        )
         .where(eq(completions.attemptId, attempt.id))
         .limit(1);
 
@@ -336,6 +345,8 @@ export function createTaskStore(
 
     // --- EarningsStore ---------------------------------------------------
     async listEarnings(participantId): Promise<EarningEntry[]> {
+      // The BASE leg is the headline amount per completion (build #7). Scope the
+      // payout join to `leg='base'` so the two legs don't double the row.
       const rows = await db
         .select({
           completionId: completions.id,
@@ -347,19 +358,55 @@ export function createTaskStore(
         })
         .from(completions)
         .innerJoin(studies, eq(completions.studyId, studies.id))
-        .leftJoin(payouts, eq(payouts.completionId, completions.id))
+        .leftJoin(
+          payouts,
+          and(
+            eq(payouts.completionId, completions.id),
+            eq(payouts.leg, "base"),
+          ),
+        )
         .where(eq(completions.participantId, participantId))
         .orderBy(desc(completions.verifiedAt));
+
+      // The BONUS leg per completion (build #7), surfaced honestly alongside the
+      // base. A held/created/processing bonus is NOT confirmed money (ink, never
+      // green); only a `paid` bonus may render payout-green (§9).
+      const bonusRows = await db
+        .select({
+          completionId: payouts.completionId,
+          amountPaise: payouts.amountPaise,
+          payoutState: payouts.state,
+          utr: payouts.utr,
+        })
+        .from(payouts)
+        .innerJoin(completions, eq(payouts.completionId, completions.id))
+        .where(
+          and(
+            eq(completions.participantId, participantId),
+            eq(payouts.leg, "bonus"),
+          ),
+        );
+      const bonusByCompletion = new Map(
+        bonusRows.map((b) => [
+          b.completionId,
+          {
+            amountPaise: b.amountPaise,
+            payoutState: b.payoutState,
+            utr: b.utr,
+          },
+        ]),
+      );
 
       return rows.map((r) => ({
         completionId: r.completionId,
         studyTitle: r.studyTitle,
-        // A completion always has a payout (applyCompletion creates one in the
-        // same txn); fall back to 0 defensively if a row is mid-write.
+        // A completion always has a base payout (applyCompletion creates one in
+        // the same txn); fall back to 0 defensively if a row is mid-write.
         amountPaise: r.amountPaise ?? 0n,
         verifiedAt: r.verifiedAt,
         payoutState: r.payoutState ?? null,
         utr: r.utr,
+        bonus: bonusByCompletion.get(r.completionId) ?? null,
       }));
     },
   };

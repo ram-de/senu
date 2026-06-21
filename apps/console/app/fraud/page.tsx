@@ -2,7 +2,9 @@ import type { FraudKind } from "@senu/core";
 import { requireOperator } from "../../lib/auth";
 import { operatorRepo } from "../../lib/stores";
 import { ConsoleShell } from "../../components/ConsoleShell";
-import { clock, isoDate } from "../../lib/format";
+import { BonusActions } from "../../components/BonusActions";
+import { StatusPill } from "../../components/StatusPill";
+import { rupees, clock, isoDate } from "../../lib/format";
 
 // Fraud / quality queue (build #5, #11 surface): fraud_flags joined to attempt +
 // study — too_fast / attention_fail / device_dup / phone_dup / vpa_dup /
@@ -21,17 +23,85 @@ const KIND_LABEL: Record<FraudKind, { label: string; cls: string; icon: string }
 
 export default async function FraudPage() {
   await requireOperator();
-  const flags = await operatorRepo().listFraudFlags(200);
+  const repo = operatorRepo();
+  const [flags, withheld] = await Promise.all([
+    repo.listFraudFlags(200),
+    repo.listWithheldBonuses(200),
+  ]);
 
   const counts = new Map<FraudKind, number>();
   for (const f of flags) counts.set(f.kind, (counts.get(f.kind) ?? 0) + 1);
+
+  const withheldPaise = withheld.reduce((a, w) => a + w.bonusPaise, 0n);
 
   return (
     <ConsoleShell
       active="/fraud"
       title="Fraud / quality"
-      sub={`${flags.length} flags · review queue`}
+      sub={`${flags.length} flags · ${withheld.length} withheld bonus(es)`}
     >
+      {/* PROMINENT: withheld effort-bonuses needing an operator decision (#7). */}
+      {withheld.length > 0 && (
+        <>
+          <div className="section-label" style={{ color: "var(--senu-warn)" }}>
+            ⏸ Withheld bonuses · {withheld.length} · {rupees(withheldPaise)} held
+            (NOT paid)
+          </div>
+          <div className="note">
+            These completions passed the auto-checks but their{" "}
+            <strong>effort-bonus is held</strong> for review (build #7). The base
+            already paid; the bonus is amber, <strong>never green</strong>, until
+            you <strong>Approve</strong> it and it settles (§9). Approving releases
+            the bonus to the payout state machine; nothing is paid twice.
+          </div>
+          <div className="t-wrap" style={{ marginBottom: 18 }}>
+            <table className="t">
+              <thead>
+                <tr>
+                  <th>study</th>
+                  <th>attempt token</th>
+                  <th>participant</th>
+                  <th>base</th>
+                  <th className="num">base ₹</th>
+                  <th className="num">bonus ₹ (held)</th>
+                  <th>actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {withheld.map((w) => (
+                  <tr key={w.payoutId} className="withheld">
+                    <td className="disp">{w.studyName}</td>
+                    <td style={{ color: "var(--senu-ink-faint)" }}>
+                      {w.attemptToken.slice(0, 14)}…
+                    </td>
+                    <td>{w.participantId.slice(0, 10)}</td>
+                    <td>
+                      <StatusPill state={w.baseState} />
+                    </td>
+                    <td className="num">
+                      <span className={w.baseState === "paid" ? "s-paid" : ""}>
+                        {rupees(w.basePaise)}
+                      </span>
+                    </td>
+                    <td className="num">
+                      {/* held bonus — amber, never payout-green (§9) */}
+                      <span className="s-held">{rupees(w.bonusPaise)}</span>
+                    </td>
+                    <td>
+                      <BonusActions
+                        completionId={w.completionId}
+                        canApprove
+                        canReflag={false}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
       <div className="kpi-strip">
         {(Object.keys(KIND_LABEL) as FraudKind[]).map((k) => (
           <div className="kpi" key={k}>

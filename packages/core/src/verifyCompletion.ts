@@ -77,6 +77,28 @@ export interface NormalizedCompletion {
   /** Device fingerprint from the runner, denormalized onto the completion row
    * so `isDeviceSeen` can join on it (P0-2/P1-4). Null when not supplied. */
   deviceFingerprint: string | null;
+  /**
+   * BORDERLINE-quality signal for the effort-bonus gate (build #7). A completion
+   * reaching this point has already PASSED every HARD gate (attention, duration
+   * floor, dedup, dup-device/phone/vpa) — those REJECT and never produce a row.
+   * `borderline` marks a completion that passed the hard gates but carries a
+   * softer doubt, so its bonus is WITHHELD for operator review while the base
+   * still pays.
+   *
+   * TODO(#zscore): the design mock gates this on a response-time z-score, which
+   * does not exist in the data model today (no per-study response-time
+   * distribution is captured). Until that signal lands, there is no soft
+   * borderline signal at verify time, so this is always `false` — every clean
+   * completion auto-releases its bonus, and the WITHHELD path is reached via the
+   * operator `Re-flag` action (which holds an already-released bonus). Do NOT
+   * invent a threshold here; wire the z-score when the distribution is captured.
+   */
+  borderline: boolean;
+  /** The study's BASE payout in paise (build #7), when the study carries it —
+   * the per-study source of truth for the completion's base amount. */
+  basePaise?: bigint;
+  /** The study's EFFORT-BONUS in paise (build #7), when the study carries it. */
+  bonusPaise?: bigint;
 }
 
 export interface VerifySuccess {
@@ -233,6 +255,29 @@ export async function verifyCompletion(
       payloadChecksum: body.payload_checksum,
       rawPayload: body.payload,
       deviceFingerprint: body.device_fingerprint ?? null,
+      // No soft borderline signal exists at verify time yet (z-score TODO above);
+      // a completion that cleared every hard gate is clean → auto-release bonus.
+      borderline: false,
+      // Per-study economics (build #7): the completion pays THIS study's base +
+      // bonus. Undefined when a (test) study record omits them → handler falls
+      // back to the env amounts.
+      ...(study.pricePaise !== undefined ? { basePaise: study.pricePaise } : {}),
+      ...(study.bonusPaise !== undefined ? { bonusPaise: study.bonusPaise } : {}),
     },
   };
+}
+
+/**
+ * The effort-bonus AUTO-RELEASE predicate (build #7). The bonus auto-releases
+ * (no operator action needed — scales to 200×N completions) when the completion
+ * is clean + quality-ok: it cleared every hard gate (attention pass + duration
+ * floor + no fraud flag — all enforced by `verifyCompletion`) AND carries no
+ * borderline doubt. A `borderline` completion withholds the bonus to the operator
+ * while the base still auto-pays. See `NormalizedCompletion.borderline` for the
+ * z-score TODO that will make `borderline` non-trivial.
+ */
+export function shouldAutoReleaseBonus(
+  normalized: NormalizedCompletion,
+): boolean {
+  return normalized.attentionPass && !normalized.borderline;
 }

@@ -1,5 +1,6 @@
 import { postInTx } from "./ledger.js";
 import type {
+  CostAccountIds,
   PayoutRecord,
   PayoutState,
   PayoutStore,
@@ -256,4 +257,142 @@ export async function reconcilePayouts(
   }
 
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Effort-bonus operator actions (build #7) — Approve bonus + Re-flag
+// ---------------------------------------------------------------------------
+
+export interface BonusActionDeps {
+  payouts: PayoutStore;
+  /** cost + payout-liability accounts to recognize / un-recognize the bonus. */
+  accounts: CostAccountIds;
+}
+
+export type ReleaseBonusOutcome =
+  | { status: "released"; payout: PayoutRecord }
+  | {
+      status: "noop";
+      reason: "not_found" | "not_bonus" | "already_released";
+      state?: PayoutState;
+    };
+
+/**
+ * APPROVE BONUS (operator action). Releases a `held` effort-bonus `held → created`
+ * and recognizes its cost+liability in the SAME transaction (debit cost, credit
+ * payout liability) — exactly the cost txn `applyCompletion` posts for a leg it
+ * auto-releases. Recognizing the liability HERE (not at completion) is the ledger
+ * correctness rule (A4): a held bonus may never be owed, so it carries NO ledger
+ * backing until approval. After release the payout is a normal `created` row with
+ * no provider ref — the durable reconciler (build #6) sweeps it to `processing`
+ * and it settles like any payout. No cash leg is posted until it actually `paid`s.
+ *
+ * IDEMPOTENT (real money): only a `held` bonus is released. A bonus already in
+ * `created`/`processing`/`paid` (a double-approve, or an already-auto-released
+ * leg) is a clean no-op — the cost liability is recognized exactly once, so the
+ * bonus can never be double-recognized or double-paid.
+ */
+export async function releaseBonus(
+  payoutId: string,
+  deps: BonusActionDeps,
+): Promise<ReleaseBonusOutcome> {
+  return deps.payouts.transition(payoutId, async (current, tx) => {
+    if (!current) {
+      return { status: "noop", reason: "not_found" } as ReleaseBonusOutcome;
+    }
+    if (current.leg !== "bonus") {
+      return { status: "noop", reason: "not_bonus", state: current.state };
+    }
+    // Only a HELD bonus is releasable. Anything else is already recognized /
+    // in-flight / settled ⇒ no-op (never double-recognize the liability).
+    if (current.state !== "held") {
+      return {
+        status: "noop",
+        reason: "already_released",
+        state: current.state,
+      };
+    }
+
+    // Recognize the bonus cost+liability now (mirrors applyCompletion's cost
+    // txn). Σdebits == Σcredits by construction; no cash leg (money hasn't moved).
+    await postInTx(tx, {
+      kind: "bonus_cost",
+      ref: current.idempotencyKey,
+      legs: [
+        { accountId: deps.accounts.cost, direction: "debit", amountPaise: current.amountPaise },
+        { accountId: deps.accounts.payout, direction: "credit", amountPaise: current.amountPaise },
+      ],
+    });
+    await tx.setState(payoutId, "created", null);
+    return { status: "released", payout: { ...current, state: "created" } };
+  });
+}
+
+export type ReflagBonusOutcome =
+  | { status: "held"; from: PayoutState; reversedLiability: boolean }
+  | {
+      status: "noop";
+      reason: "not_found" | "not_bonus" | "already_in_flight";
+      state?: PayoutState;
+    };
+
+/**
+ * RE-FLAG (operator action). Takes a completion the auto-checks passed and pushes
+ * its effort-bonus back to the review queue by HOLDING the bonus. The caller also
+ * records a `reflag` review + (optionally) a fraud flag so the completion surfaces
+ * in the queue; this function owns only the bonus payout's money state.
+ *
+ * NO-CLAWBACK BOUNDARY (Phase 1): re-flag never reverses SETTLED money. It only
+ * holds a bonus that has not yet been sent to the provider:
+ *  - `held`    — already withheld ⇒ no-op-ish (stays held), no ledger change.
+ *  - `created` — auto-released (liability recognized) but NOT yet processed: we
+ *                pull it back to `held` AND REVERSE the recognized bonus
+ *                liability (debit payout, credit cost) — no cash ever moved, so
+ *                un-recognizing it is honest and keeps Σdebits == Σcredits.
+ *  - `processing`/`paid`/`failed`/`reversed` — the bonus already left for the
+ *    provider (or settled): we CANNOT hold it (no-clawback). Returns
+ *    `already_in_flight`; the review is still recorded by the caller for audit.
+ *
+ * The BASE leg is never touched here — a participant who did the work keeps their
+ * base pay; re-flag only gates the discretionary bonus.
+ */
+export async function reflagBonus(
+  payoutId: string,
+  deps: BonusActionDeps,
+): Promise<ReflagBonusOutcome> {
+  return deps.payouts.transition(payoutId, async (current, tx) => {
+    if (!current) {
+      return { status: "noop", reason: "not_found" } as ReflagBonusOutcome;
+    }
+    if (current.leg !== "bonus") {
+      return { status: "noop", reason: "not_bonus", state: current.state };
+    }
+
+    if (current.state === "held") {
+      // Already withheld — nothing to move, no ledger change.
+      return { status: "held", from: "held", reversedLiability: false };
+    }
+
+    if (current.state === "created") {
+      // Auto-released but unprocessed: reverse the recognized liability and hold.
+      await postInTx(tx, {
+        kind: "bonus_cost_reversal",
+        ref: current.idempotencyKey,
+        legs: [
+          { accountId: deps.accounts.payout, direction: "debit", amountPaise: current.amountPaise },
+          { accountId: deps.accounts.cost, direction: "credit", amountPaise: current.amountPaise },
+        ],
+      });
+      await tx.setState(payoutId, "held", null);
+      return { status: "held", from: "created", reversedLiability: true };
+    }
+
+    // processing / paid / failed / reversed — already sent to the provider or
+    // settled. No-clawback: we never un-pay. The caller still records the review.
+    return {
+      status: "noop",
+      reason: "already_in_flight",
+      state: current.state,
+    };
+  });
 }

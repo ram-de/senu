@@ -39,6 +39,10 @@ export function createVerifyDeps(
         armValues: row.armValues ?? null,
         minTimeS: row.minTimeS,
         hmacSecret: resolveSecret(row.hmacSecretRef),
+        // Build #7: per-study economics flow through verify so the completion
+        // pays the STUDY's base + bonus, not a global env amount.
+        pricePaise: row.pricePaise,
+        bonusPaise: row.bonusPaise,
       };
     },
 

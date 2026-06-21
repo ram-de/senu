@@ -40,6 +40,20 @@ export async function GET(): Promise<Response> {
       payoutState: e.payoutState,
       confirmed: isPaid(e.payoutState),
       utr: e.utr,
+      // Build #7: the effort-bonus leg, honestly. `confirmed` (payout-green
+      // eligible, §9) is ONLY true when the bonus actually settled (`paid`); a
+      // held/created/processing bonus is ink, never green. `held` reads "pending
+      // review", a released-but-unpaid bonus reads "on its way".
+      bonus: e.bonus
+        ? {
+            amountPaise: Number(e.bonus.amountPaise),
+            amountFormatted: formatPaise(Number(e.bonus.amountPaise)),
+            payoutState: e.bonus.payoutState,
+            confirmed: isPaid(e.bonus.payoutState),
+            held: e.bonus.payoutState === "held",
+            utr: e.bonus.utr,
+          }
+        : null,
     })),
   });
 }

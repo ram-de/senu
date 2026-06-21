@@ -1,4 +1,5 @@
 import { DEFAULT_TOKEN_TTL_MS, issueAttemptToken } from "./tokens.js";
+import type { PayoutState } from "./repos.js";
 
 /**
  * Start a task — issue a one-time attempt token (ARCHITECTURE.md A1 / sequencing
@@ -259,14 +260,8 @@ export interface AttemptStatusView {
   completed: boolean;
   /** Per-completion payout amount in paise once a completion exists. */
   amountPaise: bigint | null;
-  payoutState:
-    | "created"
-    | "approved"
-    | "processing"
-    | "paid"
-    | "failed"
-    | "reversed"
-    | null;
+  /** The BASE payout state (the bonus is a separate leg, surfaced in earnings). */
+  payoutState: PayoutState | null;
 }
 
 export interface TaskStatusStore {
@@ -333,13 +328,34 @@ export async function listAvailableTasks(
 // Earnings / passbook read model (DESIGN §6 component 4 + §9 payout-green rule)
 // ---------------------------------------------------------------------------
 
-/** One paid/pending entry in the passbook tape. */
+/** One paid/pending entry in the passbook tape. The BASE leg is the headline
+ * amount; the effort-bonus (build #7) rides alongside as its own honest state. */
 export interface EarningEntry {
   completionId: string;
   studyTitle: string;
+  /** The BASE payout amount in paise (the study price). */
   amountPaise: bigint;
   verifiedAt: Date;
+  /** The BASE payout state. Only `paid` is payout-green eligible (§9). */
   payoutState: AttemptStatusView["payoutState"];
+  utr: string | null;
+  /**
+   * The EFFORT-BONUS leg (build #7), or null when the study has no bonus. A
+   * held/created/processing bonus is NOT confirmed money — it stays in ink until
+   * it actually settles (`paid` with a UTR), never payout-green (§9).
+   */
+  bonus: EarningBonus | null;
+}
+
+/** The effort-bonus slice of an earning entry (build #7). */
+export interface EarningBonus {
+  amountPaise: bigint;
+  /**
+   * `held`     — withheld for operator review (ink/amber, never green).
+   * `created`/`processing` — released, on its way (ink, "pending").
+   * `paid`     — settled with a UTR — the ONLY bonus state allowed payout-green.
+   */
+  payoutState: PayoutState;
   utr: string | null;
 }
 
@@ -374,8 +390,19 @@ export async function getEarnings(
   let totalEarned = 0n;
   let totalConfirmed = 0n;
   for (const e of entries) {
+    // BASE is always owed once verified — it counts toward earned (ink) and,
+    // when `paid`, toward confirmed (the ONLY green figure, §9).
     totalEarned += e.amountPaise;
     if (isPaid(e.payoutState)) totalConfirmed += e.amountPaise;
+
+    // The effort-bonus (build #7): a HELD bonus is not yet owed (it may never be
+    // paid), so it is EXCLUDED from "earned" — it shows separately as pending
+    // review, never as money you've earned. A released bonus (created/processing)
+    // is owed → counts toward earned (ink). Only a `paid` bonus is confirmed.
+    if (e.bonus && e.bonus.payoutState !== "held") {
+      totalEarned += e.bonus.amountPaise;
+      if (isPaid(e.bonus.payoutState)) totalConfirmed += e.bonus.amountPaise;
+    }
   }
   return {
     entries,
