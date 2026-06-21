@@ -50,7 +50,14 @@ domain (senu.in / senu.app) deferred to later.
   declared `arm` field (values A,B) defined at design time; Senu validates + tags. Mock
   arms block fixed: one URL + declared arm field, not two identical-URL rows.
 - Open Q: billing currency / FX (USD billing vs ₹ payouts). Spec §10.
-- In flight: logo agent (af6d…) + mock agent (a6ee…). Then final consolidated review.
+- DONE + self-verified (renders read myself, not agent-reported):
+  - Logo de-limed (0 #C8FF3D in design/brand/); all-maroon Se•nu, Option A.
+  - Mock: discount frame G + Review apply (payout/compliance untouched), Mode-A
+    one-URL + declared arm field, export = panel layer (token/demo/quality/arm).
+    17 frames; 0 lime on participant, 0 maroon on desktop.
+  - Committed: logo, mock, DESIGN v1.5 §7.4, PLAN North Star, #9/#20/#21/#22.
+- AWAITING founder greenlight → then /plan-eng-review → ticket refine → build (loop).
+- Open Q still parked: billing currency / FX (§10).
 
 ## Decisions locked (gate round 2)
 - Logo = English-primary "Se•nu" (Tamil செ•நு secondary). DESIGN.md §1.1.
