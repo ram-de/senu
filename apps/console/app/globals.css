@@ -1,0 +1,408 @@
+/* Senu operator console — "The Festival Ledger", platform-admin surface.
+ * Tokens + component rules transcribed from design/system/tokens.css and the
+ * ADMIN frames in design/mock/index.html.
+ *
+ * Surface rules honored (DESIGN.md §1/§2/§6/§7/§9):
+ *  - Dense, utilitarian, desktop. Near-monochrome ink on warm paper.
+ *  - LIME (#C8FF3D) is the live/active accent — ALLOWED here (and only here):
+ *    the live-dot, the active rail-item inset, the export arrow. Never a fill.
+ *  - Business money (cost / spend / outstanding liability) renders in INK, not
+ *    payout-green. Payout-green (#1B7A4B) is reserved for confirmed `paid`
+ *    participant money ONLY.
+ *  - Hairline / inset depth — NO drop-shadows on admin chrome or tables.
+ *  - Martian Mono + tnum on every cell, token, amount, count. 4px radius, no pills.
+ *  - NO maroon-as-fill on admin (refuse list §9). */
+
+:root {
+  --senu-bg: #FBF9F4;
+  --senu-surface: #FFFFFF;
+  --senu-surface-sunk: #F1EEE6;
+  --senu-ink: #1A1714;
+  --senu-ink-muted: #6B6358;
+  --senu-ink-faint: #8c867c;
+  --senu-hairline: rgba(26, 23, 20, 0.10);
+  --senu-rail-bg: #F6F5F2;
+
+  /* business money = INK; payout-green = confirmed participant money only */
+  --senu-payout: #1B7A4B;
+  --senu-error: #C8362A;
+  --senu-warn: #C77A12;
+  /* Sidira handshake — live/active accent, admin only */
+  --senu-lime: #C8FF3D;
+
+  --senu-font-display: "Anek Latin", "Anek Tamil", system-ui, sans-serif;
+  --senu-font-mono: "Martian Mono", ui-monospace, "SFMono-Regular", monospace;
+  --senu-tnum: "tnum" 1;
+
+  --senu-r-admin: 4px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--senu-bg);
+  color: var(--senu-ink);
+  font-family: var(--senu-font-display);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration: none; }
+
+.tnum { font-feature-settings: var(--senu-tnum); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--senu-font-mono); font-feature-settings: var(--senu-tnum); }
+
+/* ---------- shell: rail + main ---------- */
+.console {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+}
+
+.rail {
+  border-right: 1px solid var(--senu-hairline);
+  background: var(--senu-rail-bg);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--senu-font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--senu-ink);
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+.rail-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  color: #4f4a43;
+}
+.live-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--senu-lime);
+  box-shadow: 0 0 0 3px rgba(200, 255, 61, 0.25);
+}
+.rail-group-label {
+  font-family: var(--senu-font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+  margin: 14px 0 4px;
+  padding: 0 10px;
+}
+.rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--senu-r-admin);
+  font-size: 13px;
+  color: #3a352f;
+  border: 1px solid transparent;
+}
+.rail-item:hover { background: rgba(0, 0, 0, 0.025); }
+.rail-item.active {
+  background: #fff;
+  border: 1px solid var(--senu-hairline);
+  color: var(--senu-ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--senu-lime);
+}
+.rail-item .ct {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-size: 11px;
+  color: var(--senu-ink-faint);
+}
+.rail-foot {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--senu-hairline);
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  color: var(--senu-ink-faint);
+  line-height: 1.6;
+}
+.rail-foot form { margin-top: 8px; }
+
+/* ---------- main ---------- */
+.main { padding: 22px 28px; overflow: hidden; }
+.main-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.h1 {
+  font-family: var(--senu-font-display);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--senu-ink);
+}
+.h1 .sub {
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  color: var(--senu-ink-faint);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 400;
+  margin-left: 8px;
+}
+.section-label {
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+  margin: 22px 0 8px;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: #fff;
+  color: var(--senu-ink);
+  font-family: var(--senu-font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:hover { background: rgba(0, 0, 0, 0.02); }
+.btn .arrow { color: var(--senu-lime); }
+.btn-primary { border-color: var(--senu-ink); }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+
+/* ---------- KPI strip ---------- */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.kpi {
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: #fff;
+  padding: 12px 14px;
+}
+.kpi .k {
+  font-family: var(--senu-font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+}
+.kpi .v {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--senu-ink);          /* business money = INK */
+  margin-top: 4px;
+}
+.kpi .v.paid { color: var(--senu-payout); }   /* confirmed participant money only */
+.kpi .v.warn { color: var(--senu-warn); }
+.kpi .v.bad { color: var(--senu-error); }
+
+/* ---------- tables ---------- */
+.t-wrap {
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: #fff;
+  overflow: hidden;
+}
+table.t {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--senu-font-mono);
+  font-size: 12px;
+  font-feature-settings: var(--senu-tnum);
+}
+table.t th {
+  text-align: left;
+  padding: 9px 12px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+  font-weight: 500;
+  border-bottom: 1px solid var(--senu-hairline);
+  background: var(--senu-rail-bg);
+}
+table.t td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--senu-hairline);
+  color: var(--senu-ink);
+  white-space: nowrap;
+}
+table.t tr:last-child td { border-bottom: none; }
+table.t tr:hover td { background: rgba(0, 0, 0, 0.015); }
+table.t td.num { text-align: right; }
+table.t .disp { font-family: var(--senu-font-display); font-weight: 600; }
+
+/* ---------- status pills (payout state) ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+}
+.status-dot {
+  display: inline-block;
+  width: 7px; height: 7px; border-radius: 50%;
+}
+.s-paid { color: var(--senu-payout); }
+.s-paid .status-dot { background: var(--senu-payout); }
+.s-processing, .s-created, .s-approved { color: var(--senu-warn); }
+.s-processing .status-dot, .s-created .status-dot, .s-approved .status-dot { background: var(--senu-warn); }
+.s-failed, .s-reversed { color: var(--senu-error); }
+.s-failed .status-dot, .s-reversed .status-dot { background: var(--senu-error); }
+
+/* a row that needs manual resolution (failed / reversed) — surfaced prominently */
+tr.unresolved td { background: rgba(200, 54, 42, 0.05); }
+
+/* fraud / quality chips */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--senu-r-admin);
+  font-family: var(--senu-font-mono);
+  font-size: 10.5px;
+}
+.chip.clean { background: rgba(26, 23, 20, 0.05); color: #4f4a43; }
+.chip.flag { background: rgba(199, 122, 18, 0.12); color: var(--senu-warn); }
+.chip.dup { background: rgba(200, 54, 42, 0.10); color: var(--senu-error); }
+/* quality "pass" chip stays INK — §9 keeps green for confirmed money only, never
+   a non-money signal like an attention check. */
+.chip.pass { background: rgba(26, 23, 20, 0.05); color: #4f4a43; }
+
+/* ---------- forms (new study) ---------- */
+.form-card {
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: #fff;
+  padding: 18px 20px;
+  max-width: 640px;
+}
+.field { margin-bottom: 14px; }
+.field label {
+  display: block;
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+  margin-bottom: 5px;
+}
+.field input, .field select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: var(--senu-surface-sunk);
+  font-family: var(--senu-font-mono);
+  font-size: 13px;
+  color: var(--senu-ink);
+}
+.field input:focus, .field select:focus {
+  outline: none;
+  border-color: var(--senu-ink);
+  background: #fff;
+}
+.field .hint {
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  color: var(--senu-ink-faint);
+  margin-top: 4px;
+}
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-err {
+  border: 1px solid rgba(200, 54, 42, 0.4);
+  background: rgba(200, 54, 42, 0.06);
+  color: var(--senu-error);
+  border-radius: var(--senu-r-admin);
+  padding: 10px 12px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  margin-bottom: 14px;
+}
+
+/* ---------- note / helper ---------- */
+.note {
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+  line-height: 1.6;
+  margin: 6px 0 14px;
+}
+.note .tag {
+  background: rgba(26, 23, 20, 0.05);
+  border-radius: 2px;
+  padding: 2px 7px;
+  font-size: 10px;
+  color: #4f4a43;
+}
+
+/* ---------- empty state ---------- */
+.empty {
+  border: 1px dashed var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  padding: 28px;
+  text-align: center;
+  color: var(--senu-ink-faint);
+  font-family: var(--senu-font-mono);
+  font-size: 12px;
+}
+
+/* ---------- login ---------- */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.login-card {
+  width: 360px;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-admin);
+  background: #fff;
+  padding: 26px 24px;
+}
+.login-brand {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--senu-font-mono);
+  font-size: 13px; letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.login-sub {
+  font-family: var(--senu-font-mono);
+  font-size: 11px; color: var(--senu-ink-faint);
+  margin-bottom: 18px;
+}
+.login-card .btn { width: 100%; justify-content: center; margin-top: 4px; }

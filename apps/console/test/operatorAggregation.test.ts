@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import {
+  createFakeOperatorRepo,
+  emptyState,
+  type FakeState,
+} from "./fakeOperatorRepo.js";
+
+/**
+ * Aggregation contract the console pages depend on (build #5). The fake repo
+ * mirrors operatorRepo.ts's SQL arithmetic; these tests pin the numbers the
+ * study-stats, payouts, completions, fraud, and money pages render.
+ */
+
+function seed(): FakeState {
+  const s = emptyState();
+  const now = new Date("2026-06-21T09:00:00Z");
+  s.studies.push({
+    id: "study_1",
+    name: "Split the Loot",
+    title: "Split the Loot",
+    mode: "experiment",
+    taskUrl: "https://decisionlab.click/split-the-loot",
+    pricePaise: 5000n,
+    armField: "arm",
+    armValues: ["A", "B"],
+    minTimeS: 60,
+    hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
+    createdAt: now,
+  });
+  // 3 completions: one paid, one processing, one failed.
+  for (const [i, st] of (["paid", "processing", "failed"] as const).entries()) {
+    const cid = `c_${i}`;
+    s.completions.push({
+      id: cid,
+      studyId: "study_1",
+      token: `snu_tok_${i}`,
+      arm: i % 2 ? "B" : "A",
+      durationS: 280 + i,
+      attentionPass: true,
+      verifiedAt: new Date(now.getTime() + i * 1000),
+    });
+    s.payouts.push({
+      id: `p_${i}`,
+      completionId: cid,
+      participantId: `participant_${i}`,
+      amountPaise: 5000n,
+      state: st,
+      utr: st === "paid" ? `UTR-${i}` : null,
+      providerRef: st === "paid" ? `pout_${i}` : null,
+      createdAt: now,
+      updatedAt: new Date(now.getTime() + i * 1000),
+    });
+  }
+  // ledger balances (ink business money)
+  s.accounts.push(
+    { book: "cost", accountId: "a_cost", name: "Sidira study cost", amountPaise: 15000n },
+    { book: "payout", accountId: "a_pay", name: "Participant payout liability", amountPaise: 10000n },
+    { book: "cash", accountId: "a_cash", name: "RazorpayX cash / bank-out", amountPaise: -5000n },
+  );
+  // one fraud flag
+  s.fraud.push({
+    id: "f_1",
+    attemptId: "att_2",
+    attemptToken: "snu_tok_2",
+    studyId: "study_1",
+    kind: "device_dup",
+    createdAt: now,
+  });
+  return s;
+}
+
+describe("study stats aggregation", () => {
+  it("computes completions, payouts-by-state, cost, paid, outstanding", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const stats = await repo.getStudyStats("study_1");
+    expect(stats.completions).toBe(3);
+    expect(stats.totalCostPaise).toBe(15000n); // 3 × ₹50
+    expect(stats.totalPaidPaise).toBe(5000n); // only the paid one
+    // processing (5000) + failed (5000) = 10000 still owed
+    expect(stats.outstandingLiabilityPaise).toBe(10000n);
+    const states = Object.fromEntries(
+      stats.payoutsByState.map((p) => [p.state, p.count]),
+    );
+    expect(states).toEqual({ paid: 1, processing: 1, failed: 1 });
+  });
+});
+
+describe("payouts table + filter", () => {
+  it("lists all payouts newest-first and filters by state", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const all = await repo.listPayouts({ limit: 100 });
+    expect(all).toHaveLength(3);
+    expect(all[0]!.studyName).toBe("Split the Loot");
+
+    const failed = await repo.listPayouts({ states: ["failed", "reversed"] });
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.state).toBe("failed");
+    expect(failed[0]!.utr).toBeNull();
+  });
+});
+
+describe("completions monitor", () => {
+  it("joins payout state + amount onto each completion", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const rows = await repo.listRecentCompletions(10);
+    expect(rows).toHaveLength(3);
+    const paid = rows.find((r) => r.payoutState === "paid");
+    expect(paid?.amountPaise).toBe(5000n);
+    expect(paid?.attentionPass).toBe(true);
+  });
+});
+
+describe("fraud queue", () => {
+  it("lists fraud flags joined to attempt + study", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const flags = await repo.listFraudFlags(50);
+    expect(flags).toHaveLength(1);
+    expect(flags[0]!.kind).toBe("device_dup");
+    expect(flags[0]!.studyName).toBe("Split the Loot");
+    expect(flags[0]!.attemptToken).toBe("snu_tok_2");
+  });
+});
+
+describe("money / ledger view", () => {
+  it("sums ledger balances by book (ink business money) and per-study cost", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    const money = await repo.getMoneyView();
+    expect(money.byBook.cost).toBe(15000n);
+    expect(money.byBook.payout).toBe(10000n);
+    expect(money.byBook.cash).toBe(-5000n);
+    expect(money.perStudy).toHaveLength(1);
+    const s = money.perStudy[0]!;
+    expect(s.completions).toBe(3);
+    expect(s.totalCostPaise).toBe(15000n);
+    expect(s.totalPaidPaise).toBe(5000n);
+    expect(s.outstandingLiabilityPaise).toBe(10000n);
+  });
+});

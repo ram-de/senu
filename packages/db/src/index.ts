@@ -9,6 +9,20 @@ export { createOtpStore } from "./repos/otpStore.js";
 export { createOnboardStore } from "./repos/onboardStore.js";
 export { createTaskStore } from "./repos/taskStore.js";
 export {
+  createOperatorRepo,
+  UNRESOLVED_PAYOUT_STATES,
+  type OperatorRepo,
+  type StudyListRow,
+  type CreateStudyInput,
+  type StudyStats,
+  type PayoutsByState,
+  type PayoutRow,
+  type CompletionRow,
+  type FraudFlagRow,
+  type LedgerBookBalance,
+  type MoneyView,
+} from "./repos/operatorRepo.js";
+export {
   seedDemo,
   DEMO_STUDY_NAME,
   DEMO_HMAC_SECRET_REF,

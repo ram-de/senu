@@ -69,6 +69,19 @@ export function checksumPayload(payload: unknown): string {
 }
 
 /**
+ * Constant-time equality of two secrets (e.g. a presented operator token vs the
+ * configured one, build #5). Avoids a length/early-return timing oracle: unequal
+ * lengths short-circuit (the length itself is not the secret), equal lengths are
+ * compared with `timingSafeEqual`.
+ */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  if (ab.length !== bb.length) return false;
+  return timingSafeEqual(ab, bb);
+}
+
+/**
  * Salted SHA-256 hash for PII (phone / VPA) — A7. Never store raw PII; hash it
  * with the deployment salt before it touches the DB.
  */

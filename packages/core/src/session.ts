@@ -83,3 +83,59 @@ export async function verifySession(
 
 /** The cookie name for the participant session (httpOnly, set at the app edge). */
 export const SESSION_COOKIE = "senu_session";
+
+// ---------------------------------------------------------------------------
+// Operator session (build #5 — the internal admin console).
+//
+// The operator console (admin.senulabs.ai) is gated behind a SEPARATE signed
+// session from the participant one. It uses the SAME jose/HS256 pattern but a
+// DISTINCT audience (`senu-operator`), so a participant token can never satisfy
+// the operator gate and vice versa even if the same secret were reused. The
+// operator proves itself with a shared `OPERATOR_TOKEN`/password at /login; on
+// success the app mints this JWT into an httpOnly cookie.
+// ---------------------------------------------------------------------------
+
+const OPERATOR_AUDIENCE = "senu-operator";
+/** Operator sessions are short-lived; an operator re-auths cheaply. */
+export const OPERATOR_SESSION_TTL = "12h";
+
+export interface OperatorSessionClaims {
+  /** A stable label for the operator (Phase 1: a single shared "operator"). */
+  operator: string;
+}
+
+/** Sign an operator session JWT (HS256, audience `senu-operator`). */
+export async function signOperatorSession(
+  claims: OperatorSessionClaims,
+  secret: string,
+  ttl: string | number = OPERATOR_SESSION_TTL,
+): Promise<string> {
+  return new SignJWT({ operator: claims.operator })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(ISSUER)
+    .setAudience(OPERATOR_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(ttl)
+    .sign(key(secret));
+}
+
+/** Verify + decode an operator session JWT. Returns null on any failure. */
+export async function verifyOperatorSession(
+  token: string,
+  secret: string,
+): Promise<OperatorSessionClaims | null> {
+  try {
+    const { payload } = await jwtVerify(token, key(secret), {
+      issuer: ISSUER,
+      audience: OPERATOR_AUDIENCE,
+    });
+    const operator = payload.operator;
+    if (typeof operator !== "string" || operator.length === 0) return null;
+    return { operator };
+  } catch {
+    return null;
+  }
+}
+
+/** The cookie name for the operator session (httpOnly, set at the console edge). */
+export const OPERATOR_SESSION_COOKIE = "senu_operator";

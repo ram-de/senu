@@ -1,0 +1,126 @@
+import { notFound } from "next/navigation";
+import { requireOperator } from "../../../lib/auth";
+import { operatorRepo } from "../../../lib/stores";
+import { ConsoleShell } from "../../../components/ConsoleShell";
+import { StatusPill } from "../../../components/StatusPill";
+import { rupees } from "../../../lib/format";
+
+// Per-study detail + stats (build #5): completions count, payouts by state,
+// total cost/spend, outstanding liability. Operator-gated.
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export default async function StudyDetailPage({
+  params,
+}: {
+  params: Promise<{ studyId: string }>;
+}) {
+  await requireOperator();
+  const { studyId } = await params;
+  const repo = operatorRepo();
+
+  const study = await repo.getStudy(studyId);
+  if (!study) notFound();
+  const stats = await repo.getStudyStats(studyId);
+
+  return (
+    <ConsoleShell
+      active="/studies"
+      title={study.name}
+      sub={`${study.mode === "experiment" ? "experiment" : "data collection"} · ${rupees(study.pricePaise)}/completion`}
+      actions={
+        <a href="/studies" className="btn">
+          ← Studies
+        </a>
+      }
+    >
+      <div className="kpi-strip">
+        <div className="kpi">
+          <div className="k">Completions</div>
+          <div className="v tnum">{stats.completions}</div>
+        </div>
+        <div className="kpi">
+          <div className="k">Total cost</div>
+          {/* business money → INK */}
+          <div className="v tnum">{rupees(stats.totalCostPaise)}</div>
+        </div>
+        <div className="kpi">
+          <div className="k">Paid out</div>
+          {/* confirmed participant money → payout-green */}
+          <div className="v tnum paid">{rupees(stats.totalPaidPaise)}</div>
+        </div>
+        <div className="kpi">
+          <div className="k">Outstanding liability</div>
+          <div
+            className={
+              "v tnum" + (stats.outstandingLiabilityPaise > 0n ? " warn" : "")
+            }
+          >
+            {rupees(stats.outstandingLiabilityPaise)}
+          </div>
+        </div>
+      </div>
+
+      <div className="section-label">Payouts by state</div>
+      {stats.payoutsByState.length === 0 ? (
+        <div className="empty">No payouts for this study yet.</div>
+      ) : (
+        <div className="t-wrap">
+          <table className="t">
+            <thead>
+              <tr>
+                <th>state</th>
+                <th className="num">count</th>
+                <th className="num">amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.payoutsByState.map((p) => (
+                <tr key={p.state}>
+                  <td>
+                    <StatusPill state={p.state} />
+                  </td>
+                  <td className="num">{p.count}</td>
+                  <td className="num">
+                    {/* paid is the only payout-green row */}
+                    <span className={p.state === "paid" ? "s-paid" : ""}>
+                      {rupees(p.amountPaise)}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="section-label">Configuration</div>
+      <div className="t-wrap">
+        <table className="t">
+          <tbody>
+            <tr>
+              <th style={{ width: 180 }}>task URL</th>
+              <td>{study.taskUrl}</td>
+            </tr>
+            <tr>
+              <th>min time-on-task</th>
+              <td className="tnum">{study.minTimeS}s</td>
+            </tr>
+            <tr>
+              <th>arm field / values</th>
+              <td>
+                {study.mode === "experiment"
+                  ? `${study.armField ?? "—"} → ${(study.armValues ?? []).join(", ") || "—"}`
+                  : "— (data collection)"}
+              </td>
+            </tr>
+            <tr>
+              <th>hmac secret ref</th>
+              <td>{study.hmacSecretRef}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ConsoleShell>
+  );
+}
