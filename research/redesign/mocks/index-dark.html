@@ -3,165 +3,178 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Senu · Daylight — light-mode 5-screen mock</title>
+<title>Senu · Oxblood Atmosphere — 5-screen mock</title>
 <link rel="stylesheet" href="tokens.css">
 <style>
-  /* ===== Daylight · warm light companion to Oxblood Atmosphere ===== */
+  /* ===== Oxblood Atmosphere · dark + depth theme ===== */
   :root{
-    --ink:#2A2420; --ink-2:#857a6e; --ink-3:#a89a8a;
-    --acc:#8E2C3A; --acc-deep:#7A1F2B; --acc-wash:rgba(142,44,58,.09); --acc-wash2:rgba(142,44,58,.14); --acc-line:rgba(142,44,58,.22);
-    --gold:#B07A12; --gold-soft:rgba(176,122,18,.12); --gold-line:rgba(176,122,18,.3);
-    --money:#1F8A55; --money-ink:#177045; --money-wash:rgba(31,138,85,.08); --money-line:rgba(31,138,85,.24);
-    --hair:rgba(0,0,0,.08);
-    --shadow:0 1px 2px rgba(58,40,30,.06), 0 12px 26px -14px rgba(58,40,30,.18);
+    --ink:#f4eef0; --ink-2:#9a8a8f; --ink-3:#7a6a6f;
+    --acc:#c75b66; --acc-lt:#f0a7b0; --acc-glow:rgba(199,91,102,.55);
+    --gold:#E8B45C; --gold-lt:#F8D98E;
+    --money:#34C759; --money-lt:#7bf0a0; --money-glow:rgba(52,199,89,.4);
+    --hair:rgba(255,235,238,.10);
+    --surf-hi:rgba(255,235,238,.07); --surf-lo:rgba(255,255,255,.015); --card-rim:rgba(255,255,255,.07);
+    --chip-hi:rgba(199,91,102,.18); --chip-lo:rgba(199,91,102,.06); --chip-rim:rgba(240,167,176,.22);
   }
-  .stage{ background:radial-gradient(1100px 700px at 50% -8%, #fbf6ec 0%, #f1e9da 60%, #e8dfcc 100%) !important; }
-  .label{ color:#9a8c7a } .label b{ color:var(--acc) }
+  .stage{ background:radial-gradient(1100px 700px at 50% -10%, #2a0f18 0%, #160810 55%, #0a0507 100%) !important; }
+  .label{ color:var(--ink-2) } .label b{ color:var(--acc-lt) }
 
-  /* warm daylight background for every screen */
-  .day{ position:relative; color:var(--ink);
+  /* atmosphere background for every screen */
+  .oxa{ position:relative;
     background:
-      radial-gradient(120% 55% at 50% -6%, #fffdf8, transparent 55%),
-      radial-gradient(80% 50% at 108% 4%, rgba(176,122,18,.06), transparent 55%),
-      linear-gradient(178deg, #FBF8F2, #F4EFE6 62%, #EFE7D8); }
+      radial-gradient(120% 52% at 50% -8%, rgba(255,210,220,.07), transparent 60%),
+      radial-gradient(85% 50% at 112% 6%, rgba(158,59,71,.26), transparent 55%),
+      radial-gradient(70% 45% at -10% 102%, rgba(199,91,102,.12), transparent 60%),
+      linear-gradient(178deg, #1a0e14, #120a0e 60%, #0a0608); }
+  .oxa::after{ content:""; position:absolute; inset:0; pointer-events:none; opacity:.045; mix-blend-mode:overlay; z-index:1;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3C/svg%3E"); }
   .pad{ position:absolute; inset:0; padding:60px 20px 22px; z-index:3; display:flex; flex-direction:column }
   .pad.nonav{ padding-bottom:26px }
-  .statusbar{ color:var(--ink); opacity:.85; z-index:8 }
+  .statusbar{ color:var(--ink); opacity:.9; z-index:8 }
 
   .en{ font-family:var(--en) } .mono{ font-family:var(--mono); font-variant-numeric:tabular-nums }
-  .ta2{ font-family:var(--ta); font-weight:500; color:var(--ink-2) }
+  .ta2{ font-family:var(--ta); font-weight:500; color:var(--ink-2); opacity:.85 }
 
-  /* raised white card — depth via soft layered shadow + hairline + subtle top sheen */
-  .card{ border-radius:20px; position:relative; overflow:hidden; background:linear-gradient(180deg,#fff,#fffdf8);
-    box-shadow:var(--shadow), 0 0 0 1px var(--hair) inset, 0 1px 0 rgba(255,255,255,.9) inset; }
-  .chip-ico{ display:grid; place-items:center; color:var(--acc); background:var(--acc-wash); box-shadow:0 0 0 1px var(--acc-line) inset }
+  /* raised glass card */
+  .glass{ border-radius:20px; position:relative; overflow:hidden;
+    background:linear-gradient(180deg, var(--surf-hi), var(--surf-lo));
+    box-shadow:0 1px 0 rgba(255,255,255,.07) inset, 0 0 0 1px var(--card-rim) inset, 0 18px 36px -20px #000, 0 2px 6px -3px rgba(0,0,0,.6); }
+  .chip-ico{ display:grid; place-items:center; color:var(--acc-lt);
+    background:linear-gradient(180deg, var(--chip-hi), var(--chip-lo));
+    box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 0 0 1px var(--chip-rim) inset; }
 
-  .langpill{ display:inline-flex; border:1px solid var(--hair); border-radius:999px; overflow:hidden; font-family:var(--en); font-size:11px; font-weight:600; background:#fff; box-shadow:var(--shadow) }
-  .langpill span{ padding:5px 12px; color:var(--ink-2) } .langpill .on{ background:var(--acc-deep); color:#fff }
-  .vchip{ display:inline-flex; gap:6px; align-items:center; font-family:var(--en); font-weight:700; font-size:10.5px; color:var(--acc); padding:6px 11px; border-radius:999px; background:var(--acc-wash); box-shadow:0 0 0 1px var(--acc-line) inset }
-  .vchip .s{ width:13px; height:13px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#b95163,var(--acc)) }
+  /* lang pill / verified chip */
+  .langpill{ display:inline-flex; border:1px solid var(--card-rim); border-radius:999px; overflow:hidden; font-family:var(--en); font-size:11px; font-weight:600 }
+  .langpill span{ padding:5px 12px; color:var(--ink-2) } .langpill .on{ background:linear-gradient(180deg,var(--acc-lt),var(--acc)); color:#2a0712 }
+  .vchip{ display:inline-flex; gap:6px; align-items:center; font-family:var(--en); font-weight:600; font-size:10.5px; color:var(--acc-lt);
+    padding:6px 11px; border-radius:999px; background:linear-gradient(180deg,var(--chip-hi),var(--chip-lo));
+    box-shadow:0 0 0 1px var(--chip-rim) inset, 0 4px 12px -6px var(--acc-glow) }
+  .vchip .s{ width:13px; height:13px; border-radius:50%; background:radial-gradient(circle at 35% 30%,var(--acc-lt),var(--acc)); box-shadow:0 0 8px var(--acc-glow) }
 
+  /* primary button (brand accent, raised) */
   .btn{ font-family:var(--en); font-weight:700; border:none; border-radius:15px; color:#fff; font-size:16px; padding:16px; width:100%;
-    background:linear-gradient(180deg,#9a3343,var(--acc-deep)); box-shadow:0 1px 0 rgba(255,255,255,.25) inset, 0 12px 24px -10px rgba(122,31,43,.45); transition:transform .12s }
+    background:linear-gradient(180deg,#d06b76,#a83c4a); box-shadow:0 1px 0 rgba(255,255,255,.25) inset, 0 12px 26px -10px var(--acc-glow);
+    transition:transform .12s }
   .btn:active{ transform:scale(.98) }
 
   h-sec{ display:block; font-family:var(--mono); font-size:10px; letter-spacing:1.6px; text-transform:uppercase; color:var(--ink-3); margin:0 0 12px }
 
-  /* onboarding */
+  /* ===== onboarding ===== */
   .ob{ display:flex; flex-direction:column; align-items:center; text-align:center; justify-content:center }
-  .ob .wordhero{ font-family:var(--en); font-weight:800; font-size:30px; letter-spacing:-1px; color:var(--ink); margin-top:14px; display:flex; align-items:center; justify-content:center }
-  .ob .wordhero .d{ width:.4em; height:.4em; margin:0 .05em; border-radius:50%; background:radial-gradient(circle at 36% 30%,#b95163,var(--acc-deep)) }
+  .ob .wordhero{ font-family:var(--en); font-weight:800; font-size:30px; letter-spacing:-1px; color:var(--ink); margin-top:14px; display:flex; align-items:center; justify-content:center; text-shadow:0 0 22px var(--acc-glow) }
+  .ob .wordhero .d{ width:.4em; height:.4em; margin:0 .05em; border-radius:50%; background:radial-gradient(circle at 36% 30%,var(--gold-lt),var(--gold)); box-shadow:0 0 10px rgba(232,180,92,.6) }
   .proofgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:20px; width:100% }
-  .pb{ padding:13px 8px; text-align:center } .pb .ic{ color:var(--acc) } .pb .tx{ font-family:var(--en); font-weight:600; font-size:10.5px; color:var(--ink); margin-top:7px; line-height:1.3 }
-  .rcpt{ margin-top:20px; width:255px; padding:15px 16px; position:relative; transform:rotate(-1.5deg) }
-  .rcpt .perf{ position:absolute; top:-1px; left:0; right:0; height:8px; background:radial-gradient(circle at 6px 0, transparent 4px, #fff 4.5px) repeat-x; background-size:12px 8px }
-  .rcpt .tag{ font-family:var(--mono); font-size:8px; letter-spacing:1.5px; color:var(--money-ink); text-transform:uppercase }
-  .rcpt .amt{ font-family:var(--mono); font-weight:700; font-size:26px; color:var(--money); margin:5px 0 2px }
+  .pb{ padding:13px 8px; text-align:center } .pb .ic{ color:var(--acc-lt) } .pb .tx{ font-family:var(--en); font-weight:600; font-size:10.5px; color:var(--ink); margin-top:7px; line-height:1.3 }
+  .rcpt{ margin-top:20px; width:255px; padding:15px 16px; position:relative }
+  .rcpt .perf{ position:absolute; top:0; left:0; right:0; height:8px; background:radial-gradient(circle at 6px 0, transparent 4px, rgba(255,235,238,.06) 4.5px) repeat-x; background-size:12px 8px }
+  .rcpt .tag{ font-family:var(--mono); font-size:8px; letter-spacing:1.5px; color:var(--money-lt); text-transform:uppercase }
+  .rcpt .amt{ font-family:var(--mono); font-weight:700; font-size:26px; color:var(--money-lt); margin:5px 0 2px; text-shadow:0 0 12px var(--money-glow) }
   .rcpt .ln{ font-family:var(--mono); font-size:9.5px; color:var(--ink-2); line-height:1.7 }
-  .pinwarn{ display:flex; gap:8px; align-items:center; justify-content:center; margin-top:16px; font-family:var(--en); font-weight:600; font-size:11px; color:#B23A4A }
+  .pinwarn{ display:flex; gap:8px; align-items:center; justify-content:center; margin-top:16px; font-family:var(--en); font-weight:600; font-size:11px; color:#FF9DA6 }
 
-  /* feed */
+  /* ===== feed ===== */
   .fhead{ display:flex; justify-content:space-between; align-items:flex-start; position:relative }
-  .fhead .halo{ position:absolute; left:-10px; top:-6px; width:160px; height:100px; border-radius:50%; z-index:0; background:radial-gradient(circle, rgba(176,122,18,.12), transparent 68%); filter:blur(8px) }
+  .fhead .halo{ position:absolute; left:-12px; top:-8px; width:170px; height:108px; border-radius:50%; z-index:0; background:radial-gradient(circle, rgba(199,91,102,.22), transparent 68%); filter:blur(8px) }
   .fhead .cap{ font-family:var(--en); font-weight:500; font-size:12px; color:var(--ink-2); position:relative }
   .fhead .big{ font-family:var(--mono); font-weight:700; font-size:34px; color:var(--ink); letter-spacing:-1px; display:block; margin-top:2px; position:relative }
-  .fhead .upi{ display:inline-flex; gap:6px; align-items:center; font-family:var(--en); font-size:10.5px; color:var(--money-ink); margin-top:5px; position:relative }
-  .fhead .upi .dot{ width:7px; height:7px; border-radius:50%; background:var(--money) }
+  .fhead .upi{ display:inline-flex; gap:6px; align-items:center; font-family:var(--en); font-size:10.5px; color:var(--money-lt); margin-top:5px; position:relative }
+  .fhead .upi .dot{ width:7px; height:7px; border-radius:50%; background:var(--money); box-shadow:0 0 8px var(--money-glow) }
 
   .task{ padding:15px 15px; margin-bottom:12px; display:flex; gap:12px; align-items:center; position:relative; animation:cin .42s var(--ease-soft) both }
   .task:nth-child(3){animation-delay:.05s}.task:nth-child(4){animation-delay:.1s}.task:nth-child(5){animation-delay:.15s}
   @keyframes cin{ from{ transform:translateY(12px); opacity:0 } }
-  .task.hi::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:linear-gradient(180deg,#d99a2b,var(--gold)) }
+  .task.hi::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:linear-gradient(180deg,var(--gold-lt),var(--gold)); box-shadow:0 0 12px rgba(232,180,92,.5) }
   .task .ico{ width:42px; height:42px; border-radius:11px; flex:0 0 auto; font-size:19px }
   .task .ttl{ font-family:var(--en); font-weight:700; font-size:14px; color:var(--ink); line-height:1.25 }
   .task .ta{ font-family:var(--ta); font-weight:500; font-size:11px; color:var(--ink-3); margin-top:2px }
   .task .pay{ font-family:var(--mono); font-weight:700; font-size:17px; color:var(--ink); text-align:right; flex:0 0 auto }
-  .task .pay small{ display:block; font-family:var(--en); font-size:9px; color:var(--gold); margin-top:2px; font-weight:700 }
+  .task .pay small{ display:block; font-family:var(--en); font-size:9px; color:var(--gold-lt); margin-top:2px; font-weight:600 }
   .trow{ display:flex; gap:7px; flex-wrap:wrap; margin-top:11px }
-  .tr{ font-family:var(--en); font-weight:600; font-size:10px; color:var(--ink-2); padding:4px 9px; border-radius:999px; background:#f4efe4; box-shadow:0 0 0 1px var(--hair) inset; display:inline-flex; gap:4px; align-items:center }
-  .tr.g{ color:var(--money-ink); background:var(--money-wash); box-shadow:0 0 0 1px var(--money-line) inset }
+  .tr{ font-family:var(--en); font-weight:600; font-size:10px; color:var(--ink-2); padding:4px 9px; border-radius:999px; box-shadow:0 0 0 1px var(--card-rim) inset; display:inline-flex; gap:4px; align-items:center }
+  .tr.g{ color:var(--money-lt); box-shadow:0 0 0 1px rgba(52,199,89,.25) inset }
 
   .tabs{ position:absolute; bottom:0; left:0; right:0; z-index:6; margin:0 12px 12px; display:flex; justify-content:space-around; padding:12px 8px 6px;
-    border-radius:18px; background:rgba(255,255,255,.85); backdrop-filter:blur(12px); box-shadow:var(--shadow), 0 0 0 1px var(--hair) inset }
+    border-radius:18px; background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.015)); backdrop-filter:blur(12px);
+    box-shadow:0 1px 0 rgba(255,255,255,.07) inset, 0 0 0 1px var(--card-rim) inset, 0 14px 30px -14px #000 }
   .tab{ display:flex; flex-direction:column; align-items:center; gap:3px; font-family:var(--en); font-size:9.5px; font-weight:600; color:var(--ink-3) }
-  .tab.on{ color:var(--acc) } .tab svg{ width:18px; height:18px }
+  .tab.on{ color:var(--acc-lt) } .tab svg{ width:18px; height:18px }
 
-  /* in-task */
+  /* ===== in-task ===== */
   .tk-top{ display:flex; align-items:center; gap:12px; margin-bottom:26px }
   .tk-step{ font-family:var(--mono); font-size:10px; color:var(--ink-3); letter-spacing:1px; flex:0 0 auto }
-  .tk-bar{ flex:1; height:5px; border-radius:5px; background:#e7ddcb; overflow:hidden }
-  .tk-bar i{ display:block; height:100%; width:60%; border-radius:5px; background:linear-gradient(90deg,var(--acc-deep),#b95163); animation:fill 2.6s var(--ease-soft) infinite alternate }
+  .tk-bar{ flex:1; height:5px; border-radius:5px; background:rgba(255,255,255,.07); overflow:hidden; box-shadow:0 0 0 1px var(--card-rim) inset }
+  .tk-bar i{ display:block; height:100%; width:60%; border-radius:5px; background:linear-gradient(90deg,var(--acc),var(--acc-lt)); box-shadow:0 0 12px var(--acc-glow); animation:fill 2.6s var(--ease-soft) infinite alternate }
   @keyframes fill{ from{width:46%} to{width:74%} }
-  .tk-pay{ font-family:var(--mono); font-weight:700; font-size:15px; color:var(--gold); flex:0 0 auto }
+  .tk-pay{ font-family:var(--mono); font-weight:700; font-size:15px; color:var(--gold-lt); flex:0 0 auto }
   .q{ font-family:var(--en); font-weight:700; font-size:22px; line-height:1.35; color:var(--ink); margin:4px 0 4px }
   .q-ta{ font-family:var(--ta); font-weight:500; font-size:14px; color:var(--ink-3); margin-bottom:24px }
   .opt{ display:block; width:100%; text-align:left; padding:16px 18px; border-radius:15px; margin-bottom:11px; font-family:var(--en); font-weight:600; font-size:16px; color:var(--ink);
-    background:#fff; box-shadow:var(--shadow), 0 0 0 1px var(--hair) inset; transition:transform .12s, box-shadow .15s }
+    background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015)); box-shadow:0 0 0 1px var(--card-rim) inset; transition:transform .12s, box-shadow .15s }
   .opt small{ display:block; font-family:var(--ta); font-weight:500; font-size:11.5px; color:var(--ink-3); margin-top:2px }
   .opt:active{ transform:scale(.985) }
-  .opt.sel{ box-shadow:0 0 0 1.5px var(--acc) inset, var(--shadow); background:linear-gradient(180deg,#fff,#fdf3f4) }
+  .opt.sel{ box-shadow:0 0 0 1.5px var(--acc) inset, 0 10px 24px -12px var(--acc-glow); background:linear-gradient(180deg, rgba(199,91,102,.18), rgba(199,91,102,.05)) }
   .review{ font-family:var(--en); font-size:11px; color:var(--ink-2); text-align:center; margin-top:14px; line-height:1.5 }
 
-  /* payout — warm scrim + crisp white receipt */
-  .strike{ display:grid; place-items:end center; background:radial-gradient(120% 80% at 50% 20%, #efe3cf, #e3d4ba 75%) }
+  /* ===== payout ===== */
+  .strike{ display:grid; place-items:end center }
   .strike canvas{ position:absolute; inset:0; z-index:4; pointer-events:none }
-  .sheet{ position:relative; z-index:6; width:330px; margin-bottom:18px; padding:26px 22px 20px; border-radius:6px 6px 20px 20px; background:#fff; box-shadow:0 -2px 0 rgba(0,0,0,.02), 0 30px 60px -18px rgba(58,40,30,.45) }
-  .sheet .perf{ position:absolute; top:-1px; left:0; right:0; height:9px; background:radial-gradient(circle at 7px 0, transparent 5px, #fff 5.5px) repeat-x; background-size:14px 9px }
+  .sheet{ position:relative; z-index:6; width:330px; margin-bottom:18px; padding:26px 22px 20px; border-radius:6px 6px 20px 20px }
+  .sheet .perf{ position:absolute; top:0; left:0; right:0; height:9px; background:radial-gradient(circle at 7px 0, transparent 5px, rgba(255,235,238,.05) 5.5px) repeat-x; background-size:14px 9px }
   .pseal{ width:96px; height:96px; margin:0 auto; position:relative }
   .pseal svg{ width:100%; height:100% }
-  .pseal .ring{ fill:none; stroke-width:3; stroke-linecap:round } .pseal .r1{ stroke:#3E6FB0 } .pseal .r2{ stroke:var(--acc) } .pseal .r3{ stroke:var(--gold) }
-  .pseal .check{ stroke:var(--money); stroke-width:5; fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:60; stroke-dashoffset:60 }
+  .pseal .ring{ fill:none; stroke-width:3; stroke-linecap:round } .pseal .r1{ stroke:#7FA6D8 } .pseal .r2{ stroke:var(--acc-lt) } .pseal .r3{ stroke:var(--gold) }
+  .pseal .check{ stroke:var(--money-lt); stroke-width:5; fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:60; stroke-dashoffset:60 }
   .pseal.go .check{ animation:draw .5s var(--ease-soft) .9s forwards } @keyframes draw{ to{ stroke-dashoffset:0 } }
   .pseal .press{ transform-origin:50% 50% } .pseal.go .press{ animation:press .4s cubic-bezier(.2,.9,.1,1) 1.1s } @keyframes press{ 40%{transform:scale(.96)} }
   .ringseq circle{ stroke-dasharray:283; stroke-dashoffset:283 }
   .pseal.go .r1{ animation:rd .42s var(--ease-soft) .05s forwards } .pseal.go .r2{ animation:rd .42s var(--ease-soft) .3s forwards } .pseal.go .r3{ animation:rd .42s var(--ease-soft) .55s forwards }
   @keyframes rd{ to{ stroke-dashoffset:70 } }
-  .pamt{ font-family:var(--mono); font-weight:700; font-size:48px; text-align:center; color:var(--money); margin:14px 0 2px; letter-spacing:-1.5px; position:relative; overflow:hidden }
-  .pamt .foil{ position:absolute; inset:0; background:linear-gradient(110deg,transparent 38%,rgba(255,241,194,.85) 50%,transparent 62%); transform:translateX(-120%) }
+  .pamt{ font-family:var(--mono); font-weight:700; font-size:48px; text-align:center; color:var(--money-lt); margin:14px 0 2px; letter-spacing:-1.5px; position:relative; overflow:hidden; text-shadow:0 0 20px var(--money-glow) }
+  .pamt .foil{ position:absolute; inset:0; background:linear-gradient(110deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%); transform:translateX(-120%) }
   .pamt.shine .foil{ animation:foil 1.1s var(--ease-soft) }
   @keyframes foil{ to{ transform:translateX(120%) } }
-  .pstatus{ font-family:var(--en); font-weight:700; font-size:15px; text-align:center; color:var(--acc); margin-bottom:2px }
+  .pstatus{ font-family:var(--en); font-weight:700; font-size:15px; text-align:center; color:var(--acc-lt); margin-bottom:2px }
   .pstatus .ta2{ display:block; font-size:12px; margin-top:2px }
-  .pdivider{ height:1px; background:repeating-linear-gradient(90deg,#e2d4be 0 6px,transparent 6px 12px); margin:16px 0 12px }
+  .pdivider{ height:1px; background:linear-gradient(90deg,transparent,var(--hair),transparent); margin:16px 0 12px }
   .prow{ display:flex; justify-content:space-between; font-family:var(--mono); font-size:11px; color:var(--ink-2); padding:4px 0 }
-  .prow b{ color:var(--ink); font-weight:600 } .prow .v{ color:var(--money-ink) }
+  .prow b{ color:var(--ink); font-weight:600 } .prow .v{ color:var(--money-lt) }
   .pbtns{ display:flex; gap:8px; margin-top:16px }
-  .pbtns .pri{ flex:1; padding:13px; border-radius:13px; border:none; font-family:var(--en); font-weight:700; font-size:14px; color:#fff; background:linear-gradient(180deg,#9a3343,var(--acc-deep)) }
-  .pbtns .sec{ width:46px; border-radius:13px; font-size:16px; color:var(--acc); background:#fff; box-shadow:0 0 0 1px var(--hair) inset }
+  .pbtns .pri{ flex:1; padding:13px; border-radius:13px; border:none; font-family:var(--en); font-weight:700; font-size:14px; color:#fff; background:linear-gradient(180deg,#d06b76,#a83c4a); box-shadow:0 1px 0 rgba(255,255,255,.2) inset }
+  .pbtns .sec{ width:46px; border-radius:13px; font-size:16px; color:var(--acc-lt); background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)); box-shadow:0 0 0 1px var(--card-rim) inset }
   .footbrand{ font-family:var(--mono); font-size:8px; letter-spacing:1px; color:var(--ink-3); text-align:center; margin-top:12px; text-transform:uppercase }
-  .replay{ position:absolute; top:64px; left:50%; transform:translateX(-50%); z-index:7; font-family:var(--mono); font-size:10px; letter-spacing:1px; color:var(--ink-2); border:1px solid var(--hair); padding:7px 14px; border-radius:999px; background:rgba(255,255,255,.7) }
+  .replay{ position:absolute; top:64px; left:50%; transform:translateX(-50%); z-index:7; font-family:var(--mono); font-size:10px; letter-spacing:1px; color:var(--ink-2); border:1px solid var(--card-rim); padding:7px 14px; border-radius:999px; background:rgba(0,0,0,.3) }
 
-  /* passbook + credential */
+  /* ===== passbook + credential ===== */
   .cred{ position:relative; margin:4px 0 18px; padding:18px; overflow:hidden }
-  .cred .scan{ position:absolute; top:0; bottom:0; width:80px; left:-80px; background:linear-gradient(90deg,transparent,rgba(62,111,176,.16),transparent); animation:scan 4.6s var(--ease-soft) infinite }
+  .cred .scan{ position:absolute; top:0; bottom:0; width:80px; left:-80px; background:linear-gradient(90deg,transparent,rgba(127,166,216,.3),transparent); animation:scan 4.6s var(--ease-soft) infinite }
   @keyframes scan{ 0%{left:-80px} 55%,100%{left:120%} }
   .cred .top{ display:flex; gap:14px; align-items:center; position:relative; z-index:2 }
-  .cred .seal{ width:58px; height:58px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center; font-family:var(--en); font-weight:800; font-size:20px; color:#fff;
-    background:radial-gradient(circle at 36% 30%,#b95163,var(--acc) 60%,var(--acc-deep)); box-shadow:0 6px 16px -6px rgba(122,31,43,.5), 0 1px 0 rgba(255,255,255,.4) inset }
+  .cred .seal{ width:58px; height:58px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center; font-family:var(--en); font-weight:800; font-size:20px; color:#2a0712;
+    background:radial-gradient(circle at 36% 30%,var(--acc-lt),var(--acc) 60%,#7e2a35); box-shadow:0 8px 20px -6px var(--acc-glow), 0 1px 0 rgba(255,255,255,.4) inset }
   .cred .nm{ font-family:var(--en); font-weight:700; font-size:18px; color:var(--ink) }
-  .cred .vf{ font-family:var(--en); font-weight:600; font-size:11px; color:#3E6FB0; margin-top:3px; display:flex; gap:6px; align-items:center }
+  .cred .vf{ font-family:var(--en); font-weight:600; font-size:11px; color:#9fc0e0; margin-top:3px; display:flex; gap:6px; align-items:center }
   .cred .pride{ font-family:var(--en); font-weight:600; font-size:14px; color:var(--ink); margin-top:13px; line-height:1.5; position:relative; z-index:2 }
-  .cred .pride b{ color:var(--gold) } .cred .pride .ta2{ display:block; font-size:12px; margin-top:4px }
+  .cred .pride b{ color:var(--gold-lt) } .cred .pride .ta2{ display:block; font-size:12px; margin-top:4px }
   .total{ text-align:center; padding:2px 0 18px; position:relative }
-  .total .k{ font-family:var(--en); font-size:10.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ink-2) }
-  .total .v{ font-family:var(--mono); font-weight:700; font-size:42px; color:var(--ink); letter-spacing:-1px; margin-top:3px }
+  .total .halo{ position:absolute; left:50%; top:-4px; transform:translateX(-50%); width:200px; height:90px; border-radius:50%; z-index:0; background:radial-gradient(circle,rgba(199,91,102,.18),transparent 68%); filter:blur(8px) }
+  .total .k{ font-family:var(--en); font-size:10.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ink-2); position:relative }
+  .total .v{ font-family:var(--mono); font-weight:700; font-size:42px; color:var(--ink); letter-spacing:-1px; margin-top:3px; position:relative }
   .lr{ display:flex; align-items:center; gap:12px; padding:13px 15px; position:relative }
-  .lr+.lr::before{ content:""; position:absolute; top:0; left:15px; right:15px; height:1px; background:var(--hair) }
-  .lr .s{ width:24px; height:24px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center; font-size:12px; font-weight:800; color:#fff }
-  .lr .s.paid{ background:radial-gradient(circle at 36% 30%,#4cc985,var(--money)) }
-  .lr .s.pend{ background:radial-gradient(circle at 36% 30%,#d99a2b,var(--gold)) }
+  .lr+.lr::before{ content:""; position:absolute; top:0; left:15px; right:15px; height:1px; background:linear-gradient(90deg,transparent,var(--hair),transparent) }
+  .lr .s{ width:24px; height:24px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center; font-size:12px; font-weight:800 }
+  .lr .s.paid{ color:#04210f; background:radial-gradient(circle at 36% 30%,#c9ffe0,var(--money)); box-shadow:0 0 10px var(--money-glow) }
+  .lr .s.pend{ color:#2a1c00; background:radial-gradient(circle at 36% 30%,var(--gold-lt),var(--gold)) }
   .lr .rt{ font-family:var(--en); font-weight:600; font-size:13.5px; color:var(--ink) }
   .lr .rm{ font-family:var(--mono); font-size:9px; color:var(--ink-3); margin-top:3px; letter-spacing:.2px }
-  .lr .rv{ font-family:var(--mono); font-weight:600; font-size:15px } .lr .rv.paid{ color:var(--money-ink) } .lr .rv.pend{ color:var(--gold) }
+  .lr .rv{ font-family:var(--mono); font-weight:600; font-size:15px } .lr .rv.paid{ color:var(--money-lt) } .lr .rv.pend{ color:var(--gold-lt) }
 
   /* gallery header */
   .gh{ text-align:center; padding:54px 20px 6px }
-  .gh h1{ font-family:var(--en); font-weight:800; font-size:36px; color:var(--acc-deep) }
-  .gh .sub{ font-family:var(--mono); font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#9a8c7a; margin-top:10px }
-  .gh .sub a{ color:var(--acc) }
-  .gh .idea{ max-width:720px; margin:16px auto 0; color:#6e6357; font-size:14px; line-height:1.6 }
-  .gh .idea b{ color:var(--acc) } .gh .idea i{ color:var(--money-ink); font-style:normal }
-  body{ background:#efe7d8 }
+  .gh h1{ font-family:var(--en); font-weight:800; font-size:36px; background:linear-gradient(180deg,#fff,#e0b6bd); -webkit-background-clip:text; background-clip:text; color:transparent }
+  .gh .sub{ font-family:var(--mono); font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--ink-2); margin-top:10px }
+  .gh .sub a{ color:var(--acc-lt) }
+  .gh .idea{ max-width:720px; margin:16px auto 0; color:var(--ink-2); font-size:14px; line-height:1.6 }
+  .gh .idea b{ color:var(--acc-lt) } .gh .idea i{ color:var(--money-lt); font-style:normal }
 </style>
 </head>
 <body>
@@ -169,10 +182,10 @@
 <div class="gh">
   <div style="display:flex;align-items:center;justify-content:center;gap:13px">
     <object style="width:50px;height:50px" type="image/svg+xml" data="logo.svg"></object>
-    <h1>Senu · Daylight</h1>
+    <h1>Senu</h1>
   </div>
-  <div class="sub">Light mode · warm porcelain · for outdoor / glare · <a href="index.html">🌙 dark version →</a></div>
-  <p class="idea">The light companion to Oxblood Atmosphere — same brand, built for bright sun. Warm paper, high-contrast ink, depth via <b>soft layered shadows</b> (not glow), the oxblood as a muted accent, gold for review, <i>green for landed ₹</i>. The payout receipt is now <b>crisp white "real paper"</b> — which also reads as trustworthy proof. Tap screen 04 for the Seal.</p>
+  <div class="sub">Dark mode (a Settings option) · Oxblood Atmosphere · <a href="index.html">☀️ light is the default →</a></div>
+  <p class="idea"><b>Optional dark theme</b> for indoors/night/OLED battery — the default is the light "Daylight" theme. Brand maroon as <b>atmosphere</b> (a glow, not a flat fill), raised glass cards, a halo behind the money, fine grain. English-default with Tamil secondary; <i>green only for landed ₹</i>. Tap screen 04 to watch the payout Seal.</p>
 </div>
 
 <div class="stage">
@@ -180,20 +193,20 @@
   <!-- 01 ONBOARDING -->
   <div>
   <div class="phone"><div class="notch"></div>
-    <div class="screen day">
+    <div class="screen oxa">
       <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
       <div class="pad nonav ob" style="justify-content:center">
         <span class="langpill" style="margin-bottom:12px"><span class="on">EN</span><span>தமிழ்</span></span>
-        <object style="width:96px;height:96px;filter:drop-shadow(0 8px 18px rgba(122,31,43,.25))" type="image/svg+xml" data="logo.svg"></object>
+        <object style="width:96px;height:96px;filter:drop-shadow(0 10px 26px var(--acc-glow))" type="image/svg+xml" data="logo.svg"></object>
         <div class="wordhero">Se<span class="d"></span>nu</div>
-        <h2 class="en" style="font-size:22px;font-weight:700;line-height:1.32;margin:18px 0 0;color:var(--ink)">Real money for<br>real <span style="color:var(--acc)">human judgment.</span></h2>
+        <h2 class="en" style="font-size:22px;font-weight:700;line-height:1.32;margin:18px 0 0;color:var(--ink)">Real money for<br>real <span style="color:var(--acc-lt)">human judgment.</span></h2>
         <p class="ta2" style="font-size:13px;margin-top:10px">உண்மையான மனித முடிவுகளுக்கு பணம்</p>
         <div class="proofgrid">
-          <div class="card pb"><div class="ic" style="font-size:18px">⚡</div><div class="tx">Instant UPI payout</div></div>
-          <div class="card pb"><div class="ic" style="font-size:18px">🚫</div><div class="tx">No joining fee</div></div>
-          <div class="card pb"><div class="ic" style="font-size:18px">📒</div><div class="tx">Every ₹ in passbook</div></div>
+          <div class="glass pb"><div class="ic" style="font-size:18px">⚡</div><div class="tx">Instant UPI payout</div></div>
+          <div class="glass pb"><div class="ic" style="font-size:18px">🚫</div><div class="tx">No joining fee</div></div>
+          <div class="glass pb"><div class="ic" style="font-size:18px">📒</div><div class="tx">Every ₹ in passbook</div></div>
         </div>
-        <div class="card rcpt"><div class="perf"></div>
+        <div class="glass rcpt"><div class="perf"></div>
           <div class="tag">✓ Senu verified · paid</div>
           <div class="amt">+₹12</div>
           <div class="ln">to priya@oksbi · 7 sec</div>
@@ -211,7 +224,7 @@
   <!-- 02 FEED -->
   <div>
   <div class="phone"><div class="notch"></div>
-    <div class="screen day">
+    <div class="screen oxa">
       <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
       <div class="pad">
         <div class="fhead">
@@ -221,19 +234,19 @@
         </div>
         <h-sec style="margin-top:22px">Paid opportunities · 4 ready</h-sec>
 
-        <div class="card task hi">
+        <div class="glass task hi">
           <div class="chip-ico ico">⚖️</div>
           <div style="flex:1;min-width:0"><div class="ttl">Choose the fairer split</div><div class="ta">இரண்டில் எது நியாயம்? · Sidira game</div>
             <div class="trow"><span class="tr g">⚡ Pays instantly</span><span class="tr">⏱ 4 min</span></div></div>
           <div class="pay">₹40<small>+15 bonus</small></div>
         </div>
-        <div class="card task">
+        <div class="glass task">
           <div class="chip-ico ico">💬</div>
           <div style="flex:1;min-width:0"><div class="ttl">Write about your last purchase</div><div class="ta">கடைசியா வாங்கினது பத்தி</div>
             <div class="trow"><span class="tr g">⚡ Pays instantly</span><span class="tr">⏱ 3 min</span></div></div>
           <div class="pay">₹28<small>base</small></div>
         </div>
-        <div class="card task">
+        <div class="glass task">
           <div class="chip-ico ico">⚡</div>
           <div style="flex:1;min-width:0"><div class="ttl">Reaction game</div><div class="ta">பச்சை வந்தா tap பண்ணு</div>
             <div class="trow"><span class="tr g">⚡ Pays instantly</span><span class="tr">⏱ 90 sec</span></div></div>
@@ -247,13 +260,13 @@
       </div>
     </div>
   </div>
-  <div class="label">02 · <b>Opportunity board</b> — warm paper, soft depth</div>
+  <div class="label">02 · <b>Opportunity board</b> — money has a halo</div>
   </div>
 
   <!-- 03 IN-TASK -->
   <div>
   <div class="phone"><div class="notch"></div>
-    <div class="screen day">
+    <div class="screen oxa">
       <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
       <div class="pad nonav" style="display:flex;flex-direction:column">
         <div class="tk-top"><div class="tk-step">3/5</div><div class="tk-bar"><i></i></div><div class="tk-pay">🔒 ₹40</div></div>
@@ -268,17 +281,17 @@
       </div>
     </div>
   </div>
-  <div class="label">03 · <b>In-task</b> — high-contrast for sunlight</div>
+  <div class="label">03 · <b>In-task</b> — focused, payout locked</div>
   </div>
 
   <!-- 04 PAYOUT -->
   <div>
   <div class="phone" id="payPhone"><div class="notch"></div>
-    <div class="screen day strike" onclick="runPay()">
+    <div class="screen oxa strike" onclick="runPay()">
       <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
       <canvas id="spark" width="390" height="844"></canvas>
       <div class="replay" onclick="event.stopPropagation();runPay()">↻ TAP TO REPLAY THE SEAL</div>
-      <div class="sheet">
+      <div class="glass sheet">
         <div class="perf"></div>
         <div class="pseal" id="pseal">
           <svg viewBox="0 0 100 100" class="ringseq"><g class="press">
@@ -300,29 +313,29 @@
       </div>
     </div>
   </div>
-  <div class="label">04 · <b>The Seal</b> — white "real-paper" receipt (tap it)</div>
+  <div class="label">04 · <b>The Seal</b> — proof-first payout (tap it)</div>
   </div>
 
   <!-- 05 PASSBOOK + CREDENTIAL -->
   <div>
   <div class="phone"><div class="notch"></div>
-    <div class="screen day">
+    <div class="screen oxa">
       <div class="statusbar"><span>9:41</span><span>5G ▰</span></div>
       <div class="pad">
-        <div class="card cred">
+        <div class="glass cred">
           <div class="scan"></div>
           <div class="top"><div class="seal">PM</div><div><div class="nm">Priya Murugan</div><div class="vf">● Verified Human · since Mar 2026</div></div></div>
           <div class="pride">Your verified human judgment has earned <b>₹3,480</b>.<span class="ta2">உன் உண்மையான மனித முடிவுகள் ₹3,480 சம்பாதிச்சிருக்கு.</span></div>
         </div>
-        <div class="total"><div class="k">Total · all paid to your UPI</div><div class="v">₹3,480</div></div>
+        <div class="total"><div class="halo"></div><div class="k">Total · all paid to your UPI</div><div class="v">₹3,480</div></div>
         <h-sec>Passbook</h-sec>
-        <div class="card">
+        <div class="glass">
           <div class="lr"><div class="s paid">✓</div><div style="flex:1"><div class="rt">Fair-split game + bonus</div><div class="rm">22 JUN 15:30 · UTR 4421 8830 · landed</div></div><div class="rv paid">+₹55</div></div>
           <div class="lr"><div class="s pend">•</div><div style="flex:1"><div class="rt">Open-text · last purchase</div><div class="rm">22 JUN 15:12 · quality review</div></div><div class="rv pend">+₹28</div></div>
           <div class="lr"><div class="s paid">✓</div><div style="flex:1"><div class="rt">Reaction game</div><div class="rm">21 JUN 18:04 · UTR 4402 1188 · landed</div></div><div class="rv paid">+₹14</div></div>
           <div class="lr"><div class="s paid">✓</div><div style="flex:1"><div class="rt">Town survey</div><div class="rm">21 JUN 12:40 · UTR 4398 5510 · landed</div></div><div class="rv paid">+₹22</div></div>
         </div>
-        <p class="en" style="text-align:center;color:var(--ink-2);font-size:11px;margin-top:15px;line-height:1.5">Green = landed in your bank. Gold = in review. Every row carries a <b style="color:var(--money-ink)">UTR you can check yourself.</b></p>
+        <p class="en" style="text-align:center;color:var(--ink-2);font-size:11px;margin-top:15px;line-height:1.5">Green = landed in your bank. Gold = in review. Every row carries a <b style="color:var(--money-lt)">UTR you can check yourself.</b></p>
       </div>
       <div class="tabs">
         <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>Earn</div>
@@ -339,23 +352,23 @@
 <script>
 const cv=document.getElementById('spark'), ctx=cv.getContext('2d');
 let sp=[], raf=null;
-function sparkle(){ sp=[]; for(let i=0;i<14;i++){ const a=Math.random()*6.28, s=1+Math.random()*2.2;
-  sp.push({x:195,y:300,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,life:1,r:1+Math.random()*1.8}); } }
+function sparkle(){ sp=[]; for(let i=0;i<16;i++){ const a=Math.random()*6.28, s=1+Math.random()*2.4;
+  sp.push({x:195,y:300,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,life:1,r:1+Math.random()*2}); } }
 function tick(){ ctx.clearRect(0,0,390,844); let al=false;
   for(const p of sp){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.02; p.life-=0.018;
-    if(p.life>0){ al=true; ctx.globalAlpha=p.life*.8; ctx.fillStyle='#C99A2B'; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill(); } }
+    if(p.life>0){ al=true; ctx.globalAlpha=p.life; ctx.fillStyle='#ffe9c0'; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill(); } }
   ctx.globalAlpha=1; if(al) raf=requestAnimationFrame(tick); else ctx.clearRect(0,0,390,844); }
 function setStatus(t,ta,c){ document.getElementById('pstatus').firstChild.textContent=t; document.getElementById('pstatusta').textContent=ta; if(c) document.getElementById('pstatus').style.color=c; }
 function runPay(){
   const seal=document.getElementById('pseal'), amt=document.getElementById('pamt');
   seal.classList.remove('go'); amt.classList.remove('shine'); void seal.offsetWidth;
-  document.getElementById('pstatus').style.color='var(--acc)';
+  document.getElementById('pstatus').style.color='var(--acc-lt)';
   setStatus('Human verified · sending…','முத்திரை பதிகிறது');
   if(navigator.vibrate) navigator.vibrate(12);
   seal.classList.add('go');
   setTimeout(()=>setStatus('Sent to UPI','UPI அனுப்பப்பட்டது'),700);
   setTimeout(()=>{ amt.classList.add('shine'); sparkle(); cancelAnimationFrame(raf); tick(); if(navigator.vibrate) navigator.vibrate([10,40,10]); }, 1150);
-  setTimeout(()=>setStatus('Landed · your bank will confirm','பணம் வந்துடுச்சு','#177045'),1500);
+  setTimeout(()=>setStatus('Landed · your bank will confirm','பணம் வந்துடுச்சு','#7bf0a0'),1500);
 }
 setTimeout(runPay,800); setInterval(runPay,6500);
 </script>

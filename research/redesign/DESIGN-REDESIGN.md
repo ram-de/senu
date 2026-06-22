@@ -9,6 +9,23 @@ This is a bold redesign proposal for the participant PWA, produced by two indepe
 
 ---
 
+## ✅ LOCKED DECISION — theme (2026-06-22)
+
+**Default theme = "Daylight" (light, warm porcelain).** Dark theme = "Oxblood Atmosphere," shipped as
+a **Settings option** for indoors / night / OLED battery.
+
+- Canonical mock: `research/redesign/mocks/index.html` (light, default).
+- Dark option: `research/redesign/mocks/index-dark.html`.
+
+Rationale: (1) sunlight legibility — students are outdoors on cheap screens; light wins in glare;
+(2) trust — the money apps they already trust (GPay/PhonePe/banks) are light, and the white
+"real-paper" receipt fights the scam prior; (3) brand continuity — the existing system is already
+light-first, so light-default is the smaller change to ratify. Implementation notes for the eng port:
+**persist the user's explicit choice**, optionally honor `prefers-color-scheme` for dark, but **light
+stays the default when there's no signal**.
+
+---
+
 ## The big idea
 
 Two councils proposed two metaphors that turned out to be the same truth:
