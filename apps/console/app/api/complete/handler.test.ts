@@ -387,4 +387,62 @@ describe("POST /api/complete (handler)", () => {
   it("exposes the canonical signature header name", () => {
     expect(SIGNATURE_HEADER).toBe("x-senu-signature");
   });
+
+  // #46: best-effort, post-commit quality emission. A quality-store error must be
+  // SWALLOWED — the HTTP 200 + payout are returned regardless (the participant is
+  // paid no matter the scoring outcome). verifyCompletion/applyCompletion unchanged.
+  it("swallows a quality-emission error: payout + 200 still returned", async () => {
+    const { deps, state, queue } = buildDeps();
+    const throwingQuality: NonNullable<CompletionHandlerDeps["quality"]> = {
+      quality: {
+        // emit() runs everything inside transaction(): run the callback so the
+        // failure surfaces from a real operation (appendObservationIfNew) the way
+        // production would, then gets swallowed by the route's best-effort wrapper.
+        async transaction(fn) {
+          return fn(this);
+        },
+        async lockProfile() {},
+        async getProfile() {
+          return null;
+        },
+        async listProfiles() {
+          return [];
+        },
+        async upsertProfile() {
+          throw new Error("should not reach upsert");
+        },
+        async appendObservation() {
+          throw new Error("boom");
+        },
+        async appendObservationIfNew() {
+          throw new Error("quality store exploded");
+        },
+        async listObservations() {
+          return [];
+        },
+        async getLatestTargetingSpec() {
+          return null;
+        },
+        async upsertTargetingSpec() {
+          throw new Error("nope");
+        },
+      },
+      async getStudyResponseTimeStats() {
+        return { count: 0, mean: 0, stddev: 0 };
+      },
+    };
+    const { rawBody, signature } = validBody();
+
+    const res = await handleCompletion(
+      { rawBody, signature },
+      { ...deps, quality: throwingQuality },
+    );
+
+    // The quality error never propagates: the money path's result is intact.
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    expect(state.completions).toHaveLength(1);
+    expect(state.payoutsByKey.size).toBe(1);
+    expect(queue.jobsNamed("payout.process")).toHaveLength(1);
+  });
 });

@@ -1,9 +1,11 @@
 import {
   applyCompletion,
+  recordCompletionQualitySignals,
   shouldAutoReleaseBonus,
   verifyCompletion,
   type ApplyCompletionDeps,
   type LedgerAccountIds,
+  type RecordCompletionQualityDeps,
   type VerifyCompletionDeps,
 } from "@senu/core";
 
@@ -33,6 +35,14 @@ export interface CompletionHandlerDeps {
   /** Ledger account ids for the cost txn. */
   accounts: LedgerAccountIds;
   now?: () => Date;
+  /**
+   * BEST-EFFORT respondent-quality emission (#46), run AFTER a non-duplicate
+   * `applyCompletion` success, wrapped in try/catch so a quality error can NEVER
+   * roll back or block the payout (mirrors the post-commit queue enqueue). OMIT to
+   * disable quality emission entirely (tests/fakes that don't exercise it). The
+   * deps' `now` is supplied by the handler from `deps.now` for clock consistency.
+   */
+  quality?: Omit<RecordCompletionQualityDeps, "now">;
 }
 
 export interface HandlerRequest {
@@ -110,6 +120,33 @@ export async function handleCompletion(
   // Surface it like the verify-time duplicate (422), opaque and payout-free.
   if (result.duplicate) {
     return { status: 422, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  // BEST-EFFORT, POST-COMMIT respondent-quality emission (#46). The money txn has
+  // committed and the payout exists; this can NEVER change that. Wrapped in
+  // try/catch so a quality-store failure is logged and SWALLOWED — it must never
+  // fail the HTTP response or block the payout (mirrors the post-commit enqueue).
+  // A replay is safe: `appendObservationIfNew` makes the emission a no-op, and the
+  // pure-fold recompute never double-counts.
+  if (deps.quality) {
+    try {
+      await recordCompletionQualitySignals(
+        {
+          participantId: verified.normalized.participantId,
+          studyId: verified.normalized.studyId,
+          attemptId: verified.normalized.attemptId,
+          completionId: result.completionId,
+          durationS: verified.normalized.durationS,
+        },
+        { ...deps.quality, now: deps.now ?? (() => new Date()) },
+      );
+    } catch (err) {
+      // Best-effort: log + swallow. The participant is paid regardless (#46).
+      console.error(
+        "[complete] quality emission failed (payout unaffected):",
+        err,
+      );
+    }
   }
 
   return {

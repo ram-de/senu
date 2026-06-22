@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type {
   AppendQualityObservationInput,
   QualityDimension,
@@ -78,6 +78,27 @@ function toSpec(row: StudyTargetingSpecRow): StudyTargetingSpec {
 
 export function createQualityStore(db: SenuDatabase): QualityStore {
   return {
+    async transaction<T>(fn: (tx: QualityStore) => Promise<T>): Promise<T> {
+      // Open ONE real Postgres transaction and run `fn` against a store bound to
+      // the tx handle, so every write inside `fn` (append + upsert) commits or
+      // rolls back together (#46). Mirrors the completion/ledger store pattern.
+      return db.transaction(async (txDb) =>
+        fn(createQualityStore(txDb as unknown as SenuDatabase)),
+      );
+    },
+
+    async lockProfile(
+      participantId: string,
+      dimension: QualityDimension,
+    ): Promise<void> {
+      // Transaction-scoped advisory lock keyed on a stable text hash of the
+      // (participant, dimension) pair. `pg_advisory_xact_lock` auto-releases at
+      // commit/rollback, so concurrent emits for the SAME key serialize without
+      // needing an existing profile row to lock (#46). MUST run inside `transaction`.
+      const key = `quality:${participantId}:${dimension}`;
+      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
+    },
+
     async getProfile(
       participantId: string,
       dimension: QualityDimension,
@@ -159,6 +180,39 @@ export function createQualityStore(db: SenuDatabase): QualityStore {
         .returning();
       if (!row) throw new Error("appendObservation returned no row");
       return toObservation(row);
+    },
+
+    async appendObservationIfNew(
+      input: AppendQualityObservationInput,
+    ): Promise<QualityObservation | null> {
+      // INSERT ... ON CONFLICT (completion_id, dimension) WHERE completion_id IS
+      // NOT NULL DO NOTHING RETURNING *. A replay (same completion+dimension) hits
+      // the partial unique index and returns no row → null (idempotent no-op). The
+      // conflict target MUST carry the same partial predicate as the index so it
+      // resolves to that index.
+      const [row] = await db
+        .insert(qualityObservations)
+        .values({
+          participantId: input.participantId,
+          studyId: input.studyId ?? null,
+          attemptId: input.attemptId ?? null,
+          completionId: input.completionId ?? null,
+          dimension: input.dimension,
+          signalKind: input.signalKind,
+          value: input.value,
+          weight: input.weight,
+          ...(input.observedAt ? { observedAt: input.observedAt } : {}),
+          metadata: input.metadata ?? {},
+        })
+        .onConflictDoNothing({
+          target: [
+            qualityObservations.completionId,
+            qualityObservations.dimension,
+          ],
+          where: sql`${qualityObservations.completionId} IS NOT NULL`,
+        })
+        .returning();
+      return row ? toObservation(row) : null;
     },
 
     async listObservations(

@@ -574,3 +574,68 @@ describe("db schema respondent quality (issue #43, epic #48)", () => {
     expect(sql).not.toContain("DROP ");
   });
 });
+
+// Issue #46 (epic #48): DPDP right-to-erasure (cascade the two participant FKs) +
+// idempotency (partial unique on (completion_id, dimension) WHERE completion_id IS
+// NOT NULL). Migration 0012; resolves the #43-deferred erasure decision.
+describe("db schema quality erasure + idempotency (issue #46, epic #48)", () => {
+  function migration0012(): string {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const tag = journal.entries.find((e) =>
+      e.tag.endsWith("quality_erasure_and_idempotency"),
+    );
+    expect(tag).toBeDefined();
+    return readFileSync(join(migrationDir, `${tag!.tag}.sql`), "utf8");
+  }
+
+  it("the journal tag matches the renamed migration file (resolvable by tag)", () => {
+    // migration0012() throws if the tag/file are out of sync (schema.test resolves
+    // migrations by journal tag — a mismatch must fail loudly here, not silently).
+    expect(migration0012()).toContain("ALTER TABLE");
+  });
+
+  it("re-points BOTH participant FKs to ON DELETE cascade (DPDP erasure)", () => {
+    const sql = migration0012();
+    // Each FK is dropped then re-added with cascade — derived personal data is
+    // erased when the participant is erased.
+    expect(sql).toContain(
+      'ALTER TABLE "participant_quality_profiles" DROP CONSTRAINT "participant_quality_profiles_participant_id_participants_id_fk"',
+    );
+    expect(sql).toContain(
+      'ALTER TABLE "quality_observations" DROP CONSTRAINT "quality_observations_participant_id_participants_id_fk"',
+    );
+    expect(sql).toContain(
+      'ALTER TABLE "participant_quality_profiles" ADD CONSTRAINT "participant_quality_profiles_participant_id_participants_id_fk" FOREIGN KEY ("participant_id") REFERENCES "public"."participants"("id") ON DELETE cascade',
+    );
+    expect(sql).toContain(
+      'ALTER TABLE "quality_observations" ADD CONSTRAINT "quality_observations_participant_id_participants_id_fk" FOREIGN KEY ("participant_id") REFERENCES "public"."participants"("id") ON DELETE cascade',
+    );
+  });
+
+  it("the study_id FK is NOT touched (studies aren't erased per-participant)", () => {
+    const sql = migration0012();
+    expect(sql).not.toContain(
+      "quality_observations_study_id_studies_id_fk",
+    );
+  });
+
+  it("adds the partial unique (completion_id, dimension) idempotency index", () => {
+    const sql = migration0012();
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "quality_observations_completion_dimension_idx" ON "quality_observations" USING btree ("completion_id","dimension") WHERE "quality_observations"."completion_id" IS NOT NULL',
+    );
+  });
+
+  it("alters ONLY the two quality tables — no other table is touched", () => {
+    const sql = migration0012();
+    const alteredTables = [...sql.matchAll(/ALTER TABLE "([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect([...new Set(alteredTables)].sort()).toEqual([
+      "participant_quality_profiles",
+      "quality_observations",
+    ]);
+  });
+});

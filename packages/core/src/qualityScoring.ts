@@ -33,7 +33,9 @@
  */
 
 import type { FraudKind } from "./repos.js";
-import type { QualityDimension } from "./quality.js";
+import type { QualityDimension, QualityObservation } from "./quality.js";
+
+import { RESPONSE_TIME_Z_THRESHOLD } from "./responseTime.js";
 
 // ===========================================================================
 // Per-dimension config (§2 dimensions + §3 trait-vs-state)
@@ -531,4 +533,132 @@ export function recentMean(input: RecentMeanInput): number {
   const a = 1 + decay * (alpha - 1);
   const b = 1 + decay * (beta - 1);
   return mean(a, b);
+}
+
+// ===========================================================================
+// attentive_deliberateness signal from a response-time z-score (#45 → #46)
+// ===========================================================================
+
+/**
+ * Map a response-time z-score to the `attentive_deliberateness` observation signal
+ * o_d in [0,1] (#46, §2/§45). GRADED and ONE-SIDED (fast-penalty only), consistent
+ * with #45's fast-only borderline gate:
+ *
+ *   o_d = clamp((z + RESPONSE_TIME_Z_THRESHOLD) / RESPONSE_TIME_Z_THRESHOLD, 0, 1)
+ *
+ * Boundaries (zThreshold = 3):
+ *   - z ≤ −3  ⇒ 0   — implausibly fast (≥3σ below the study mean): zero effort signal.
+ *   - z = −1.5 ⇒ 0.5 — halfway into the fast tail.
+ *   - z = 0   ⇒ 1   — exactly the study mean: full credit.
+ *   - z ≥ 0   ⇒ 1   — typical OR SLOWER is fine; slowness is NOT penalized here
+ *                     (it lowers no quality signal — matching §2/§45's one-sided rule).
+ *
+ * SLOWNESS IS NOT PENALIZED: the upper clamp pins everything from z=0 up to 1, so a
+ * slow respondent is never marked low on attentiveness by this signal (a slow answer
+ * is not fraud-suspicious; §45). Pure: no IO, no clock.
+ */
+export function attentiveDeliberatenessSignal(
+  z: number,
+  zThreshold: number = RESPONSE_TIME_Z_THRESHOLD,
+): number {
+  const raw = (z + zThreshold) / zThreshold;
+  if (raw < 0) return 0;
+  if (raw > 1) return 1;
+  return raw;
+}
+
+// ===========================================================================
+// Pure profile recompute from the append-only observation log (#46, §5)
+// ===========================================================================
+
+export interface RecomputeProfileResult extends BetaParams {
+  mean: number;
+  confidence: number;
+  /** The §3 non-decaying trait view of the final posterior. */
+  traitMean: number;
+  /** The §3 decayed recent view of the final posterior at the last observation. */
+  recentMean: number;
+  /** The `observed_at` of the LAST folded observation; null for an empty log. */
+  lastObservedAt: Date | null;
+}
+
+/**
+ * Recompute a (participant, dimension) profile by folding `updateProfile` (#44)
+ * over the dimension's FULL append-only observation log, ORDERED by `observedAt`,
+ * starting from the NEUTRAL unobserved prior Beta(1,1) (alpha=1, beta=1 — the #43
+ * schema default; full cell-mean prior seeding is onboarding/v1, out of scope here).
+ *
+ * For each step the decay input is the per-step gap: `daysSince` = the elapsed time
+ * from the PREVIOUS observation's `observedAt` to THIS one's (so a state dim decays
+ * between observations exactly as it would have online); 0 for the first observation.
+ * `updateProfile` derives that decay internally from `(lastObservedAt, now)`, so we
+ * pass the previous observation's time as `lastObservedAt` and this observation's
+ * time as `now`.
+ *
+ * THE SOURCE OF TRUTH (#46/§5 "every score reconstructible"): because this is a pure
+ * fold over the WHOLE append-only log from a fixed prior, recomputing always yields
+ * the SAME posterior regardless of how many times the emission replayed — the profile
+ * is idempotent + self-healing. Combined with the idempotent append (one row per
+ * (completion, dimension)), a duplicated/replayed completion produces an identical log
+ * and therefore an identical profile: no double-counting.
+ *
+ * An EMPTY log returns the neutral prior (mean 0.5, confidence 0, lastObservedAt null).
+ * Pure: no IO, no clock — every time comes from the observations themselves.
+ */
+export function recomputeProfileFromObservations(
+  observations: readonly QualityObservation[],
+  dimension: QualityDimension,
+): RecomputeProfileResult {
+  const cfg = QUALITY_DIMENSION_CONFIG[dimension];
+  const decays = cfg.kind === "state";
+
+  // Defensive: fold in observedAt order (callers pass listObservations output,
+  // which is already ordered, but the fold's correctness depends on it).
+  const ordered = [...observations].sort(
+    (a, b) => a.observedAt.getTime() - b.observedAt.getTime(),
+  );
+
+  // Start from the neutral unobserved Beta(1,1) prior.
+  let alpha = 1;
+  let beta = 1;
+  let prevObservedAt: Date | null = null;
+
+  for (const obs of ordered) {
+    const res = updateProfile({
+      alpha,
+      beta,
+      // `lastObservedAt` = the PREVIOUS observation's time (null for the first);
+      // `now` = THIS observation's time. updateProfile decays over their gap.
+      lastObservedAt: prevObservedAt,
+      now: obs.observedAt,
+      halfLifeDays: cfg.halfLifeDays,
+      signal: obs.value,
+      weight: obs.weight,
+      decays,
+      nConf: cfg.nConf,
+    });
+    alpha = res.alpha;
+    beta = res.beta;
+    prevObservedAt = obs.observedAt;
+  }
+
+  const finalMean = mean(alpha, beta);
+  const finalConfidence = confidence(alpha, beta, cfg.nConf);
+
+  return {
+    alpha,
+    beta,
+    mean: finalMean,
+    confidence: finalConfidence,
+    // trait view = the undecayed Beta mean; recent view = decayed to the last obs.
+    traitMean: traitMean(alpha, beta),
+    recentMean: recentMean({
+      alpha,
+      beta,
+      lastObservedAt: prevObservedAt,
+      now: prevObservedAt ?? new Date(0),
+      halfLifeDays: cfg.halfLifeDays,
+    }),
+    lastObservedAt: prevObservedAt,
+  };
 }

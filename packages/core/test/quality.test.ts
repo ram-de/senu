@@ -27,6 +27,13 @@ class FakeQualityStore implements QualityStore {
   private obsSeq = 0;
   private specSeq = 0;
 
+  // Single-threaded fake: no real tx (just run fn against this), no real lock.
+  async transaction<T>(fn: (tx: QualityStore) => Promise<T>): Promise<T> {
+    return fn(this);
+  }
+
+  async lockProfile(): Promise<void> {}
+
   async getProfile(
     participantId: string,
     dimension: QualityDimension,
@@ -89,6 +96,24 @@ class FakeQualityStore implements QualityStore {
     // Append-only: always a new row, never an update/delete.
     this.observations.push(row);
     return row;
+  }
+
+  async appendObservationIfNew(
+    input: AppendQualityObservationInput,
+  ): Promise<QualityObservation | null> {
+    // Mirror the DB partial unique (completion_id, dimension) WHERE completion_id
+    // IS NOT NULL: a no-op (null) when a row already exists for that key. JS is
+    // single-threaded so this check + push is an atomic critical section, exactly
+    // the per-key idempotence the partial unique index gives.
+    if (input.completionId != null) {
+      const exists = this.observations.some(
+        (o) =>
+          o.completionId === input.completionId &&
+          o.dimension === input.dimension,
+      );
+      if (exists) return null;
+    }
+    return this.appendObservation(input);
   }
 
   async listObservations(

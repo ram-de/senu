@@ -6,6 +6,7 @@ import {
 import {
   createCompletionRepo,
   createDb,
+  createQualityStore,
   createVerifyDeps,
   type SenuDatabase,
 } from "@senu/db";
@@ -44,13 +45,22 @@ function buildDeps(): CompletionHandlerDeps {
     cost: requireEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
     payout: requireEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
   };
+  const verify = createVerifyDeps(db);
   return {
-    verify: createVerifyDeps(db),
+    verify,
     apply,
     amountPaise: BigInt(requireEnv("SENU_COMPLETION_PRICE_PAISE")),
     // Build #7: the effort-bonus (paise). Optional — absent/0 ⇒ base-only.
     bonusPaise: BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0"),
     accounts,
+    // #46: best-effort respondent-quality emission, post-commit. Reuses the verify
+    // deps' study response-time aggregate (the same #45 distribution) so no extra
+    // query path is introduced. `now` is supplied by the handler.
+    quality: {
+      quality: createQualityStore(db),
+      getStudyResponseTimeStats: (studyId: string) =>
+        verify.getStudyResponseTimeStats(studyId),
+    },
   };
 }
 
