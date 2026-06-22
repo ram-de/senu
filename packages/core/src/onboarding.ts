@@ -209,6 +209,22 @@ export class DuplicateParticipantError extends Error {
 }
 
 /**
+ * The outcome of a store-level `finalizeUpi` (issue #42). Distinct from the
+ * service-level `FinalizeUpiResult`: this models the DB-boundary invariants the
+ * store enforces under a `FOR UPDATE` row lock.
+ *  - `finalized`        — UPI + consent written (the happy path).
+ *  - `already_finalized` — the admitted participant already has a UPI; a
+ *    re-submit is IDEMPOTENT (we don't re-write, don't throw a misleading
+ *    conflict). The caller treats it as success.
+ *  - `not_admitted`     — the participant is NOT admitted (e.g. waitlisted).
+ *    Defense-in-depth: the store refuses to write UPI/consent for them.
+ */
+export type FinalizeUpiOutcome =
+  | { outcome: "finalized" }
+  | { outcome: "already_finalized" }
+  | { outcome: "not_admitted" };
+
+/**
  * Finalize-UPI input (issue #42). For an ALREADY-CREATED admitted participant
  * (the participant row was inserted at the admission step, before UPI), set the
  * UPI VPA hash + write the DPDP consent row in ONE transaction. Mirrors
@@ -242,10 +258,22 @@ export interface OnboardStore {
    * Finalize an ADMITTED participant's onboarding (issue #42): set their UPI VPA
    * hash + encrypted alert phone (if opted in) + write the DPDP consent row, all
    * in ONE transaction. The participant row already exists (created at the
-   * admission step). Throws `DuplicateParticipantError("vpa")` on a VPA clash.
-   * Only an admitted participant reaches here — a waitlisted one defers UPI.
+   * admission step).
+   *
+   * The store locks the participant row `FOR UPDATE` and enforces the admitted
+   * invariant AT THE DB BOUNDARY (defense-in-depth — the route already gates on
+   * the session stage):
+   *  - NOT admitted (e.g. waitlisted) → `{ outcome: "not_admitted" }`, no write.
+   *  - already has a UPI → `{ outcome: "already_finalized" }`, IDEMPOTENT no-op
+   *    (not a misleading conflict).
+   *  - otherwise writes UPI + consent → `{ outcome: "finalized" }`.
+   *
+   * A genuine VPA (upi) clash with ANOTHER participant throws
+   * `DuplicateParticipantError("vpa")`; a duplicate CONSENT row (the one-per-
+   * participant unique index) is distinguished and never mis-reported as a VPA
+   * conflict.
    */
-  finalizeUpi(input: FinalizeUpiInput): Promise<void>;
+  finalizeUpi(input: FinalizeUpiInput): Promise<FinalizeUpiOutcome>;
   /**
    * Look up an existing participant by their salted phone hash — the returning
    * sign-in read. Returns the participant id if a row exists for this phone, or
@@ -397,7 +425,10 @@ export interface FinalizeUpiSubmission {
 export type FinalizeUpiResult =
   | { ok: true }
   | { ok: false; errors: ValidationError[] }
-  | { ok: false; conflict: "vpa" };
+  | { ok: false; conflict: "vpa" }
+  // The session-gated route shouldn't reach this, but the store enforces the
+  // admitted invariant at the DB boundary; surface it distinctly if it ever does.
+  | { ok: false; reason: "not_admitted" };
 
 /**
  * Finalize an admitted participant's onboarding (issue #42): validate the UPI +
@@ -443,7 +474,7 @@ export async function finalizeUpi(
   }
 
   try {
-    await deps.store.finalizeUpi({
+    const result = await deps.store.finalizeUpi({
       participantId: input.participantId,
       upiVpaHash,
       version: DPDP_CONSENT_VERSION,
@@ -456,6 +487,11 @@ export async function finalizeUpi(
         : null,
       whatsappAlertsAcceptedAt: optedIn ? now : null,
     });
+    // `finalized` and `already_finalized` are both success (the latter is an
+    // idempotent re-submit). `not_admitted` is the DB-boundary refusal.
+    if (result.outcome === "not_admitted") {
+      return { ok: false, reason: "not_admitted" };
+    }
     return { ok: true };
   } catch (err) {
     if (err instanceof DuplicateParticipantError) {

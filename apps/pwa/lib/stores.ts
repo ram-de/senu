@@ -18,6 +18,7 @@ import {
   type EarningsStore,
   type ExistingAdmission,
   type FinalizeUpiInput,
+  type FinalizeUpiOutcome,
   type LiveAttempt,
   type NotificationStore,
   type OnboardStore,
@@ -161,6 +162,13 @@ interface MemState {
   admissions: Map<string, MemAdmission>;
   /** Issue #42: the live operator settings (cap + auto-admit). */
   settings: { participantCap: number; autoAdmitEnabled: boolean };
+  /**
+   * Issue #42 FIFO parity: a strictly-increasing stamp assigned to each admission
+   * insert IN ORDER, mirroring the DB store's `clock_timestamp()` evaluated under
+   * the settings lock. Independent of any test-supplied `now`, so back-to-back
+   * inserts can never collide on createdAt and the waitlist lists in signup order.
+   */
+  admissionClock: number;
   /** Build #8: the notification outbox. */
   notifications: MemNotification[];
   phone: Set<string>;
@@ -178,6 +186,7 @@ const mem: MemState = (g.__senuMemState ??= {
   alerts: new Map(),
   admissions: new Map(),
   settings: { participantCap: 200, autoAdmitEnabled: false },
+  admissionClock: 0,
   notifications: [],
   phone: new Set(),
   vpa: new Set(),
@@ -273,16 +282,25 @@ function memOnboardStore(): OnboardStore {
       return { participantId: id };
     },
 
-    async finalizeUpi(input: FinalizeUpiInput) {
+    async finalizeUpi(input: FinalizeUpiInput): Promise<FinalizeUpiOutcome> {
       // Issue #42: set the VPA + alert envelope + consent on an existing admitted
-      // participant. The VPA uniqueness mirrors the DB nullable-unique index.
+      // participant. Mirror the DB store's boundary invariant: enforce admitted +
+      // idempotency BEFORE touching the VPA set.
+      const adm = mem.admissions.get(input.participantId);
+      // Not admitted (e.g. waitlisted) or unknown → refuse, no write.
+      if (!adm || adm.status !== "admitted") {
+        return { outcome: "not_admitted" };
+      }
+      // Already finalized → idempotent no-op (not a misleading VPA conflict).
+      if (adm.hasUpi) {
+        return { outcome: "already_finalized" };
+      }
       const upiHashKey = input.upiVpaHash;
       if (mem.vpa.has(upiHashKey)) {
         throw new DuplicateParticipantError("vpa");
       }
       mem.vpa.add(upiHashKey);
-      const adm = mem.admissions.get(input.participantId);
-      if (adm) adm.hasUpi = true;
+      adm.hasUpi = true;
       // Run the encryption closure now that the id exists (mirror the DB store).
       const a = mem.alerts.get(input.participantId);
       const enc = input.encryptAlertPhone
@@ -300,6 +318,7 @@ function memOnboardStore(): OnboardStore {
           eighteenPlus: input.eighteenPlus,
         });
       }
+      return { outcome: "finalized" };
     },
 
     async withdrawWhatsappAlerts({ participantId, withdrawnAt }) {
@@ -383,13 +402,17 @@ function memAdmissionStore(): AdmissionStore {
         city: input.city,
         lang: input.lang,
       });
-      mem.admissions.set(id, { status, hasUpi: false, createdAt: now });
+      // FIFO parity: stamp createdAt from a strictly-increasing per-insert clock
+      // (mirrors clock_timestamp() under the DB settings lock), so serialized
+      // inserts are monotonic regardless of the supplied `now`.
+      const createdAt = new Date(++mem.admissionClock);
+      mem.admissions.set(id, { status, hasUpi: false, createdAt });
       let waitlistPosition: number | null = null;
       if (status === "waitlisted") {
         let earlier = 0;
         for (const [otherId, a] of mem.admissions) {
           if (otherId === id) continue;
-          if (a.status === "waitlisted" && a.createdAt < now) earlier += 1;
+          if (a.status === "waitlisted" && a.createdAt < createdAt) earlier += 1;
         }
         waitlistPosition = earlier + 1;
       }

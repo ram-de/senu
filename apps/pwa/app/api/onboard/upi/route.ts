@@ -67,6 +67,15 @@ export async function POST(request: Request): Promise<Response> {
         { status: 409 },
       );
     }
+    // The DB-boundary admitted invariant (defense-in-depth). The session gate
+    // above should already prevent a non-admitted session reaching here, so this
+    // is a distinct 409 (not a validation 422) if it ever fires.
+    if ("reason" in result) {
+      return Response.json(
+        { ok: false, reason: result.reason },
+        { status: 409 },
+      );
+    }
     return Response.json({ ok: false, errors: result.errors }, { status: 422 });
   }
 

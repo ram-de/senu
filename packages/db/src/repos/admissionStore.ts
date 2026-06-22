@@ -1,4 +1,4 @@
-import { and, asc, count, eq, lt } from "drizzle-orm";
+import { and, asc, count, eq, lt, sql } from "drizzle-orm";
 import type {
   AdmissionConfig,
   AdmissionDecisionResult,
@@ -147,6 +147,15 @@ export function createAdmissionStore(db: SenuDatabase): AdmissionStore {
             lang: input.lang,
             admissionStatus: status,
             admittedAt: status === "admitted" ? now : null,
+            // FIFO ordering fix: stamp createdAt with clock_timestamp(), which is
+            // evaluated WHEN THIS INSERT RUNS — i.e. after the settings lock is
+            // held — not at transaction start. Postgres `now()` (the column
+            // default) returns transaction-start time, so a signup that WAITED on
+            // the `FOR UPDATE` lock could commit an EARLIER created_at than one
+            // that acquired the lock first, corrupting FIFO order. Because every
+            // admit serializes on the settings lock, clock_timestamp() advances
+            // strictly in lock-acquisition order → true FIFO.
+            createdAt: sql`clock_timestamp()`,
           })
           .returning({ id: participants.id });
         if (!row) throw new Error("participant insert returned no row");
@@ -155,9 +164,11 @@ export function createAdmissionStore(db: SenuDatabase): AdmissionStore {
         if (status === "waitlisted") {
           // 1-based FIFO position. The row we just inserted is the NEWEST
           // waitlisted signup (created under this lock), so its rank by signup
-          // time == the total count of waitlisted rows now. Counting the full set
-          // (rather than `createdAt < now`) is exact regardless of any skew
-          // between the `now` param and the DB's defaultNow() on the new row.
+          // time == the total count of waitlisted rows now. The ordering is
+          // correct because createdAt is stamped via clock_timestamp() evaluated
+          // at INSERT time under the settings lock (see above) — lock-acquisition
+          // order == created_at order — so the full waitlisted count IS this
+          // row's rank, with no now/default skew to correct for.
           const [c] = await tx
             .select({ value: count() })
             .from(participants)
@@ -256,7 +267,10 @@ export function createAdminAdmissionStore(
         })
         .from(participants)
         .where(eq(participants.admissionStatus, "waitlisted"))
-        .orderBy(asc(participants.createdAt))
+        // FIFO order by signup time, with id as a deterministic tie-breaker so
+        // two rows sharing a createdAt (e.g. a clock_timestamp() collision at
+        // microsecond resolution) still list in a stable, total order.
+        .orderBy(asc(participants.createdAt), asc(participants.id))
         .limit(limit);
       return rows.map((r, i) => ({
         participantId: r.id,

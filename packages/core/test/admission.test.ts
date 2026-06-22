@@ -8,6 +8,7 @@ import {
   type DemographicsSubmission,
   type ExistingAdmission,
   type FinalizeUpiInput,
+  type FinalizeUpiOutcome,
   type OnboardStore,
   admitParticipant,
   decideAdmission,
@@ -204,6 +205,70 @@ describe("admitParticipant — waitlist at cap + FIFO position", () => {
   });
 });
 
+describe("waitlist FIFO ordering under serialized inserts (clock_timestamp fix)", () => {
+  // Models the DB store's fix: under the settings FOR UPDATE lock, createdAt is
+  // stamped via clock_timestamp() AT INSERT TIME (not transaction-start now()),
+  // so the row order under the lock == created_at order. listWaitlist orders by
+  // (createdAt, id) — the deterministic tie-breaker. This fake stamps a strictly-
+  // increasing createdAt per insert IN insertion order, and crucially IGNORES the
+  // supplied `now` for ordering — so even when `now` arrives OUT OF ORDER (the
+  // transaction-start skew the fix corrects), the waitlist lists in SIGNUP order.
+  class FifoWaitlistStore implements AdmissionStore {
+    rows: Array<{ participantId: string; createdAt: Date }> = [];
+    private clock = 0;
+    private seq = 0;
+    async getAdmissionConfig() {
+      return { cap: 0, autoAdmit: false }; // every signup waitlists
+    }
+    async getAdmissionByPhoneHash(): Promise<ExistingAdmission | null> {
+      return null;
+    }
+    async createWithAdmissionDecision(
+      _input: CreateAdmittedInput,
+      _now: Date,
+    ): Promise<AdmissionDecisionResult> {
+      const participantId = `participant_${++this.seq}`;
+      // Stamp at INSERT time under the (synchronous) critical section — mirrors
+      // clock_timestamp() under the lock, independent of the supplied `now`.
+      const createdAt = new Date(++this.clock);
+      this.rows.push({ participantId, createdAt });
+      return { participantId, status: "waitlisted", waitlistPosition: this.rows.length };
+    }
+    /** Mirror the DB listWaitlist ordering: (createdAt, id) ascending. */
+    listWaitlist(): string[] {
+      return [...this.rows]
+        .sort(
+          (a, b) =>
+            a.createdAt.getTime() - b.createdAt.getTime() ||
+            a.participantId.localeCompare(b.participantId),
+        )
+        .map((r) => r.participantId);
+    }
+  }
+
+  it("lists the waitlist in signup (insert) order even when `now` is out of order", async () => {
+    const store = new FifoWaitlistStore();
+    // Three signups arrive in order A, B, C — but their transaction-start `now`
+    // values are SHUFFLED (the skew a lock-wait introduces). The fix stamps
+    // createdAt at insert time, so listing must still be A, B, C.
+    const order = [
+      { phone: "+919000000001", now: new Date(3000) }, // A (latest now)
+      { phone: "+919000000002", now: new Date(1000) }, // B (earliest now)
+      { phone: "+919000000003", now: new Date(2000) }, // C
+    ];
+    const ids: string[] = [];
+    for (const s of order) {
+      const res = await admitParticipant(
+        { phoneE164: s.phone, demographics: validDemographics() },
+        { store, piiSalt: PII_SALT, now: () => s.now },
+      );
+      if (res.ok) ids.push(res.result.participantId);
+    }
+    // FIFO == insertion order, NOT `now` order.
+    expect(store.listWaitlist()).toEqual(ids);
+  });
+});
+
 describe("admitParticipant — atomic cap is NEVER overshot by concurrent admits", () => {
   it("never admits more than the cap under a flood of concurrent signups", async () => {
     const store = new FakeAdmissionStore();
@@ -301,15 +366,43 @@ describe("admitParticipant — dedup / resume of a returning participant", () =>
 // finalizeUpi — admitted participant supplies UPI + consent (no demographics)
 // ---------------------------------------------------------------------------
 
+// Mirrors the DB store's finalizeUpi boundary invariants: it locks the
+// participant row, enforces admitted-only, is idempotent on a re-submit, and
+// distinguishes a real VPA clash from an already-finalized double-submit.
+interface FakeParticipant {
+  status: "admitted" | "waitlisted";
+  hasUpi: boolean;
+}
+
 class FakeFinalizeStore implements Pick<OnboardStore, "finalizeUpi"> {
   finalized: FinalizeUpiInput[] = [];
   seenVpa = new Set<string>();
-  async finalizeUpi(input: FinalizeUpiInput) {
+  // participantId → admission state. Unknown ids default to admitted+no-UPI so
+  // the existing happy-path tests (which never seed) keep working.
+  participants = new Map<string, FakeParticipant>();
+
+  seed(id: string, p: FakeParticipant) {
+    this.participants.set(id, p);
+  }
+
+  async finalizeUpi(input: FinalizeUpiInput): Promise<FinalizeUpiOutcome> {
+    const p = this.participants.get(input.participantId) ?? {
+      status: "admitted" as const,
+      hasUpi: false,
+    };
+    // Boundary invariant: only an admitted participant may finalize.
+    if (p.status !== "admitted") return { outcome: "not_admitted" };
+    // Idempotent re-submit by an already-finalized participant.
+    if (p.hasUpi) return { outcome: "already_finalized" };
+    // A genuine VPA clash with ANOTHER participant.
     if (this.seenVpa.has(input.upiVpaHash)) {
       throw new DuplicateParticipantError("vpa");
     }
     this.seenVpa.add(input.upiVpaHash);
+    p.hasUpi = true;
+    this.participants.set(input.participantId, p);
     this.finalized.push(input);
+    return { outcome: "finalized" };
   }
 }
 
@@ -360,7 +453,7 @@ describe("finalizeUpi (issue #42 — admitted UPI step)", () => {
     expect(store.finalized).toHaveLength(0);
   });
 
-  it("surfaces a duplicate VPA as a conflict, not a throw", async () => {
+  it("surfaces a GENUINE VPA conflict (two participants, same VPA) as a vpa conflict", async () => {
     const store = new FakeFinalizeStore();
     await finalizeUpi(
       {
@@ -381,6 +474,54 @@ describe("finalizeUpi (issue #42 — admitted UPI step)", () => {
       deps(store),
     );
     expect(dup.ok).toBe(false);
+    // Distinct from a consent/already-finalized clash: this is a true VPA clash.
     if (!dup.ok && "conflict" in dup) expect(dup.conflict).toBe("vpa");
+  });
+
+  it("a WAITLISTED participant cannot finalize UPI → not_admitted (no write)", async () => {
+    const store = new FakeFinalizeStore();
+    store.seed("p_wait", { status: "waitlisted", hasUpi: false });
+    const res = await finalizeUpi(
+      {
+        participantId: "p_wait",
+        phoneE164: PHONE,
+        submission: { upiVpa: "ananya@okhdfc", consent: true, eighteenPlus: true },
+        ip: null,
+      },
+      deps(store),
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok && "reason" in res) expect(res.reason).toBe("not_admitted");
+    // Defense-in-depth: nothing written, the VPA was never claimed.
+    expect(store.finalized).toHaveLength(0);
+    expect(store.seenVpa.size).toBe(0);
+  });
+
+  it("a double-submit by an already-finalized admitted participant is IDEMPOTENT (success, no misleading conflict)", async () => {
+    const store = new FakeFinalizeStore();
+    store.seed("p_done", { status: "admitted", hasUpi: false });
+    const first = await finalizeUpi(
+      {
+        participantId: "p_done",
+        phoneE164: PHONE,
+        submission: { upiVpa: "ananya@okhdfc", consent: true, eighteenPlus: true },
+        ip: null,
+      },
+      deps(store),
+    );
+    expect(first.ok).toBe(true);
+    // Re-submit (e.g. a refresh / double-tap) — same participant, same VPA.
+    const again = await finalizeUpi(
+      {
+        participantId: "p_done",
+        phoneE164: PHONE,
+        submission: { upiVpa: "ananya@okhdfc", consent: true, eighteenPlus: true },
+        ip: null,
+      },
+      deps(store),
+    );
+    // Idempotent: reports success, NOT a (misleading) vpa conflict, and writes once.
+    expect(again.ok).toBe(true);
+    expect(store.finalized).toHaveLength(1);
   });
 });
