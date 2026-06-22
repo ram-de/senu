@@ -1,0 +1,1 @@
+CREATE INDEX "quality_observations_study_idx" ON "quality_observations" USING btree ("study_id");

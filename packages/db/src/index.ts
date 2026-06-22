@@ -12,6 +12,7 @@ export {
   createAdminAdmissionStore,
 } from "./repos/admissionStore.js";
 export { createTaskStore } from "./repos/taskStore.js";
+export { createQualityStore } from "./repos/qualityStore.js";
 export { createBonusReviewStore } from "./repos/bonusReviewStore.js";
 export {
   createPanelExportRepo,
