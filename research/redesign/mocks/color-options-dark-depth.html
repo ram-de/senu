@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Senu — dark, with depth</title>
+<style>
+  :root{ --sf:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,"Inter",sans-serif;
+    --mono:ui-monospace,"SF Mono","Martian Mono",monospace; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased }
+  body{ font-family:var(--sf); background:#08080a; color:#f2f2f5; letter-spacing:-.01em }
+  .wrap{ max-width:1180px; margin:0 auto; padding:64px 32px 110px }
+  .kicker{ font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#7d7d86 }
+  h1{ font-size:40px; font-weight:700; letter-spacing:-.02em; margin-top:10px;
+    background:linear-gradient(180deg,#fff,#b9b9c2); -webkit-background-clip:text; background-clip:text; color:transparent }
+  .lead{ font-size:17px; line-height:1.55; color:#9a9aa3; max-width:660px; margin-top:16px }
+  .lead b{ color:#f2f2f5; font-weight:600 } .lead i{ color:#6fe0a0; font-style:normal }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:42px 32px; margin-top:56px }
+  .opt{ display:flex; flex-direction:column; align-items:center; gap:20px }
+
+  /* ---- the phone, built for depth ---- */
+  .ph{ width:292px; height:576px; border-radius:46px; position:relative; overflow:hidden; isolation:isolate;
+    color:var(--ink);
+    background:
+      radial-gradient(120% 55% at 50% -8%, var(--spot), transparent 60%),     /* top spotlight */
+      radial-gradient(80% 50% at 110% 8%, var(--glow), transparent 55%),       /* corner ambient */
+      linear-gradient(178deg, var(--bg1), var(--bg2) 60%, var(--bg3));         /* base */
+    box-shadow:0 0 0 9px #0c0c0e, 0 0 0 10px #1c1c20,
+      0 40px 80px -30px #000, 0 0 0 1px var(--rim) inset; }
+  .ph::after{ content:""; position:absolute; inset:0; pointer-events:none; opacity:.04; mix-blend-mode:overlay; z-index:1;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .notch{ position:absolute; top:11px; left:50%; transform:translateX(-50%); width:94px; height:25px; background:#000; border-radius:14px; z-index:9 }
+  .sb{ position:absolute; top:0; left:0; right:0; height:50px; display:flex; align-items:center; justify-content:space-between;
+    padding:18px 26px 0; font-size:12.5px; font-weight:600; color:var(--ink); z-index:5; opacity:.9 }
+  .body{ position:absolute; inset:0; padding:60px 20px 22px; display:flex; flex-direction:column; z-index:2 }
+
+  .nav{ display:flex; align-items:center; justify-content:space-between }
+  .wm{ font-size:19px; font-weight:700; letter-spacing:-.02em; color:var(--ink); display:flex; align-items:center }
+  .wm .d{ width:7px; height:7px; border-radius:50%; margin:0 2px; position:relative; top:1px;
+    background:radial-gradient(circle at 35% 30%, var(--accent-lt), var(--accent)); box-shadow:0 0 10px var(--accent-glow) }
+  .vf{ font-size:11px; font-weight:600; color:var(--accent-lt); display:inline-flex; gap:6px; align-items:center; padding:6px 11px; border-radius:999px;
+    background:linear-gradient(180deg, var(--chip-hi), var(--chip-lo)); box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 0 0 1px var(--chip-rim) inset, 0 4px 12px -6px var(--accent-glow) }
+  .vf .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent-lt); box-shadow:0 0 8px var(--accent-glow) }
+
+  .hero{ margin-top:30px; position:relative }
+  .hero .halo{ position:absolute; left:-10px; top:-6px; width:180px; height:120px; border-radius:50%; z-index:-1;
+    background:radial-gradient(circle, var(--halo), transparent 68%); filter:blur(8px) }
+  .hero .cap{ font-size:13px; font-weight:500; color:var(--ink-2) }
+  .hero .big{ font-size:54px; font-weight:600; letter-spacing:-.03em; margin-top:2px; font-variant-numeric:tabular-nums;
+    color:var(--ink); text-shadow:0 1px 0 rgba(0,0,0,.4) }
+  .hero .sub{ font-size:12px; font-weight:500; color:var(--money-lt); margin-top:6px; display:inline-flex; gap:6px; align-items:center }
+  .hero .sub .g{ width:7px; height:7px; border-radius:50%; background:var(--money); box-shadow:0 0 8px var(--money-glow) }
+
+  /* raised glass card */
+  .card{ margin-top:22px; border-radius:20px; overflow:hidden; position:relative;
+    background:linear-gradient(180deg, var(--surf-hi), var(--surf-lo));
+    box-shadow:0 1px 0 rgba(255,255,255,.07) inset, 0 0 0 1px var(--card-rim) inset,
+      0 18px 36px -20px #000, 0 2px 6px -3px rgba(0,0,0,.6); }
+  .row{ display:flex; align-items:center; gap:13px; padding:15px 15px; position:relative }
+  .row+.row::before{ content:""; position:absolute; top:0; left:15px; right:15px; height:1px;
+    background:linear-gradient(90deg, transparent, var(--hair), transparent) }
+  .row .ic{ width:34px; height:34px; border-radius:10px; flex:0 0 auto; display:grid; place-items:center; color:var(--accent-lt);
+    background:linear-gradient(180deg, var(--chip-hi), var(--chip-lo)); box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 0 0 1px var(--chip-rim) inset }
+  .row .t{ font-size:13.5px; font-weight:600; color:var(--ink); letter-spacing:-.01em }
+  .row .s{ font-size:11px; font-weight:500; color:var(--ink-2); margin-top:2px }
+  .row .amt{ font-size:15px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums }
+  .row .amt small{ display:block; font-size:9.5px; font-weight:600; color:var(--accent-lt); text-align:right; margin-top:1px }
+
+  /* money — raised, soft glow */
+  .paid{ margin-top:18px; display:flex; align-items:center; gap:11px; padding:14px 15px; border-radius:16px;
+    background:linear-gradient(180deg, var(--money-hi), var(--money-lo));
+    box-shadow:0 1px 0 rgba(255,255,255,.10) inset, 0 0 0 1px var(--money-rim) inset, 0 12px 28px -14px var(--money-glow) }
+  .paid .g{ width:24px; height:24px; border-radius:50%; display:grid; place-items:center; color:#04210f; font-size:12px; font-weight:800; flex:0 0 auto;
+    background:radial-gradient(circle at 36% 30%, #c9ffe0, var(--money)); box-shadow:0 0 12px var(--money-glow), 0 1px 0 rgba(255,255,255,.7) inset }
+  .paid .v{ font-size:15px; font-weight:600; color:var(--money-lt); font-variant-numeric:tabular-nums }
+  .paid .l{ font-size:12px; font-weight:500; color:var(--ink-2); margin-left:auto }
+
+  /* elevated tab bar grounds the screen */
+  .tabs{ margin-top:auto; display:flex; justify-content:space-around; align-items:center; padding:13px 8px 4px;
+    border-radius:18px; background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.01));
+    box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 0 0 1px var(--card-rim) inset }
+  .tab{ display:flex; flex-direction:column; align-items:center; gap:3px; font-size:9.5px; font-weight:600; color:var(--ink-2) }
+  .tab.on{ color:var(--accent-lt) }
+  .tab svg{ width:19px; height:19px }
+
+  .cap2{ text-align:center }
+  .cap2 .nm{ font-size:16px; font-weight:600 }
+  .cap2 .hex{ font-family:var(--mono); font-size:11px; color:#7d7d86; margin-top:5px }
+  .cap2 .dsc{ font-size:12.5px; color:#8a8a93; margin-top:9px; max-width:266px; line-height:1.5 }
+
+  .note{ margin-top:56px; padding:22px 24px; border-radius:18px; font-size:14px; line-height:1.6; color:#9a9aa3;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015)); box-shadow:0 0 0 1px rgba(255,255,255,.07) inset }
+  .note b{ color:#f2f2f5; font-weight:600 }
+</style></head>
+<body>
+<div class="wrap">
+  <div class="kicker">Senu · dark, with depth</div>
+  <h1>Darker — but dimensional.</h1>
+  <p class="lead">The flatness was the problem, not the darkness. These add depth the Apple/Linear way: a soft <b>top spotlight</b>, a faint <b>ambient glow</b>, <b>raised glass cards</b> with a 1px top highlight + ambient shadow, a halo behind the balance, fine grain. Still one muted accent, still <i>green only for money</i> — the richness comes from <b>light and layering, not saturation</b>.</p>
+
+  <div class="grid">
+
+    <!-- 1 Graphite Depth -->
+    <div class="opt">
+      <div class="ph" style="--bg1:#1a1a1e;--bg2:#0e0e11;--bg3:#070708;--spot:rgba(255,255,255,.08);--glow:rgba(210,115,126,.10);--halo:rgba(210,115,126,.16);--rim:rgba(255,255,255,.06);--ink:#f4f4f7;--ink-2:#8c8c95;--accent:#b85563;--accent-lt:#e09aa4;--accent-glow:rgba(210,115,126,.5);--chip-hi:rgba(210,115,126,.16);--chip-lo:rgba(210,115,126,.06);--chip-rim:rgba(224,154,164,.2);--surf-hi:rgba(255,255,255,.07);--surf-lo:rgba(255,255,255,.02);--card-rim:rgba(255,255,255,.07);--hair:rgba(255,255,255,.10);--money:#34C759;--money-lt:#7bf0a0;--money-glow:rgba(52,199,89,.4);--money-hi:rgba(52,199,89,.16);--money-lo:rgba(52,199,89,.05);--money-rim:rgba(123,240,160,.25)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>5G ▰</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="halo"></div><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12M4 7h16M8 7l-3 6a3 3 0 0 0 6 0L8 7zM16 7l-3 6a3 3 0 0 0 6 0L16 7z"/></svg></div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15</small></div></div>
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+          <div class="tabs"><div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>Earn</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Passbook</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">1 · Graphite Depth</div><div class="hex">#1a1a1e → #070708 · accent #b85563</div><div class="dsc">True-black with a graphite gradient, a soft top light, and a dusty-rose halo behind the balance. Premium, calm, dimensional.</div></div>
+    </div>
+
+    <!-- 2 Midnight Brass -->
+    <div class="opt">
+      <div class="ph" style="--bg1:#16161d;--bg2:#0d0d13;--bg3:#08080c;--spot:rgba(255,240,210,.07);--glow:rgba(201,164,92,.12);--halo:rgba(201,164,92,.14);--rim:rgba(255,255,255,.06);--ink:#f3f1ee;--ink-2:#8b8a90;--accent:#b8923f;--accent-lt:#e3c581;--accent-glow:rgba(201,164,92,.5);--chip-hi:rgba(201,164,92,.16);--chip-lo:rgba(201,164,92,.05);--chip-rim:rgba(227,197,129,.22);--surf-hi:rgba(255,255,255,.06);--surf-lo:rgba(255,255,255,.015);--card-rim:rgba(255,255,255,.06);--hair:rgba(255,255,255,.09);--money:#34C759;--money-lt:#7bf0a0;--money-glow:rgba(52,199,89,.4);--money-hi:rgba(52,199,89,.15);--money-lo:rgba(52,199,89,.04);--money-rim:rgba(123,240,160,.24)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>5G ▰</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="halo"></div><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12M4 7h16M8 7l-3 6a3 3 0 0 0 6 0L8 7zM16 7l-3 6a3 3 0 0 0 6 0L16 7z"/></svg></div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15</small></div></div>
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+          <div class="tabs"><div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>Earn</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Passbook</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">2 · Midnight Brass</div><div class="hex">#16161d → #08080c · accent #b8923f</div><div class="dsc">Ink-black with a warm anodized brass glow. The brass nods to "minted coin"; the glow gives it body without colour noise.</div></div>
+    </div>
+
+    <!-- 3 Oxblood Atmosphere -->
+    <div class="opt">
+      <div class="ph" style="--bg1:#1a0e14;--bg2:#120a0e;--bg3:#0a0608;--spot:rgba(255,210,220,.06);--glow:rgba(158,59,71,.22);--halo:rgba(158,59,71,.22);--rim:rgba(255,255,255,.05);--ink:#f4eef0;--ink-2:#9a8a8f;--accent:#c75b66;--accent-lt:#f0a7b0;--accent-glow:rgba(199,91,102,.55);--chip-hi:rgba(199,91,102,.18);--chip-lo:rgba(199,91,102,.06);--chip-rim:rgba(240,167,176,.22);--surf-hi:rgba(255,235,238,.07);--surf-lo:rgba(255,255,255,.015);--card-rim:rgba(255,255,255,.06);--hair:rgba(255,235,238,.10);--money:#34C759;--money-lt:#7bf0a0;--money-glow:rgba(52,199,89,.4);--money-hi:rgba(52,199,89,.15);--money-lo:rgba(52,199,89,.04);--money-rim:rgba(123,240,160,.24)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>5G ▰</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="halo"></div><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12M4 7h16M8 7l-3 6a3 3 0 0 0 6 0L8 7zM16 7l-3 6a3 3 0 0 0 6 0L16 7z"/></svg></div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15</small></div></div>
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+          <div class="tabs"><div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>Earn</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Passbook</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">3 · Oxblood Atmosphere</div><div class="hex">#1a0e14 · glow #9E3B47</div><div class="dsc">Maroon returns — but as <i>atmosphere</i>, not a flat fill. A deep oxblood ambient glow bathes a near-black screen. On-brand, and the richest of the three.</div></div>
+    </div>
+
+    <!-- 4 Slate Depth -->
+    <div class="opt">
+      <div class="ph" style="--bg1:#14181e;--bg2:#0d1015;--bg3:#080a0d;--spot:rgba(220,235,255,.06);--glow:rgba(127,166,184,.14);--halo:rgba(127,166,184,.14);--rim:rgba(255,255,255,.06);--ink:#eef1f4;--ink-2:#849099;--accent:#5f8aa0;--accent-lt:#a8cfe0;--accent-glow:rgba(127,166,184,.5);--chip-hi:rgba(127,166,184,.16);--chip-lo:rgba(127,166,184,.05);--chip-rim:rgba(168,207,224,.22);--surf-hi:rgba(255,255,255,.06);--surf-lo:rgba(255,255,255,.015);--card-rim:rgba(255,255,255,.06);--hair:rgba(255,255,255,.09);--money:#34C759;--money-lt:#7bf0a0;--money-glow:rgba(52,199,89,.4);--money-hi:rgba(52,199,89,.15);--money-lo:rgba(52,199,89,.04);--money-rim:rgba(123,240,160,.24)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>5G ▰</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="halo"></div><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 21h12M4 7h16M8 7l-3 6a3 3 0 0 0 6 0L8 7zM16 7l-3 6a3 3 0 0 0 6 0L16 7z"/></svg></div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15</small></div></div>
+            <div class="row"><div class="ic"><svg viewBox="0 0 24 24" width="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+          <div class="tabs"><div class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>Earn</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>Passbook</div><div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>You</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">4 · Slate Depth</div><div class="hex">#14181e · accent #5f8aa0</div><div class="dsc">Cool blue-graphite with a faded-denim glow. The most "calm utility" — trustworthy and quiet, with real layering.</div></div>
+    </div>
+
+  </div>
+
+  <div class="note"><b>What changed vs the flat version:</b> nothing got more saturated. We added a top spotlight, an ambient corner glow, a halo behind the balance, surface gradients with a 1px top highlight, ambient shadows under the cards, and fine grain — so the UI reads as <b>layered glass on a lit stage</b> instead of flat fills. Picks: <b>Oxblood Atmosphere</b> (on-brand, richest) or <b>Graphite Depth</b> (most neutral-premium). All ship a flat fallback for low-end Android (no blur, static gradient).</div>
+</div>
+</body></html>
