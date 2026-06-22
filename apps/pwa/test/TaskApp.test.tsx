@@ -24,6 +24,8 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
                 title: "Split the Loot",
                 pricePaise: 5000,
                 rewardFormatted: "₹50.00",
+                bonusPaise: 2000,
+                bonusFormatted: "₹20.00",
                 minTimeS: 60,
                 approxMinutes: 1,
               },
@@ -48,6 +50,29 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
     expect(chip.textContent).toContain("₹50");
     // The reward chip uses the marigold pay-pill class — never payout-green.
     expect(chip.className).toContain("pill-pay");
+  });
+
+  it("surfaces the effort-bonus up front: a marigold chip on the card + a prominent how-to-earn block on the brief (founder ask)", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+
+    // (1) Card chip — bonus is visible BEFORE opening, marigold-outline, never green.
+    const bonusChip = screen.getByTestId("bonus-chip");
+    expect(bonusChip.textContent).toContain("₹20.00");
+    expect(bonusChip.className).toContain("pill-bonus");
+    expect(bonusChip.className).not.toContain("payout");
+
+    // (2) Open the brief → prominent bonus block with amount + what + how-to-earn.
+    fireEvent.click(screen.getByTestId("task-card"));
+    const block = await screen.findByTestId("brief-bonus");
+    expect(block.textContent).toContain("₹20.00");
+    expect(block.textContent).toContain("How to earn it");
+    // The "how" describes genuine, controllable behaviours...
+    expect(block.textContent).toContain("Read each question carefully");
+    expect(block.textContent).toContain("Answer honestly");
+    expect(block.textContent).toContain("Take your time");
+    // ...and must NEVER reveal the covert attention checks (naming them defeats them).
+    expect(block.textContent!.toLowerCase()).not.toContain("attention");
   });
 });
 

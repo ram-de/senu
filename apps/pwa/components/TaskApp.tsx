@@ -29,6 +29,10 @@ export interface Task {
   title: string;
   pricePaise: number;
   rewardFormatted: string;
+  /** Effort-bonus in paise; 0 ⇒ no bonus. Shown up front (founder ask). */
+  bonusPaise: number;
+  /** Formatted ₹ bonus, or null when the study has none. Marigold, never §9-green. */
+  bonusFormatted: string | null;
   minTimeS: number;
   approxMinutes: number;
   /** Budget full → greyed card, can't be started (build: study budget cap). */
@@ -313,6 +317,13 @@ function TasksList({
                     <span className="pill pill-pay" data-testid="reward-chip">
                       {t.rewardFormatted}
                     </span>
+                    {/* Effort-bonus chip, surfaced up front (founder ask) — marigold
+                        outline so a student sees the bonus exists before opening. */}
+                    {t.bonusFormatted && (
+                      <span className="pill pill-bonus" data-testid="bonus-chip">
+                        +{t.bonusFormatted} {tr("task_bonus_chip")}
+                      </span>
+                    )}
                     <span className="pill pill-time">
                       <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
                     </span>
@@ -356,6 +367,26 @@ function TaskBrief({
           {/* Earn figure in marigold ink — not payout-green (nothing confirmed). */}
           <span className="v">{task.rewardFormatted}</span>
         </div>
+        {/* PROMINENT effort-bonus block (founder ask): a student must see WHAT the
+            bonus is and HOW to earn it before playing — never a footnote. The
+            "how" describes genuine, controllable behaviours; it deliberately does
+            NOT mention attention checks (those are covert — naming them defeats
+            them). Marigold accent only, never payout-green (§9). */}
+        {task.bonusFormatted && (
+          <div className="brief-bonus" data-testid="brief-bonus">
+            <div className="brief-bonus-head">
+              <span className="brief-bonus-label">{tr("brief_bonus_label")}</span>
+              <span className="brief-bonus-amt">+{task.bonusFormatted}</span>
+            </div>
+            <p className="brief-bonus-what">{tr("brief_bonus_what")}</p>
+            <div className="brief-bonus-how-label">{tr("brief_bonus_how_label")}</div>
+            <ul className="brief-bonus-how">
+              <li>{tr("brief_bonus_how_1")}</li>
+              <li>{tr("brief_bonus_how_2")}</li>
+              <li>{tr("brief_bonus_how_3")}</li>
+            </ul>
+          </div>
+        )}
         <div className="brief-steps">
           {[tr("brief_step_1"), tr("brief_step_2"), tr("brief_step_3")].map(
             (s, i) => (

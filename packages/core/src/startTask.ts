@@ -301,6 +301,14 @@ export interface TaskCard {
   studyId: string;
   title: string;
   pricePaise: bigint;
+  /**
+   * The study's discretionary effort-bonus in paise (build #7 `studies.bonusPaise`);
+   * `0n` when the study has none. Surfaced to the participant UP FRONT — a "+₹X
+   * bonus" chip on the card and a prominent block on the brief — so a student knows
+   * the bonus exists and how to earn it BEFORE playing (founder ask). Like every
+   * pre-settlement amount it renders marigold, never payout-green (DESIGN §9).
+   */
+  bonusPaise: bigint;
   minTimeS: number;
   /**
    * True when the study's budget is full (completed + live-issued ≥ target) —

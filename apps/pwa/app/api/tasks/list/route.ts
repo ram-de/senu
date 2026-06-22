@@ -27,15 +27,23 @@ export async function GET(): Promise<Response> {
 
   return Response.json({
     ok: true,
-    tasks: cards.map((c) => ({
-      studyId: c.studyId,
-      title: c.title,
-      pricePaise: Number(c.pricePaise),
-      rewardFormatted: formatPaise(Number(c.pricePaise)),
-      minTimeS: c.minTimeS,
-      approxMinutes: Math.max(1, Math.round(c.minTimeS / 60)),
-      // Budget full → the card renders greyed/"Full" and can't be started (§cap).
-      full: c.full,
-    })),
+    tasks: cards.map((c) => {
+      const bonusPaise = Number(c.bonusPaise);
+      return {
+        studyId: c.studyId,
+        title: c.title,
+        pricePaise: Number(c.pricePaise),
+        rewardFormatted: formatPaise(Number(c.pricePaise)),
+        // The effort-bonus, surfaced up front (founder ask). `bonusPaise === 0`
+        // ⇒ no bonus; `bonusFormatted` is null so the client renders no chip.
+        // Marigold on the client, never payout-green (§9) — nothing is paid yet.
+        bonusPaise,
+        bonusFormatted: bonusPaise > 0 ? formatPaise(bonusPaise) : null,
+        minTimeS: c.minTimeS,
+        approxMinutes: Math.max(1, Math.round(c.minTimeS / 60)),
+        // Budget full → the card renders greyed/"Full" and can't be started (§cap).
+        full: c.full,
+      };
+    }),
   });
 }
