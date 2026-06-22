@@ -77,6 +77,33 @@ export interface FakeWorldOptions {
   seenVpas?: Set<string>;
   completedAttemptIds?: Set<string>;
   completedParticipantStudy?: Set<string>;
+  /**
+   * The study's EXISTING completion durations (seconds) — the distribution the
+   * borderline z-score (#45) is computed against. The fake derives count / mean
+   * / sample-stddev from this array exactly as the Drizzle `stddev_samp`
+   * aggregate would (n−1 denominator; <2 rows ⇒ stddev 0). Omitted ⇒ empty
+   * distribution (count 0 ⇒ never borderline). Alternatively pass
+   * `responseTimeStats` to inject the aggregate directly.
+   */
+  studyDurations?: number[];
+  /** Inject the response-time aggregate directly (overrides `studyDurations`). */
+  responseTimeStats?: { count: number; mean: number; stddev: number };
+}
+
+/** Sample (n−1) stats over durations, mirroring SQL `count/avg/stddev_samp`. */
+function sampleStats(durations: number[]): {
+  count: number;
+  mean: number;
+  stddev: number;
+} {
+  const count = durations.length;
+  if (count === 0) return { count: 0, mean: 0, stddev: 0 };
+  const mean = durations.reduce((a, b) => a + b, 0) / count;
+  // stddev_samp is NULL (→ 0) for a single row; sample variance needs n−1.
+  if (count < 2) return { count, mean, stddev: 0 };
+  const variance =
+    durations.reduce((acc, d) => acc + (d - mean) ** 2, 0) / (count - 1);
+  return { count, mean, stddev: Math.sqrt(variance) };
 }
 
 export function createFakeVerifyDeps(
@@ -110,6 +137,9 @@ export function createFakeVerifyDeps(
     },
     async getParticipantHashes() {
       return opts.participantHashes ?? null;
+    },
+    async getStudyResponseTimeStats() {
+      return opts.responseTimeStats ?? sampleStats(opts.studyDurations ?? []);
     },
   };
 }

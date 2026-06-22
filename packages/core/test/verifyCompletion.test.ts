@@ -284,3 +284,123 @@ describe("shouldAutoReleaseBonus (build #7)", () => {
     expect(shouldAutoReleaseBonus(n)).toBe(false);
   });
 });
+
+// #45: the response-time z-score now drives `borderline` on the SUCCESS path,
+// AFTER every hard gate. A `slowMean` distribution lets a normal (45s) body sit
+// near the mean; pushing the body far below it crosses the −3σ fast threshold.
+describe("verifyCompletion borderline z-score (#45)", () => {
+  // A stable distribution (count ≥ 30) centered at 60s, sd 5s. minTimeS stays 30,
+  // so a 40s body is above the floor but z = (40−60)/5 = −4 < −3 ⇒ borderline.
+  const stableSlow = { count: 60, mean: 60, stddev: 5 };
+
+  it("warm-up: count < warmupMin ⇒ borderline:false (no early flagging)", async () => {
+    const study = makeStudy();
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      // Even though 40s is way below this mean, the distribution is pre-warmup.
+      responseTimeStats: { count: 5, mean: 60, stddev: 5 },
+    });
+    const body = makeBody({ token: attempt.token, durationS: 40 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.normalized.borderline).toBe(false);
+      expect(shouldAutoReleaseBonus(res.normalized)).toBe(true);
+    }
+  });
+
+  it("a clean, normal-duration completion ⇒ borderline:false ⇒ auto-release", async () => {
+    const study = makeStudy();
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      // 45s body vs mean 45, sd 5 ⇒ z = 0 ⇒ not fast.
+      responseTimeStats: { count: 60, mean: 45, stddev: 5 },
+    });
+    const body = makeBody({ token: attempt.token, durationS: 45 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.normalized.borderline).toBe(false);
+      expect(shouldAutoReleaseBonus(res.normalized)).toBe(true);
+    }
+  });
+
+  it("above-floor but suspiciously FAST ⇒ borderline:true ⇒ bonus withheld, base still pays", async () => {
+    const study = makeStudy({ minTimeS: 30 });
+    const attempt = makeAttempt();
+    const deps = world({ study, attempt, responseTimeStats: stableSlow });
+    // 40s is ABOVE the 30s floor (NOT too_fast) yet z = (40−60)/5 = −4 < −3.
+    const body = makeBody({ token: attempt.token, durationS: 40 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.normalized.borderline).toBe(true);
+      // Bonus is withheld...
+      expect(shouldAutoReleaseBonus(res.normalized)).toBe(false);
+      // ...but the completion itself succeeded (base still pays — no rejection).
+      expect(res.normalized.durationS).toBe(40);
+      expect(res.normalized.attentionPass).toBe(true);
+    }
+  });
+
+  it("an unusually SLOW completion ⇒ borderline:false (slow is not withheld)", async () => {
+    const study = makeStudy();
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      // mean 20, sd 2 ⇒ a 45s body has z = +12.5 (very slow) ⇒ NOT borderline.
+      responseTimeStats: { count: 60, mean: 20, stddev: 2 },
+    });
+    const body = makeBody({ token: attempt.token, durationS: 45 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.normalized.borderline).toBe(false);
+  });
+
+  it("stddev = 0 guard ⇒ borderline:false", async () => {
+    const study = makeStudy();
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      responseTimeStats: { count: 60, mean: 60, stddev: 0 },
+    });
+    const body = makeBody({ token: attempt.token, durationS: 40 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.normalized.borderline).toBe(false);
+  });
+
+  it("REGRESSION: a too_fast (below minTimeS) completion rejects FIRST — never reaches the z-score", async () => {
+    const study = makeStudy({ minTimeS: 30 });
+    const attempt = makeAttempt();
+    // A distribution that WOULD flag borderline if reached — but the hard floor
+    // must reject first, so the z-score is never computed.
+    const deps = world({ study, attempt, responseTimeStats: stableSlow });
+    const body = makeBody({ token: attempt.token, durationS: 5 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.reason).toBe("too_fast");
+      expect(res.flag).toEqual({ attemptId: attempt.id, kind: "too_fast" });
+    }
+  });
+
+  it("derives the same flag from raw durations via the fake's stddev_samp", async () => {
+    const study = makeStudy({ minTimeS: 30 });
+    const attempt = makeAttempt();
+    // 30 completions all at 60s except a little spread → tight mean≈60. A 40s
+    // body is far below. Use a spread that yields sd small enough for z < −3.
+    const durations = Array.from({ length: 30 }, (_, i) => 60 + (i % 2 === 0 ? 1 : -1));
+    const deps = world({ study, attempt, studyDurations: durations });
+    const body = makeBody({ token: attempt.token, durationS: 40 });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.normalized.borderline).toBe(true);
+  });
+});

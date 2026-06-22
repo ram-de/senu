@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { checksumPayload, verifySignature } from "./crypto.js";
 import { isExpired } from "./tokens.js";
+import {
+  RESPONSE_TIME_WARMUP_MIN,
+  RESPONSE_TIME_Z_THRESHOLD,
+  isBorderlineByResponseTime,
+} from "./responseTime.js";
 import type { FraudKind, VerifyCompletionDeps } from "./repos.js";
 
 /**
@@ -85,13 +90,16 @@ export interface NormalizedCompletion {
    * softer doubt, so its bonus is WITHHELD for operator review while the base
    * still pays.
    *
-   * TODO(#zscore): the design mock gates this on a response-time z-score, which
-   * does not exist in the data model today (no per-study response-time
-   * distribution is captured). Until that signal lands, there is no soft
-   * borderline signal at verify time, so this is always `false` — every clean
-   * completion auto-releases its bonus, and the WITHHELD path is reached via the
-   * operator `Re-flag` action (which holds an already-released bonus). Do NOT
-   * invent a threshold here; wire the z-score when the distribution is captured.
+   * IMPLEMENTED (#45): this is the response-time z-score gate. The study's
+   * EXISTING `completions` ARE its distribution of legitimate response times
+   * (rejected attempts never create a row), so AFTER all hard gates pass we
+   * aggregate that distribution and flag `borderline=true` ONLY when the
+   * completion is suspiciously FAST (`z < −RESPONSE_TIME_Z_THRESHOLD`) past a
+   * warm-up (`count >= RESPONSE_TIME_WARMUP_MIN`) with a non-degenerate stddev.
+   * It NEVER rejects and NEVER changes an amount — it only WITHHOLDS the
+   * effort-bonus for operator review while the base still pays. SLOW completions
+   * are NOT borderline (slowness lowers the #46 quality signal, a separate
+   * concern). See `responseTime.ts` for the pure helper + the constants.
    */
   borderline: boolean;
   /** The study's BASE payout in paise (build #7), when the study carries it —
@@ -242,6 +250,21 @@ export async function verifyCompletion(
     return { ok: false, reason: "checksum_mismatch" };
   }
 
+  // SUCCESS PATH ONLY (every HARD gate above has passed). Compute the SOFT
+  // borderline signal (#45): is this completion suspiciously fast vs the study's
+  // own distribution of legitimate response times? This NEVER rejects and NEVER
+  // changes an amount — it only WITHHOLDS the effort-bonus for operator review
+  // (`shouldAutoReleaseBonus` is `attentionPass && !borderline`); the base pays.
+  const responseTimeStats = await deps.getStudyResponseTimeStats(
+    attempt.studyId,
+  );
+  const borderline = isBorderlineByResponseTime({
+    durationS: body.duration_s,
+    stats: responseTimeStats,
+    warmupMin: RESPONSE_TIME_WARMUP_MIN,
+    zThreshold: RESPONSE_TIME_Z_THRESHOLD,
+  });
+
   return {
     ok: true,
     normalized: {
@@ -255,9 +278,10 @@ export async function verifyCompletion(
       payloadChecksum: body.payload_checksum,
       rawPayload: body.payload,
       deviceFingerprint: body.device_fingerprint ?? null,
-      // No soft borderline signal exists at verify time yet (z-score TODO above);
-      // a completion that cleared every hard gate is clean → auto-release bonus.
-      borderline: false,
+      // Response-time z-score borderline (#45): true ⇒ suspiciously fast vs the
+      // study distribution ⇒ WITHHOLD the effort-bonus for operator review (base
+      // still pays). Pre-warmup / degenerate-stddev / not-fast ⇒ false ⇒ clean.
+      borderline,
       // Per-study economics (build #7): the completion pays THIS study's base +
       // bonus. Undefined when a (test) study record omits them → handler falls
       // back to the env amounts.
@@ -274,7 +298,8 @@ export async function verifyCompletion(
  * floor + no fraud flag — all enforced by `verifyCompletion`) AND carries no
  * borderline doubt. A `borderline` completion withholds the bonus to the operator
  * while the base still auto-pays. See `NormalizedCompletion.borderline` for the
- * z-score TODO that will make `borderline` non-trivial.
+ * response-time z-score (#45) that sets `borderline` on a suspiciously-fast
+ * completion.
  */
 export function shouldAutoReleaseBonus(
   normalized: NormalizedCompletion,

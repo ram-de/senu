@@ -152,6 +152,17 @@ export interface VerifyCompletionDeps {
   getParticipantHashes(
     participantId: string,
   ): Promise<{ phoneHash: string; vpaHash: string | null } | null>;
+  /**
+   * The study's response-time distribution over its existing completions — a SQL
+   * aggregate (`count(*)`, `avg(duration_s)`, sample `stddev_samp(duration_s)`).
+   * Used on the SUCCESS path only to compute the `borderline` (effort-bonus
+   * withhold) z-score (#45). The `completions` rows ARE the distribution of
+   * LEGITIMATE response times (rejected attempts never create a row). Reads only;
+   * never mutates. Empty study ⇒ `{ count: 0, mean: 0, stddev: 0 }`.
+   */
+  getStudyResponseTimeStats(
+    studyId: string,
+  ): Promise<{ count: number; mean: number; stddev: number }>;
 }
 
 // ---------------------------------------------------------------------------
