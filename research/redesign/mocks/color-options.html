@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Senu — colour options</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body{ padding:0 }
+  .wrap{ max-width:1240px; margin:0 auto; padding:54px 24px 100px }
+  h1{ font-family:var(--en); font-weight:800; font-size:34px; color:var(--gold-hot) }
+  .lead{ color:var(--ink-soft); font-size:14.5px; line-height:1.6; max-width:760px; margin-top:12px }
+  .lead b{ color:var(--gold-hot) } .lead i{ color:#5EF2A8; font-style:normal }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:30px; margin-top:38px }
+  .opt{ display:flex; flex-direction:column; align-items:center; gap:14px }
+
+  /* parametric mini-phone driven by --brand / --deep / --reward / --money */
+  .mini{ width:300px; height:530px; border-radius:42px; position:relative; overflow:hidden;
+    background:radial-gradient(125% 85% at 50% -8%, var(--brand), var(--deep) 72%);
+    box-shadow:0 0 0 9px #160109, 0 0 0 10px #2c0a18, 0 40px 70px -28px rgba(0,0,0,.8); isolation:isolate }
+  .mini .grain::after{ content:""; position:absolute; inset:0; opacity:.05; mix-blend-mode:multiply; pointer-events:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E") }
+  .mini .pad{ position:absolute; inset:0; padding:26px 22px; display:flex; flex-direction:column }
+
+  .toprow{ display:flex; align-items:center; justify-content:space-between }
+  .brandrow{ display:flex; align-items:center; gap:9px }
+  .ccoin{ width:34px; height:34px; border-radius:50%; position:relative;
+    background:radial-gradient(circle at 36% 30%, var(--reward), color-mix(in srgb,var(--reward) 55%,#000) 100%);
+    box-shadow:0 2px 6px -1px rgba(0,0,0,.5), 0 1px 0 rgba(255,255,255,.5) inset; display:grid; place-items:center }
+  .ccoin::before{ content:""; width:18px; height:18px; border-radius:50%;
+    background:radial-gradient(circle at 38% 32%, color-mix(in srgb,var(--brand) 60%,#fff), var(--brand) 70%, var(--deep));
+    border:1.5px solid color-mix(in srgb,var(--reward) 70%,#fff) }
+  .wm{ font-family:var(--en); font-weight:800; font-size:21px; letter-spacing:-.5px; color:var(--bone); display:flex; align-items:center }
+  .wm .d{ width:.4em; height:.4em; margin:0 .05em; border-radius:50%; background:radial-gradient(circle at 36% 30%,var(--reward),color-mix(in srgb,var(--reward) 55%,#000)) }
+  .lp{ font-family:var(--en); font-size:9px; font-weight:700; color:#16110a; background:var(--reward); padding:3px 8px; border-radius:999px }
+
+  .head{ font-family:var(--en); font-weight:800; font-size:19px; line-height:1.3; color:var(--bone); margin-top:24px }
+  .head span{ color:var(--reward) }
+  .sub{ font-family:var(--en); font-size:11px; color:rgba(247,239,230,.6); margin-top:6px }
+
+  /* white task card */
+  .tcard{ background:#fff; border-radius:14px; padding:13px 14px; margin-top:18px; box-shadow:0 8px 22px -10px rgba(0,0,0,.5);
+    display:flex; align-items:center; gap:11px; position:relative; overflow:hidden }
+  .tcard::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--reward) }
+  .tcard .i{ width:38px; height:38px; border-radius:10px; flex:0 0 auto; display:grid; place-items:center; font-size:18px;
+    background:color-mix(in srgb,var(--brand) 10%,#fff); color:var(--brand) }
+  .tcard .t{ font-family:var(--en); font-weight:700; font-size:13px; color:#2a1a10; line-height:1.25 }
+  .tcard .m{ font-family:var(--mono); font-size:8.5px; color:#a8927c; margin-top:3px; letter-spacing:.3px; text-transform:uppercase }
+  .tcard .chip{ font-family:var(--mono); font-weight:700; font-size:14px; color:#16110a; background:var(--reward);
+    padding:6px 10px; border-radius:10px; flex:0 0 auto; line-height:1 }
+  .tcard .chip small{ display:block; font-size:7px; font-weight:600; opacity:.7; margin-top:2px }
+
+  /* green money pill (sacred, constant across palettes) */
+  .pay{ margin-top:auto; display:flex; align-items:center; gap:9px; background:rgba(22,163,74,.16);
+    border:1px solid rgba(94,242,168,.4); border-radius:13px; padding:12px 14px }
+  .pay .s{ width:24px; height:24px; border-radius:50%; background:linear-gradient(180deg,var(--money-tip),var(--money));
+    display:grid; place-items:center; color:#06301f; font-weight:800; font-size:12px; flex:0 0 auto }
+  .pay .v{ font-family:var(--mono); font-weight:700; font-size:16px; color:var(--money-tip) }
+  .pay .l{ font-family:var(--en); font-size:10px; color:rgba(247,239,230,.7); margin-left:auto }
+
+  .cap{ text-align:center }
+  .cap .nm{ font-family:var(--en); font-weight:700; font-size:15px; color:var(--bone) }
+  .cap .hex{ font-family:var(--mono); font-size:10px; color:var(--ink-soft); margin-top:3px; letter-spacing:.5px }
+  .cap .dsc{ font-family:var(--en); font-size:11px; color:var(--ink-soft); margin-top:6px; max-width:280px; line-height:1.45 }
+
+  .rule{ margin-top:42px; padding:16px 18px; border:1px solid rgba(247,239,230,.12); border-radius:14px;
+    background:rgba(247,239,230,.04); font-family:var(--en); font-size:13px; color:var(--ink-soft); line-height:1.6 }
+  .rule b{ color:var(--gold-hot) }
+  :root{ --money-tip:#5EF2A8 }
+</style></head>
+<body>
+<div class="wrap">
+  <h1>Senu — colour options</h1>
+  <p class="lead">Same screen, six brand colours. The one rule held constant: <b>brand colour ≠ reward colour ≠ money colour</b>. <i>Green stays sacred to landed ₹</i> in every option, and marigold/amber stays the reward — so each swatch only changes the <b>brand/structure</b> hue (chrome, coin face, headline accent). Pick by feeling; the system survives any of them.</p>
+
+  <div class="grid">
+
+    <!-- 1 Oxblood Maroon (current) -->
+    <div class="opt">
+      <div class="mini" style="--brand:#7A1F2B;--deep:#3a0e16;--reward:#F2A516;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">1 · Oxblood Maroon <span style="font-size:10px;color:#5EF2A8">(current)</span></div><div class="hex">#7A1F2B</div><div class="dsc">Institutional warmth, temple oxblood. The baseline — serious, anti-scam, unmistakably South-Indian.</div></div>
+    </div>
+
+    <!-- 2 Indigo Neelam -->
+    <div class="opt">
+      <div class="mini" style="--brand:#2E2C73;--deep:#15143b;--reward:#F2A516;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">2 · Indigo / Neelam</div><div class="hex">#2E2C73</div><div class="dsc">Madras-indigo heritage, ink-and-trust. Marigold pops hardest here. Modern, calm, slightly more "tech".</div></div>
+    </div>
+
+    <!-- 3 Warm Charcoal -->
+    <div class="opt">
+      <div class="mini" style="--brand:#2B2520;--deep:#15110d;--reward:#F2A516;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">3 · Warm Charcoal / Ink</div><div class="hex">#2B2520</div><div class="dsc">Teenage-Engineering minimal. Marigold becomes the hero colour. Most premium / least "ethnic", high-contrast.</div></div>
+    </div>
+
+    <!-- 4 Peacock Teal -->
+    <div class="opt">
+      <div class="mini" style="--brand:#0E6E7D;--deep:#063b43;--reward:#FF9E1B;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">4 · Peacock Teal</div><div class="hex">#0E6E7D</div><div class="dsc">South-Indian peacock. Fresh and friendly. Caution: teal sits near money-green — watch the hue gap (reward shifted warmer to compensate).</div></div>
+    </div>
+
+    <!-- 5 Aubergine Plum -->
+    <div class="opt">
+      <div class="mini" style="--brand:#47245E;--deep:#271038;--reward:#F4A300;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">5 · Aubergine Plum</div><div class="hex">#47245E</div><div class="dsc">Royal violet-plum. Festive and distinctive, still warm. Reads younger than maroon, more "celebration".</div></div>
+    </div>
+
+    <!-- 6 Espresso -->
+    <div class="opt">
+      <div class="mini" style="--brand:#43301F;--deep:#221409;--reward:#F2A516;--money:#16A34A">
+        <div class="grain"></div>
+        <div class="pad">
+          <div class="toprow"><div class="brandrow"><div class="ccoin"></div><div class="wm">Se<span class="d"></span>nu</div></div><span class="lp">EN</span></div>
+          <div class="head">Real money for real <span>human judgment.</span></div>
+          <div class="sub">Verified human · instant UPI</div>
+          <div class="tcard"><div class="i">⚖️</div><div style="flex:1;min-width:0"><div class="t">Choose the fairer split</div><div class="m">Sidira game · 4 min</div></div><div class="chip">₹40<small>+15 bonus</small></div></div>
+          <div class="pay"><div class="s">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap"><div class="nm">6 · Espresso Brown</div><div class="hex">#43301F</div><div class="dsc">Earthy filter-coffee brown. Grounded, premium-warm, very "campus". Marigold sits naturally on it.</div></div>
+    </div>
+
+  </div>
+
+  <div class="rule"><b>How to read these:</b> every option keeps green = "₹ landed" and marigold/amber = reward, so you're only judging the <b>brand hue</b>. Avoid any brand colour that drifts toward green (money) or toward marigold (reward) — that's why pure-green or orange brands aren't shown. My picks: <b>Maroon</b> (safest, most on-brand) or <b>Indigo</b> (most distinctive without losing trust). <b>Charcoal</b> if you want maximum premium-minimal.</div>
+</div>
+</body></html>
