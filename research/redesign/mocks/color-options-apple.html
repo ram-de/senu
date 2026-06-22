@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Senu — restrained / Apple-grade colour</title>
+<style>
+  :root{
+    --sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Inter", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Martian Mono", monospace;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased }
+  body{ font-family:var(--sf); background:#F5F5F3; color:#1d1d1f; letter-spacing:-.01em }
+  .wrap{ max-width:1180px; margin:0 auto; padding:64px 32px 110px }
+  .kicker{ font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#86868b }
+  h1{ font-size:40px; font-weight:700; letter-spacing:-.02em; margin-top:10px }
+  .lead{ font-size:17px; line-height:1.55; color:#494951; max-width:640px; margin-top:16px }
+  .lead b{ color:#1d1d1f; font-weight:600 }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:40px 32px; margin-top:56px }
+  .opt{ display:flex; flex-direction:column; align-items:center; gap:20px }
+
+  /* clean iOS phone */
+  .ph{ width:288px; height:564px; border-radius:46px; position:relative; overflow:hidden;
+    background:var(--canvas); color:var(--ink);
+    box-shadow:0 1px 1px rgba(0,0,0,.04), 0 30px 60px -24px rgba(0,0,0,.28), inset 0 0 0 1px var(--hair); }
+  .notch{ position:absolute; top:11px; left:50%; transform:translateX(-50%); width:96px; height:26px; background:#000; border-radius:14px; z-index:9 }
+  .sb{ position:absolute; top:0; left:0; right:0; height:50px; display:flex; align-items:center; justify-content:space-between;
+    padding:18px 26px 0; font-size:13px; font-weight:600; color:var(--ink); z-index:5 }
+  .body{ position:absolute; inset:0; padding:62px 22px 26px; display:flex; flex-direction:column }
+
+  .nav{ display:flex; align-items:center; justify-content:space-between }
+  .wm{ font-size:19px; font-weight:700; letter-spacing:-.02em; color:var(--ink); display:flex; align-items:center }
+  .wm .d{ width:7px; height:7px; border-radius:50%; background:var(--accent); margin:0 2px; position:relative; top:1px }
+  .vf{ font-size:11px; font-weight:600; color:var(--accent); display:inline-flex; gap:5px; align-items:center;
+    padding:5px 9px; border-radius:999px; background:var(--accent-wash) }
+  .vf .dot{ width:6px; height:6px; border-radius:50%; background:var(--accent) }
+
+  .hero{ margin-top:30px }
+  .hero .cap{ font-size:13px; font-weight:500; color:var(--ink-2) }
+  .hero .big{ font-size:52px; font-weight:600; letter-spacing:-.03em; color:var(--ink); margin-top:2px; font-variant-numeric:tabular-nums }
+  .hero .sub{ font-size:12px; font-weight:500; color:var(--money); margin-top:6px; display:inline-flex; gap:5px; align-items:center }
+  .hero .sub .g{ width:7px; height:7px; border-radius:50%; background:var(--money) }
+
+  .card{ margin-top:24px; background:var(--surface); border-radius:20px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--hair) }
+  .row{ display:flex; align-items:center; gap:13px; padding:15px 16px; box-shadow:inset 0 -1px 0 var(--hair) }
+  .row:last-child{ box-shadow:none }
+  .row .ic{ width:34px; height:34px; border-radius:9px; flex:0 0 auto; display:grid; place-items:center; font-size:15px;
+    background:var(--accent-wash); color:var(--accent) }
+  .row .t{ font-size:14px; font-weight:600; color:var(--ink); letter-spacing:-.01em }
+  .row .s{ font-size:11.5px; font-weight:500; color:var(--ink-2); margin-top:2px }
+  .row .amt{ font-size:15px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.01em }
+  .row .amt small{ display:block; font-size:10px; font-weight:500; color:var(--accent); text-align:right; margin-top:1px }
+
+  .paid{ margin-top:auto; display:flex; align-items:center; gap:10px; padding:14px 16px; border-radius:16px;
+    background:var(--money-wash); box-shadow:inset 0 0 0 1px var(--money-line) }
+  .paid .g{ width:22px; height:22px; border-radius:50%; background:var(--money); display:grid; place-items:center; color:#fff; font-size:12px; font-weight:700; flex:0 0 auto }
+  .paid .v{ font-size:15px; font-weight:600; color:var(--money-ink); font-variant-numeric:tabular-nums }
+  .paid .l{ font-size:12px; font-weight:500; color:var(--ink-2); margin-left:auto }
+
+  .cap2{ text-align:center }
+  .cap2 .nm{ font-size:16px; font-weight:600; letter-spacing:-.01em }
+  .cap2 .hex{ font-family:var(--mono); font-size:11px; color:#86868b; margin-top:5px }
+  .cap2 .dsc{ font-size:12.5px; color:#6e6e76; margin-top:9px; max-width:270px; line-height:1.5 }
+
+  .swatch{ display:inline-flex; gap:5px; margin-top:9px }
+  .swatch i{ width:18px; height:18px; border-radius:5px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.08) }
+
+  .note{ margin-top:56px; padding:22px 24px; background:#fff; border-radius:18px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);
+    font-size:14px; line-height:1.6; color:#494951 }
+  .note b{ color:#1d1d1f; font-weight:600 }
+</style></head>
+<body>
+<div class="wrap">
+  <div class="kicker">Senu · colour, redone with restraint</div>
+  <h1>The Apple read.</h1>
+  <p class="lead">Less saturation, more confidence. Each option is a <b>near-neutral canvas</b> with a <b>single muted accent</b>, hairline separators, tabular numerals, and real whitespace. Colour does one job: <b>green still means money landed</b>, the accent marks the brand, everything else is calm. Rendered in <b>SF</b> (your system font).</p>
+
+  <div class="grid">
+
+    <!-- 1 Porcelain -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#FBFBF9;--surface:#FFFFFF;--ink:#1d1d1f;--ink-2:#86868b;--hair:rgba(0,0,0,.08);--accent:#9E3B47;--accent-wash:rgba(158,59,71,.10);--money:#2F9E69;--money-ink:#1c7a4f;--money-wash:rgba(47,158,105,.08);--money-line:rgba(47,158,105,.22)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">1 · Porcelain</div><div class="hex">#FBFBF9 · accent #9E3B47</div><div class="swatch"><i style="background:#FBFBF9"></i><i style="background:#9E3B47"></i><i style="background:#2F9E69"></i></div><div class="dsc">Light, airy, Apple-Card clean. A muted oxblood accent does almost nothing — and that restraint is the point.</div></div>
+    </div>
+
+    <!-- 2 Titanium -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#F1F1F0;--surface:#FBFBFA;--ink:#26262A;--ink-2:#8A8A90;--hair:rgba(0,0,0,.07);--accent:#5B6470;--accent-wash:rgba(91,100,112,.12);--money:#2F9E69;--money-ink:#1c7a4f;--money-wash:rgba(47,158,105,.08);--money-line:rgba(47,158,105,.22)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">2 · Titanium</div><div class="hex">#F1F1F0 · accent #5B6470</div><div class="swatch"><i style="background:#F1F1F0"></i><i style="background:#5B6470"></i><i style="background:#2F9E69"></i></div><div class="dsc">Cool grey, brushed-titanium calm. The most neutral — lets the green money be the only real colour on screen.</div></div>
+    </div>
+
+    <!-- 3 Sandstone -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#F2EEE6;--surface:#FBF8F2;--ink:#2B2622;--ink-2:#928A7E;--hair:rgba(0,0,0,.07);--accent:#7E3B2E;--accent-wash:rgba(126,59,46,.10);--money:#2C9162;--money-ink:#1c7048;--money-wash:rgba(44,145,98,.08);--money-line:rgba(44,145,98,.22)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">3 · Sandstone</div><div class="hex">#F2EEE6 · accent #7E3B2E</div><div class="swatch"><i style="background:#F2EEE6"></i><i style="background:#7E3B2E"></i><i style="background:#2C9162"></i></div><div class="dsc">Warm paper with a terracotta-oxblood accent. The "Indian warmth" read, but desaturated to Apple-grade taste.</div></div>
+    </div>
+
+    <!-- 4 Graphite -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#000000;--surface:#1C1C1E;--ink:#F5F5F7;--ink-2:#8E8E93;--hair:rgba(255,255,255,.10);--accent:#D2737E;--accent-wash:rgba(210,115,126,.16);--money:#34C759;--money-ink:#5ee07f;--money-wash:rgba(52,199,89,.14);--money-line:rgba(52,199,89,.3)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">4 · Graphite</div><div class="hex">#000 / #1C1C1E · accent #D2737E</div><div class="swatch"><i style="background:#1C1C1E"></i><i style="background:#D2737E"></i><i style="background:#34C759"></i></div><div class="dsc">True-black OLED (battery + glare) with a dusty-rose oxblood. iOS-native dark done right. My favourite for this app.</div></div>
+    </div>
+
+    <!-- 5 Midnight -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#0B0B0F;--surface:#17171C;--ink:#F2F2F4;--ink-2:#86868f;--hair:rgba(255,255,255,.09);--accent:#C7A45C;--accent-wash:rgba(199,164,92,.16);--money:#34C759;--money-ink:#5ee07f;--money-wash:rgba(52,199,89,.13);--money-line:rgba(52,199,89,.28)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">5 · Midnight Brass</div><div class="hex">#0B0B0F · accent #C7A45C</div><div class="swatch"><i style="background:#17171C"></i><i style="background:#C7A45C"></i><i style="background:#34C759"></i></div><div class="dsc">Near-black with a muted anodized brass. Premium and quiet — the brass nods to "minted coin" without shouting.</div></div>
+    </div>
+
+    <!-- 6 Slate -->
+    <div class="opt">
+      <div class="ph" style="--canvas:#101317;--surface:#1A1E24;--ink:#EDEFF2;--ink-2:#828A95;--hair:rgba(255,255,255,.08);--accent:#7FA6B8;--accent-wash:rgba(127,166,184,.15);--money:#34C759;--money-ink:#5ee07f;--money-wash:rgba(52,199,89,.13);--money-line:rgba(52,199,89,.28)">
+        <div class="notch"></div><div class="sb"><span>9:41</span><span>􀙇 􀛨</span></div>
+        <div class="body">
+          <div class="nav"><div class="wm">Se<span class="d"></span>nu</div><span class="vf"><span class="dot"></span>Verified</span></div>
+          <div class="hero"><div class="cap">Earned today</div><div class="big">₹126</div><div class="sub"><span class="g"></span>UPI ready · instant</div></div>
+          <div class="card">
+            <div class="row"><div class="ic">􀎬</div><div style="flex:1"><div class="t">Choose the fairer split</div><div class="s">Sidira game · 4 min</div></div><div class="amt">₹40<small>+15 bonus</small></div></div>
+            <div class="row"><div class="ic">􀈎</div><div style="flex:1"><div class="t">Your last purchase</div><div class="s">Write · 3 min</div></div><div class="amt">₹28</div></div>
+          </div>
+          <div class="paid"><div class="g">✓</div><div class="v">+₹40</div><div class="l">Landed to UPI</div></div>
+        </div>
+      </div>
+      <div class="cap2"><div class="nm">6 · Slate</div><div class="hex">#101317 · accent #7FA6B8</div><div class="swatch"><i style="background:#1A1E24"></i><i style="background:#7FA6B8"></i><i style="background:#34C759"></i></div><div class="dsc">Cool blue-grey with a faded denim accent. Calm and trustworthy; the least "festival", the most "utility".</div></div>
+    </div>
+
+  </div>
+
+  <div class="note"><b>The Apple move isn't a colour — it's the discipline.</b> One muted accent, a neutral canvas, hairlines instead of borders, tabular numerals, and green reserved entirely for landed ₹. If we go this route, the brand stops living in a loud maroon fill and starts living in <b>type, spacing, and one quiet accent</b>. My picks: <b>Graphite</b> (true-dark, premium, battery-friendly) or <b>Porcelain</b> (lightest, most Apple-Card). <b>Sandstone</b> keeps the Indian warmth without the saturation.</div>
+</div>
+</body></html>
