@@ -17,12 +17,15 @@ import {
   type OtpProvider,
   type OtpRecord,
   type OtpStore,
+  type PayoutState,
   type PendingNotification,
   type StartTaskStudy,
   type TaskCard,
   type TaskListStore,
   type TaskStatusStore,
   type TaskStore,
+  type NormalizedCompletion,
+  type VerifyCompletionDeps,
   selectOtpProvider,
 } from "@senu/core";
 import {
@@ -103,6 +106,10 @@ interface MemCompletion {
   payoutState: AttemptStatusView["payoutState"];
   utr: string | null;
   verifiedAt: Date;
+  /** The effort-bonus leg (dev simulator, build #7 parity). 0n ⇒ base-only. */
+  bonusPaise: bigint;
+  /** Bonus leg state: `created` (auto-released) / `held` (withheld) / null when none. */
+  bonusState: PayoutState | null;
 }
 /** Build #8: in-memory alert opt-in state mirroring participants + consent. */
 interface MemAlertState {
@@ -516,11 +523,164 @@ function memTaskStore(): MemTaskStore {
           verifiedAt: c.verifiedAt,
           payoutState: c.payoutState,
           utr: c.utr,
-          // Build #7: the in-memory dev store has no bonus leg.
-          bonus: null,
+          // Build #7: the bonus leg, surfaced when a completion carries one (the
+          // dev simulator records it; the real bonus leg comes from the DB store).
+          bonus:
+            c.bonusPaise > 0n
+              ? { amountPaise: c.bonusPaise, payoutState: c.bonusState ?? "created", utr: null }
+              : null,
         }));
     },
   };
+}
+
+// --- Dev-only completion simulator (in-memory ONLY) ----------------------
+//
+// Stands in for the task-host backend's S2S completion webhook on the no-DB local
+// path, so the participant loop (finish → checking → seal → earnings) closes on
+// localhost without a console/DB/task backend. It runs the REAL `verifyCompletion`
+// (genuine HMAC signature + every hard gate) against the in-memory store, then
+// records an honest "on its way" (created) completion — never payout-green, since
+// no real settlement happened. NEVER reachable with a DB attached or in prod: the
+// dev route double-gates on (no DATABASE_URL) AND (NODE_ENV !== production), and
+// these helpers assert the in-memory invariant defensively.
+
+/** The demo study's completion-HMAC secret (matches db:seed's SPLIT_THE_LOOT_HMAC). */
+export function splitTheLootHmacSecret(): string {
+  return process.env.SPLIT_THE_LOOT_HMAC ?? "dev-split-the-loot-hmac";
+}
+
+/** Defense in depth: the simulator must only ever touch the in-memory store. */
+function assertDevInMemory(): void {
+  if (process.env.DATABASE_URL) {
+    throw new Error(
+      "dev completion simulator is in-memory only — a DATABASE_URL is set; use the real S2S /api/complete authority",
+    );
+  }
+}
+
+/** A `VerifyCompletionDeps` over the in-memory store, so the REAL verifier runs. */
+export function devVerifyDeps(): VerifyCompletionDeps {
+  assertDevInMemory();
+  return {
+    async getStudyById(studyId) {
+      const s = mem.studies.find((x) => x.id === studyId);
+      if (!s) return null;
+      // The demo study is a Mode-A experiment (the task declares its arm at
+      // completion). The arm set is a dev placeholder — the real values come from
+      // the seeded study config; only the simulator and its signed body share these.
+      return {
+        id: s.id,
+        mode: "experiment",
+        armField: "arm",
+        armValues: ["A", "B"],
+        minTimeS: s.minTimeS,
+        hmacSecret: splitTheLootHmacSecret(),
+        pricePaise: s.pricePaise,
+        bonusPaise: s.bonusPaise,
+      };
+    },
+    async getAttemptByToken(token) {
+      const a = mem.attempts.find((x) => x.token === token);
+      return a
+        ? {
+            id: a.id,
+            participantId: a.participantId,
+            studyId: a.studyId,
+            token: a.token,
+            arm: a.arm,
+            status: a.status,
+            expiresAt: a.expiresAt,
+          }
+        : null;
+    },
+    async getCompletionByAttemptId(attemptId) {
+      const c = mem.completions.find((x) => x.attemptId === attemptId);
+      return c ? { id: c.id, attemptId: c.attemptId, token: "" } : null;
+    },
+    async hasCompletionForParticipantStudy(participantId, studyId) {
+      return mem.completions.some(
+        (c) => c.participantId === participantId && c.studyId === studyId,
+      );
+    },
+    // Single-completion local demo: no cross-attempt device/phone/vpa history.
+    async getParticipantHashes() {
+      return null;
+    },
+    async isDeviceSeen() {
+      return false;
+    },
+    async isPhoneSeen() {
+      return false;
+    },
+    async isVpaSeen() {
+      return false;
+    },
+  };
+}
+
+/** Find the caller's own live (issued, unexpired) attempt for a token. */
+export function devFindLiveAttempt(
+  token: string,
+  participantId: string,
+  now: Date = new Date(),
+): { id: string; token: string; studyId: string } | null {
+  assertDevInMemory();
+  const a = mem.attempts.find(
+    (x) =>
+      x.token === token &&
+      x.participantId === participantId &&
+      x.status === "issued" &&
+      !isExpired(x.expiresAt, now),
+  );
+  return a ? { id: a.id, token: a.token, studyId: a.studyId } : null;
+}
+
+/** Record the verified simulated completion: mark the attempt done + add an
+ *  honest (created / on-its-way) passbook entry the status + earnings read. */
+export class DuplicateSimulatedCompletionError extends Error {
+  constructor() {
+    super("duplicate_completion");
+    this.name = "DuplicateSimulatedCompletionError";
+  }
+}
+
+export function devRecordSimulatedCompletion(
+  normalized: NormalizedCompletion,
+  opts: { bonusReleased: boolean },
+): { amountPaise: bigint; bonusPaise: bigint; bonusReleased: boolean } {
+  assertDevInMemory();
+  // Re-check the one-per-task invariant at the write point (this guard + the
+  // mutations below run as ONE synchronous block, so two concurrent dev POSTs
+  // that both cleared the async verifyCompletion still can't both record — the
+  // second sees the first's row/now-completed attempt and is rejected).
+  const attempt = mem.attempts.find((x) => x.id === normalized.attemptId);
+  const duplicate = mem.completions.some(
+    (c) =>
+      c.attemptId === normalized.attemptId ||
+      (c.participantId === normalized.participantId &&
+        c.studyId === normalized.studyId),
+  );
+  if (!attempt || attempt.status !== "issued" || duplicate) {
+    throw new DuplicateSimulatedCompletionError();
+  }
+  attempt.status = "completed";
+  const basePaise = normalized.basePaise ?? 0n;
+  const bonusPaise = normalized.bonusPaise ?? 0n;
+  mem.completions.push({
+    id: `completion_${++mem.seq}`,
+    attemptId: normalized.attemptId,
+    participantId: normalized.participantId,
+    studyId: normalized.studyId,
+    amountPaise: basePaise,
+    payoutState: "created", // honest: released, on its way — never `paid` (no real settle)
+    utr: null,
+    verifiedAt: new Date(),
+    bonusPaise,
+    bonusState:
+      bonusPaise > 0n ? (opts.bonusReleased ? "created" : "held") : null,
+  });
+  return { amountPaise: basePaise, bonusPaise, bonusReleased: opts.bonusReleased };
 }
 
 // --- Public selectors ----------------------------------------------------

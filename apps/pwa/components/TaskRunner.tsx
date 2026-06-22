@@ -21,6 +21,7 @@ export function TaskRunner({
   launchUrl,
   onClose,
   onFinished,
+  onDevComplete,
 }: {
   tr: (k: StringKey) => string;
   title: string;
@@ -28,6 +29,9 @@ export function TaskRunner({
   launchUrl: string;
   onClose: () => void;
   onFinished: () => void;
+  /** DEV-ONLY: stand in for the task-host completion webhook (no-DB local path).
+   *  Rendered only in non-production builds (see footer). */
+  onDevComplete?: () => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef(Date.now());
@@ -89,6 +93,19 @@ export function TaskRunner({
         <button className="btn btn-primary" onClick={onFinished}>
           {tr("runner_done_cta")}
         </button>
+        {/* DEV-ONLY: the external task host blocks framing / has no local backend,
+            so this simulates the signed completion to close the loop on localhost.
+            `process.env.NODE_ENV` is inlined at build → absent from the prod bundle. */}
+        {process.env.NODE_ENV !== "production" && onDevComplete && (
+          <button
+            type="button"
+            className="runner-dev-complete"
+            onClick={onDevComplete}
+            data-testid="dev-complete"
+          >
+            ▸ Simulate task completion (dev)
+          </button>
+        )}
         <div className="runner-secured-foot">{tr("runner_progress_saved")}</div>
       </div>
     </main>

@@ -1,0 +1,122 @@
+import { randomUUID } from "node:crypto";
+import {
+  checksumPayload,
+  shouldAutoReleaseBonus,
+  signPayload,
+  verifyCompletion,
+} from "@senu/core";
+import { getSession } from "../../../../lib/session";
+import {
+  DuplicateSimulatedCompletionError,
+  devFindLiveAttempt,
+  devRecordSimulatedCompletion,
+  devVerifyDeps,
+  splitTheLootHmacSecret,
+} from "../../../../lib/stores";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * DEV-ONLY completion simulator (NOT a production route).
+ *
+ * On the no-DB local path there is no task-host backend to POST the signed S2S
+ * completion that the real `/api/complete` authority (in the console) verifies, so
+ * a participant can play but never reach "earned". This route stands in for that
+ * backend: it builds + HMAC-SIGNS a completion for the caller's OWN live attempt
+ * and runs the REAL `verifyCompletion` (genuine signature + every hard gate)
+ * against the in-memory store, then records an honest, on-its-way completion.
+ *
+ * Double-gated so it can NEVER run in production or against a real DB:
+ *   • 404 when NODE_ENV === "production"   (inlined at build — gone from prod bundle)
+ *   • 404 when DATABASE_URL is set         (a DB ⇒ the real S2S authority must be used)
+ * It also requires the participant session and only completes THAT participant's
+ * own attempt, so it can never fabricate a completion for someone else.
+ */
+function disabled(): boolean {
+  return process.env.NODE_ENV === "production" || Boolean(process.env.DATABASE_URL);
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (disabled()) {
+    return new Response("Not found", { status: 404 });
+  }
+
+  const session = await getSession();
+  if (!session || session.stage !== "participant" || !session.participantId) {
+    return Response.json(
+      { ok: false, reason: "no_participant_session" },
+      { status: 401 },
+    );
+  }
+
+  let token: unknown;
+  try {
+    token = ((await request.json()) as { token?: unknown })?.token;
+  } catch {
+    return Response.json({ ok: false, reason: "bad_request" }, { status: 400 });
+  }
+  if (typeof token !== "string" || !token) {
+    return Response.json({ ok: false, reason: "missing_token" }, { status: 400 });
+  }
+
+  const attempt = devFindLiveAttempt(token, session.participantId);
+  if (!attempt) {
+    return Response.json(
+      { ok: false, reason: "no_live_attempt" },
+      { status: 404 },
+    );
+  }
+
+  // The completion body the task-host backend would POST. A clean, quality-ok
+  // play: attention pass + a duration comfortably over any Phase-1 floor. The
+  // Mode-A arm is declared here (the task self-randomizes — §7.3).
+  const payload = { simulated: true } as const;
+  const body = {
+    attempt_id: attempt.id,
+    token: attempt.token,
+    arm: "A",
+    attention: true,
+    duration_s: 120,
+    payload_checksum: checksumPayload(payload),
+    payload,
+    nonce: randomUUID(),
+  };
+  const signature = signPayload(splitTheLootHmacSecret(), body);
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    devVerifyDeps(),
+  );
+  if (!verified.ok) {
+    // Should not happen on the happy path; surface the reason for debugging.
+    return Response.json(
+      { ok: false, reason: verified.reason },
+      { status: 422 },
+    );
+  }
+
+  let result;
+  try {
+    result = devRecordSimulatedCompletion(verified.normalized, {
+      bonusReleased: shouldAutoReleaseBonus(verified.normalized),
+    });
+  } catch (e) {
+    // Concurrent dev POST already recorded this attempt — preserve one-per-task.
+    if (e instanceof DuplicateSimulatedCompletionError) {
+      return Response.json(
+        { ok: false, reason: "duplicate_completion" },
+        { status: 409 },
+      );
+    }
+    throw e;
+  }
+
+  return Response.json({
+    ok: true,
+    amountPaise: Number(result.amountPaise),
+    bonusPaise: Number(result.bonusPaise),
+    bonusReleased: result.bonusReleased,
+    simulated: true,
+  });
+}
