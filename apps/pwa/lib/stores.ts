@@ -81,8 +81,18 @@ export function otpProvider(): OtpProvider {
 
 /** Dev convenience: the code last sent to a phone, if the dev provider is in use. */
 export function devPeekCode(phoneE164: string): string | undefined {
-  const p = otpProvider();
-  return p instanceof DevOtpProvider ? p.lastCodeFor(phoneE164) : undefined;
+  // Duck-type on `lastCodeFor` rather than `instanceof DevOtpProvider`: under
+  // `next dev`, HMR recompiles this module and recreates the `DevOtpProvider`
+  // class object, but the provider singleton is pinned on `globalThis` and stays
+  // an instance of the PRE-recompile class — so `instanceof` the freshly-compiled
+  // class is false after the first recompile. The symptom was the dev code
+  // appearing on the first OTP request after boot, then silently vanishing. Only
+  // the dev provider exposes `lastCodeFor`; the WhatsApp prod provider has no such
+  // method, so this remains prod-safe (and the API route also gates on NODE_ENV).
+  const p = otpProvider() as Partial<DevOtpProvider>;
+  return typeof p.lastCodeFor === "function"
+    ? p.lastCodeFor(phoneE164)
+    : undefined;
 }
 
 // --- In-memory fallback stores ------------------------------------------
