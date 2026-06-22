@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { handleCreateStudy, toCreateStudyInput } from "./handler.js";
+import {
+  bigintSafeStringify,
+  handleCreateStudy,
+  toCreateStudyInput,
+} from "./handler.js";
 import {
   createFakeOperatorRepo,
   emptyState,
@@ -56,6 +60,35 @@ describe("study-create handler (build #5)", () => {
         hmacSecretRef: "REACTION_HMAC",
       }).bonusPaise,
     ).toBe(0n);
+  });
+
+  it("serializes the created study's bigint paise without a 500 (BigInt regression)", async () => {
+    // Regression: the route used `Response.json(body)`, which (like
+    // JSON.stringify) THROWS on a BigInt. Because the insert runs before the
+    // response is built, that 500'd the create AFTER the row landed — the
+    // operator saw a failure and retried into silent duplicates. The route now
+    // serializes via `bigintSafeStringify`.
+    const repo = createFakeOperatorRepo(emptyState());
+    const res = await handleCreateStudy(
+      {
+        name: "Bonus Study",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/bonus",
+        priceRupees: 30,
+        bonusRupees: 20,
+        hmacSecretRef: "BONUS_HMAC",
+      },
+      repo,
+    );
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    // The raw body still throws — this is exactly what broke the route…
+    expect(() => JSON.stringify(res.body)).toThrow(/BigInt/);
+    // …and the bigint-safe path serializes the bigint `pricePaise` as an exact
+    // decimal string (A3 — never a lossy float) without throwing.
+    const parsed = JSON.parse(bigintSafeStringify(res.body));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.study.pricePaise).toBe("3000");
   });
 
   it("creates an experiment with the Mode-A arm contract", async () => {

@@ -24,12 +24,16 @@ export default function NewStudyPage() {
     const fd = new FormData(e.currentTarget);
     const armValuesRaw = String(fd.get("armValues") ?? "").trim();
     const targetRaw = String(fd.get("targetCompletions") ?? "").trim();
+    const bonusRaw = String(fd.get("bonusRupees") ?? "").trim();
     const body = {
       name: String(fd.get("name") ?? ""),
       title: String(fd.get("title") ?? ""),
       mode,
       taskUrl: String(fd.get("taskUrl") ?? ""),
       priceRupees: Number(fd.get("priceRupees") ?? 0),
+      // Optional effort-bonus (build #7) — omit when blank so the API defaults
+      // it to 0 (a base-only study), same discipline as the budget cap below.
+      ...(bonusRaw ? { bonusRupees: Number(bonusRaw) } : {}),
       minTimeS: Number(fd.get("minTimeS") ?? 0),
       // Optional budget cap — omit the field entirely when blank (= uncapped).
       ...(targetRaw ? { targetCompletions: Number(targetRaw) } : {}),
@@ -62,7 +66,7 @@ export default function NewStudyPage() {
       <main className="main" style={{ gridColumn: "1 / -1" }}>
         <div className="main-head">
           <div className="h1">
-            New study <span className="sub">DESIGN §7.1 · operator side</span>
+            New study <span className="sub">create a study + its payout</span>
           </div>
           <a href="/studies" className="btn">
             ← Studies
@@ -132,17 +136,38 @@ export default function NewStudyPage() {
 
           <div className="form-row">
             <div className="field">
-              <label htmlFor="priceRupees">Per-completion payout (₹)</label>
+              <label htmlFor="priceRupees">Base per-completion payout (₹)</label>
               <input
                 id="priceRupees"
                 name="priceRupees"
                 type="number"
                 step="1"
                 min="1"
-                placeholder="50"
+                placeholder="30"
                 required
               />
+              <div className="hint">
+                auto-released on every clean completion (DESIGN §7.1).
+              </div>
             </div>
+            <div className="field">
+              <label htmlFor="bonusRupees">Effort-bonus (₹, optional)</label>
+              <input
+                id="bonusRupees"
+                name="bonusRupees"
+                type="number"
+                step="1"
+                min="0"
+                placeholder="0 = base only"
+              />
+              <div className="hint">
+                extra leg released only on a clean, quality-passing completion;
+                withheld for operator review on a flagged one (build #7).
+              </div>
+            </div>
+          </div>
+
+          <div className="form-row">
             <div className="field">
               <label htmlFor="minTimeS">Min time-on-task (s)</label>
               <input
@@ -155,21 +180,22 @@ export default function NewStudyPage() {
                 defaultValue={0}
               />
             </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="targetCompletions">Target completions (optional)</label>
-            <input
-              id="targetCompletions"
-              name="targetCompletions"
-              type="number"
-              step="1"
-              min="1"
-              placeholder="leave blank = uncapped"
-            />
-            <div className="hint">
-              budget cap — verified completions stop at this target audience
-              size; budget = target × payout. Blank means no cap.
+            <div className="field">
+              <label htmlFor="targetCompletions">
+                Target completions (optional)
+              </label>
+              <input
+                id="targetCompletions"
+                name="targetCompletions"
+                type="number"
+                step="1"
+                min="1"
+                placeholder="leave blank = uncapped"
+              />
+              <div className="hint">
+                budget cap — verified completions stop at this target audience
+                size; budget = target × payout. Blank means no cap.
+              </div>
             </div>
           </div>
 
