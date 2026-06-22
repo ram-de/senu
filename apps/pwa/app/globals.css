@@ -755,6 +755,23 @@ input.input::placeholder { color: #a39a8d; }
   letter-spacing: 0.08em;
   color: var(--senu-ink-muted);
 }
+/* DEV-ONLY affordance — deliberately plain (dashed, muted), never a primary CTA,
+   never payout-green. Only rendered in non-production builds. */
+.runner-dev-complete {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: transparent;
+  border: 1px dashed var(--senu-hairline);
+  border-radius: 8px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--senu-ink-muted);
+  cursor: pointer;
+}
+.runner-dev-complete:active { background: rgba(0, 0, 0, 0.03); }
 
 /* ============================================================
    CHECKING YOUR WORK (DESIGN §8.1 — "checking…" → resolved)

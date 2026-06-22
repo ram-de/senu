@@ -177,6 +177,23 @@ export function TaskApp({
     }
   }
 
+  // DEV-ONLY: stand in for the task-host completion webhook on the no-DB local
+  // path (the external task blocks framing and has no local backend). POST the
+  // simulated signed completion, then run the normal return/poll so the loop
+  // closes exactly as it would in production. The route 404s in prod / with a DB.
+  async function onDevComplete(started: StartedTask) {
+    try {
+      await fetch("/api/dev/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: started.token }),
+      });
+    } catch {
+      // best-effort; the poll below still reflects whatever state resolved
+    }
+    await onReturn(started);
+  }
+
   // ---- render ----------------------------------------------------------
 
   if (mode.kind === "running") {
@@ -188,6 +205,7 @@ export function TaskApp({
         launchUrl={mode.started.launchUrl}
         onClose={() => setMode({ kind: "list" })}
         onFinished={() => onReturn(mode.started)}
+        onDevComplete={() => onDevComplete(mode.started)}
       />
     );
   }
