@@ -5,13 +5,20 @@ import {
   getTaskStatus,
   isPaid,
   listAvailableTasks,
+  meetsTargetingMinimums,
+  parseTargetingMinimums,
   startTask,
+  TARGETING_MIN_OBSERVATIONS,
   type AttemptStatusView,
   type EarningEntry,
   type EarningsStore,
   type LiveAttempt,
+  type QualityDimension,
+  type QualityProfile,
   type StartTaskStudy,
+  type StudyTargetingSpec,
   type TaskCard,
+  type TaskListQualityStore,
   type TaskListStore,
   type TaskStatusStore,
   type TaskStore,
@@ -350,6 +357,272 @@ describe("listAvailableTasks", () => {
     };
     const res = await listAvailableTasks("p1", store);
     expect(res).toEqual(cards);
+  });
+});
+
+// --- §8 v0 targeting-spec quality filter (#47) -------------------------------
+
+/** Build a QualityProfile from (dimension, mean, nEff) — alpha/beta carry the
+ *  nEff (= alpha+beta−2) and the requested Beta mean, so listAvailableTasks's
+ *  effectiveSampleSize(alpha,beta) recovers exactly `nEff`. */
+function profile(
+  participantId: string,
+  dimension: QualityDimension,
+  mean: number,
+  nEff: number,
+): QualityProfile {
+  // total = nEff + 2; alpha = mean·total; beta = total − alpha ⇒ mean exact.
+  const total = nEff + 2;
+  const alpha = mean * total;
+  return {
+    participantId,
+    dimension,
+    mean,
+    confidence: 0,
+    alpha,
+    beta: total - alpha,
+    traitMean: null,
+    recentMean: null,
+    lastObservedAt: null,
+    sourceMix: {},
+  };
+}
+
+function spec(studyId: string, minimums: Record<string, unknown>): StudyTargetingSpec {
+  return {
+    id: `spec_${studyId}`,
+    studyId,
+    specVersion: 1,
+    qualityWeights: {},
+    minimums,
+    quotas: {},
+    explorationRate: 0,
+    createdAt: new Date(),
+  };
+}
+
+describe("parseTargetingMinimums (#47)", () => {
+  it("keeps real dimensions with finite numeric thresholds", () => {
+    const out = parseTargetingMinimums({
+      protocol_adherence: 0.45,
+      language_comfort_ta: 0.7,
+    });
+    expect(out.get("protocol_adherence")).toBe(0.45);
+    expect(out.get("language_comfort_ta")).toBe(0.7);
+    expect(out.size).toBe(2);
+  });
+
+  it("drops unknown dimension keys and non-numeric / non-finite values", () => {
+    const out = parseTargetingMinimums({
+      not_a_dimension: 0.9, // unknown key
+      college_prestige: 0.5, // unknown key
+      protocol_adherence: "0.45", // string, not a number
+      identity_confidence: Number.NaN, // not finite
+      reliability: Number.POSITIVE_INFINITY, // not finite
+      local_context_salience: { nested: 1 }, // object
+      attentive_deliberateness: 0.6, // the one valid entry
+    });
+    expect(out.size).toBe(1);
+    expect(out.get("attentive_deliberateness")).toBe(0.6);
+  });
+});
+
+describe("meetsTargetingMinimums (#47, §8 v0)", () => {
+  it("empty minimums ⇒ eligible (no gate)", () => {
+    const profiles = new Map<QualityDimension, { mean: number; nEff: number }>();
+    expect(meetsTargetingMinimums(profiles, new Map())).toBe(true);
+  });
+
+  it("confidently-above (nEff ≥ 3, mean ≥ θ) ⇒ eligible", () => {
+    const profiles = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.6, nEff: 5 }],
+    ]);
+    const minimums = new Map([["protocol_adherence" as QualityDimension, 0.45]]);
+    expect(meetsTargetingMinimums(profiles, minimums)).toBe(true);
+  });
+
+  it("confidently-below (nEff ≥ 3, mean < θ) ⇒ excluded", () => {
+    const profiles = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.3, nEff: 5 }],
+    ]);
+    const minimums = new Map([["protocol_adherence" as QualityDimension, 0.45]]);
+    expect(meetsTargetingMinimums(profiles, minimums)).toBe(false);
+  });
+
+  it("fresh / low-evidence (nEff < 3) ⇒ excluded even if the thin mean clears θ (the deliberate §8 tradeoff)", () => {
+    const profiles = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.99, nEff: 2 }],
+    ]);
+    const minimums = new Map([["protocol_adherence" as QualityDimension, 0.45]]);
+    expect(meetsTargetingMinimums(profiles, minimums)).toBe(false);
+    // nEff exactly at the floor (3) passes.
+    expect(TARGETING_MIN_OBSERVATIONS).toBe(3);
+    const atFloor = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.5, nEff: 3 }],
+    ]);
+    expect(meetsTargetingMinimums(atFloor, minimums)).toBe(true);
+  });
+
+  it("a missing profile for a required dimension ⇒ excluded", () => {
+    const profiles = new Map([
+      ["reliability" as QualityDimension, { mean: 0.9, nEff: 10 }],
+    ]);
+    const minimums = new Map([["protocol_adherence" as QualityDimension, 0.45]]);
+    expect(meetsTargetingMinimums(profiles, minimums)).toBe(false);
+  });
+
+  it("non-finite nEff/mean (a bad write) ⇒ excluded, never passing on NaN", () => {
+    const minimums = new Map([["protocol_adherence" as QualityDimension, 0.45]]);
+    const nanNEff = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.9, nEff: Number.NaN }],
+    ]);
+    expect(meetsTargetingMinimums(nanNEff, minimums)).toBe(false);
+    const nanMean = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: Number.NaN, nEff: 5 }],
+    ]);
+    expect(meetsTargetingMinimums(nanMean, minimums)).toBe(false);
+  });
+
+  it("multi-dim: must satisfy ALL required dimensions", () => {
+    const profiles = new Map([
+      ["protocol_adherence" as QualityDimension, { mean: 0.6, nEff: 5 }],
+      ["language_comfort_ta" as QualityDimension, { mean: 0.4, nEff: 5 }],
+    ]);
+    const minimums = new Map([
+      ["protocol_adherence" as QualityDimension, 0.45],
+      ["language_comfort_ta" as QualityDimension, 0.7], // this one fails
+    ]);
+    expect(meetsTargetingMinimums(profiles, minimums)).toBe(false);
+    // Loosen the failing one → all satisfied.
+    expect(
+      meetsTargetingMinimums(
+        profiles,
+        new Map([
+          ["protocol_adherence" as QualityDimension, 0.45],
+          ["language_comfort_ta" as QualityDimension, 0.4],
+        ]),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("listAvailableTasks — §8 v0 quality filter integration (#47)", () => {
+  const CARDS: TaskCard[] = [
+    {
+      studyId: "spec_study",
+      title: "Tamil cultural eval",
+      pricePaise: 5000n,
+      bonusPaise: 0n,
+      minTimeS: 60,
+      full: false,
+    },
+    {
+      studyId: "open_study",
+      title: "Open survey",
+      pricePaise: 4000n,
+      bonusPaise: 0n,
+      minTimeS: 60,
+      full: false,
+    },
+  ];
+
+  function listStore(): TaskListStore {
+    return {
+      async listAvailableStudies() {
+        return CARDS;
+      },
+    };
+  }
+
+  /** Fake quality store: a participant profile vector + a per-study spec map. */
+  function qualityStore(opts: {
+    profiles?: QualityProfile[];
+    specs?: Record<string, StudyTargetingSpec | null>;
+    throwOn?: "listProfiles" | "getLatestTargetingSpec";
+  }): TaskListQualityStore {
+    return {
+      async listProfiles() {
+        if (opts.throwOn === "listProfiles") throw new Error("boom");
+        return opts.profiles ?? [];
+      },
+      async getLatestTargetingSpec(studyId) {
+        if (opts.throwOn === "getLatestTargetingSpec") throw new Error("boom");
+        return opts.specs?.[studyId] ?? null;
+      },
+    };
+  }
+
+  it("no quality arg ⇒ all cards (back-compat, unchanged)", async () => {
+    const res = await listAvailableTasks("p1", listStore());
+    expect(res).toEqual(CARDS);
+  });
+
+  it("filters out a spec'd study the participant FAILS; keeps un-spec'd cards", async () => {
+    const res = await listAvailableTasks(
+      "p1",
+      listStore(),
+      qualityStore({
+        // Below the threshold on the required dim.
+        profiles: [profile("p1", "protocol_adherence", 0.3, 5)],
+        specs: {
+          spec_study: spec("spec_study", { protocol_adherence: 0.45 }),
+          open_study: null, // no spec → always passes
+        },
+      }),
+    );
+    expect(res.map((c) => c.studyId)).toEqual(["open_study"]);
+  });
+
+  it("keeps a spec'd card the participant PASSES", async () => {
+    const res = await listAvailableTasks(
+      "p1",
+      listStore(),
+      qualityStore({
+        profiles: [profile("p1", "protocol_adherence", 0.6, 5)],
+        specs: {
+          spec_study: spec("spec_study", { protocol_adherence: 0.45 }),
+          open_study: null,
+        },
+      }),
+    );
+    expect(res.map((c) => c.studyId)).toEqual(["spec_study", "open_study"]);
+  });
+
+  it("a spec with no parsable minimums gates no one (card retained)", async () => {
+    const res = await listAvailableTasks(
+      "p1",
+      listStore(),
+      qualityStore({
+        profiles: [],
+        specs: {
+          // All keys invalid → parsed minimums empty → no gate.
+          spec_study: spec("spec_study", { not_a_dim: 0.9 }),
+          open_study: null,
+        },
+      }),
+    );
+    expect(res.map((c) => c.studyId)).toEqual(["spec_study", "open_study"]);
+  });
+
+  it("FAIL-OPEN: listProfiles throwing ⇒ all cards returned (never a blank home)", async () => {
+    const res = await listAvailableTasks(
+      "p1",
+      listStore(),
+      qualityStore({ throwOn: "listProfiles" }),
+    );
+    expect(res).toEqual(CARDS);
+  });
+
+  it("FAIL-OPEN: getLatestTargetingSpec throwing ⇒ all cards returned", async () => {
+    const res = await listAvailableTasks(
+      "p1",
+      listStore(),
+      qualityStore({
+        profiles: [profile("p1", "protocol_adherence", 0.6, 5)],
+        throwOn: "getLatestTargetingSpec",
+      }),
+    );
+    expect(res).toEqual(CARDS);
   });
 });
 

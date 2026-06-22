@@ -42,8 +42,20 @@ const fakeStore = {
   listEarnings: vi.fn(async (): Promise<EarningEntry[]> => []),
 };
 
+// The §8 v0 targeting filter (#47) reads only listProfiles + getLatestTargetingSpec.
+// Default: no profiles, no specs → the filter is a no-op (all cards pass), so the
+// existing list assertions hold. A study's spec can be set per-test on this map.
+const fakeSpecs = new Map<string, unknown>();
+const fakeQualityStore = {
+  listProfiles: vi.fn(async () => []),
+  getLatestTargetingSpec: vi.fn(async (studyId: string) =>
+    (fakeSpecs.get(studyId) as never) ?? null,
+  ),
+};
+
 vi.mock("../lib/stores", () => ({
   taskStore: () => fakeStore,
+  qualityStore: () => fakeQualityStore,
 }));
 
 import { POST as startPost } from "../app/api/tasks/[studyId]/start/route.js";
@@ -69,6 +81,8 @@ beforeEach(() => {
   );
   fakeStore.listAvailableStudies.mockResolvedValue([]);
   fakeStore.listEarnings.mockResolvedValue([]);
+  fakeSpecs.clear();
+  fakeQualityStore.listProfiles.mockResolvedValue([]);
 });
 
 function startCtx(studyId: string) {
@@ -220,6 +234,60 @@ describe("GET /api/tasks/list", () => {
     expect(body.tasks[1].bonusFormatted).toBeNull();
     // A full study is flagged so the client greys it / shows "Full".
     expect(body.tasks[1].full).toBe(true);
+  });
+
+  it("applies the §8 v0 targeting filter: a study the participant fails is dropped (#47)", async () => {
+    session = PARTICIPANT;
+    fakeStore.listAvailableStudies.mockResolvedValue([
+      {
+        studyId: "spec_study",
+        title: "Spec'd Study",
+        pricePaise: 5000n,
+        bonusPaise: 0n,
+        minTimeS: 60,
+        full: false,
+      },
+      {
+        studyId: "open_study",
+        title: "Open Study",
+        pricePaise: 4000n,
+        bonusPaise: 0n,
+        minTimeS: 60,
+        full: false,
+      },
+    ]);
+    // The participant is BELOW the required protocol_adherence threshold (nEff≥3).
+    fakeQualityStore.listProfiles.mockResolvedValue([
+      {
+        participantId: "p1",
+        dimension: "protocol_adherence",
+        mean: 0.3,
+        confidence: 0,
+        alpha: 0.3 * 7,
+        beta: 7 - 0.3 * 7, // total 7 → nEff 5
+        traitMean: null,
+        recentMean: null,
+        lastObservedAt: null,
+        sourceMix: {},
+      },
+    ] as never);
+    fakeSpecs.set("spec_study", {
+      id: "spec_1",
+      studyId: "spec_study",
+      specVersion: 1,
+      qualityWeights: {},
+      minimums: { protocol_adherence: 0.45 },
+      quotas: {},
+      explorationRate: 0,
+      createdAt: new Date(),
+    });
+    const res = await listGet();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    // The spec'd study is filtered out; the un-spec'd one remains.
+    expect(body.tasks.map((t: { studyId: string }) => t.studyId)).toEqual([
+      "open_study",
+    ]);
   });
 });
 

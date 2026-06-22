@@ -1,6 +1,6 @@
 import { formatPaise, listAvailableTasks } from "@senu/core";
 import { getSession } from "../../../../lib/session";
-import { taskStore } from "../../../../lib/stores";
+import { qualityStore, taskStore } from "../../../../lib/stores";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,15 @@ export async function GET(): Promise<Response> {
     );
   }
 
-  const cards = await listAvailableTasks(session.participantId, taskStore());
+  // The 3rd arg applies the §8 v0 targeting-spec quality filter (#47): a study
+  // with `minimums` only shows to a participant whose profile clears them
+  // (mean ≥ θ ∧ nEff ≥ 3). It FAILS OPEN — a quality-store hiccup returns the
+  // unfiltered feed, never a blank home (see listAvailableTasks).
+  const cards = await listAvailableTasks(
+    session.participantId,
+    taskStore(),
+    qualityStore(),
+  );
 
   return Response.json({
     ok: true,

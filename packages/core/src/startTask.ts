@@ -1,5 +1,11 @@
 import { DEFAULT_TOKEN_TTL_MS, issueAttemptToken } from "./tokens.js";
 import type { PayoutState } from "./repos.js";
+import {
+  QUALITY_DIMENSIONS,
+  type QualityDimension,
+  type QualityStore,
+} from "./quality.js";
+import { effectiveSampleSize } from "./qualityScoring.js";
 
 /**
  * Start a task — issue a one-time attempt token (ARCHITECTURE.md A1 / sequencing
@@ -325,11 +331,163 @@ export interface TaskListStore {
   listAvailableStudies(participantId: string): Promise<TaskCard[]>;
 }
 
+// ---------------------------------------------------------------------------
+// Targeting-spec quality filter (issue #47, epic #48) — the §8 v0 task-listing
+// gate. research/respondent-quality-scoring.md §8 v0 + §4 (targeting spec shape).
+// ---------------------------------------------------------------------------
+
+/**
+ * The nEff floor for the §8 v0 task-listing filter: a required dimension must
+ * carry AT LEAST this much effective sample size (alpha+beta−2 ≥ 3) before its
+ * mean counts toward eligibility. Straight from §8 ("a simple `mean ≥ θ ∧
+ * nEff ≥ 3` filter") — a participant with thinner evidence than this on a
+ * required dimension is treated as not-yet-known on that axis, and so excluded.
+ */
+export const TARGETING_MIN_OBSERVATIONS = 3;
+
+/**
+ * The minimal quality-store seam this filter reads — the read half of
+ * `QualityStore`. `listProfiles` gives the participant's per-dimension posterior
+ * vector; `getLatestTargetingSpec` gives a study's demand spec. The task-list
+ * route injects the real (or in-memory) `QualityStore`; tests fake just these two.
+ */
+export type TaskListQualityStore = Pick<
+  QualityStore,
+  "listProfiles" | "getLatestTargetingSpec"
+>;
+
+/**
+ * Parse a study's untrusted jsonb `minimums` body into a typed
+ * `Map<QualityDimension, θ>`. The targeting spec is operator/buyer-authored
+ * (§4/§5 `study_targeting_specs.minimums`), so this is DEFENSIVE: it keeps ONLY
+ * entries whose key is a real `QualityDimension` (present in `QUALITY_DIMENSIONS`)
+ * AND whose value is a finite number; everything else — unknown keys, strings,
+ * NaN/Infinity, nested objects — is silently dropped. A malformed spec therefore
+ * degrades to a weaker-or-empty gate, never an exception in the task-list path.
+ */
+export function parseTargetingMinimums(
+  raw: Record<string, unknown>,
+): Map<QualityDimension, number> {
+  const valid = new Set<string>(QUALITY_DIMENSIONS);
+  const out = new Map<QualityDimension, number>();
+  for (const [key, value] of Object.entries(raw)) {
+    if (!valid.has(key)) continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    out.set(key as QualityDimension, value);
+  }
+  return out;
+}
+
+/**
+ * The §8 v0 eligibility test: does this participant meet a study's targeting
+ * minimums? Deliberately SIMPLE (a hard AND-gate, NOT a score):
+ *
+ *   eligible ⟺ for EVERY (dimension d, threshold θ) in `minimums`,
+ *              the participant has a profile for d with
+ *              `nEff ≥ minObs` AND `mean ≥ θ`.
+ *
+ * - Empty / no minimums ⇒ TRUE (an un-spec'd study gates no one).
+ * - A MISSING profile for a required dimension ⇒ FALSE (we don't know the axis).
+ * - `nEff < minObs` for a required dimension ⇒ FALSE (too little evidence yet).
+ *
+ * THE DELIBERATE §8 TRADEOFF — fresh / low-evidence users are EXCLUDED from a
+ * spec'd study: a participant with `nEff < 3` on a required dimension fails the
+ * gate even if their (thin) mean clears θ. This is intentional in the founder's
+ * doc. v1's matcher (§4) REPLACES this with a confidence-adjusted fit score plus
+ * an exploration budget (`conf_adj = 0.75 + 0.25·confidence`, Thompson/UCB on
+ * high-uncertainty users) so new respondents aren't crushed by uncertainty — but
+ * that explore/exploit/quota machinery is explicitly OUT OF SCOPE for v0. v0 is
+ * just the blunt gate; the doc chose this tradeoff knowingly.
+ */
+export function meetsTargetingMinimums(
+  profiles: Map<QualityDimension, { mean: number; nEff: number }>,
+  minimums: Map<QualityDimension, number>,
+  minObs: number = TARGETING_MIN_OBSERVATIONS,
+): boolean {
+  for (const [dimension, theta] of minimums) {
+    const profile = profiles.get(dimension);
+    // Missing profile OR too-thin evidence ⇒ not eligible on this required dim.
+    // Reject non-finite nEff/mean explicitly: a bare `<` lets NaN through (every
+    // NaN comparison is false), and the profile columns are unconstrained
+    // `double precision`, so a bad write must EXCLUDE (conservative), never pass.
+    if (
+      !profile ||
+      !Number.isFinite(profile.nEff) ||
+      profile.nEff < minObs ||
+      !Number.isFinite(profile.mean) ||
+      profile.mean < theta
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Available studies for the participant, OPTIONALLY filtered by each study's
+ * targeting spec (issue #47, §8 v0).
+ *
+ * - NO `quality` arg ⇒ return `store.listAvailableStudies(participantId)`
+ *   unchanged. Every existing caller / test is untouched (back-compatible).
+ * - WITH `quality` ⇒ read the participant's profile vector ONCE, then for each
+ *   candidate card read the study's latest targeting spec; keep the card only
+ *   when `meetsTargetingMinimums` holds. Cards with no spec / no parsed minimums
+ *   always pass.
+ *
+ * FAIL-OPEN (documented intent): the entire quality read is wrapped in a
+ * try/catch — on ANY error (store hiccup, malformed row, …) we log and return
+ * the UNFILTERED cards. Task-listing is a core UX path: a quality-store failure
+ * must never blank a participant's home. This filter is a ROUTING aid, not a
+ * security gate — `verifyCompletion` remains the sole payment/eligibility
+ * authority, and over-showing a card here costs nothing (start/complete still
+ * enforce their own gates). Better to show one extra study than an empty feed.
+ */
 export async function listAvailableTasks(
   participantId: string,
   store: TaskListStore,
+  quality?: TaskListQualityStore,
 ): Promise<TaskCard[]> {
-  return store.listAvailableStudies(participantId);
+  const cards = await store.listAvailableStudies(participantId);
+  if (!quality) return cards;
+
+  try {
+    // Read the participant's posterior vector ONCE and index it by dimension as
+    // { mean, nEff } (nEff via the #44 effectiveSampleSize = alpha+beta−2).
+    const profiles = await quality.listProfiles(participantId);
+    const byDimension = new Map<
+      QualityDimension,
+      { mean: number; nEff: number }
+    >();
+    for (const p of profiles) {
+      byDimension.set(p.dimension, {
+        mean: p.mean,
+        nEff: effectiveSampleSize(p.alpha, p.beta),
+      });
+    }
+
+    const kept: TaskCard[] = [];
+    for (const card of cards) {
+      const spec = await quality.getLatestTargetingSpec(card.studyId);
+      // No spec ⇒ no gate; the card passes unconditionally.
+      if (!spec) {
+        kept.push(card);
+        continue;
+      }
+      const minimums = parseTargetingMinimums(spec.minimums);
+      // Empty/parsed-away minimums ⇒ no gate (meetsTargetingMinimums returns true).
+      if (meetsTargetingMinimums(byDimension, minimums)) {
+        kept.push(card);
+      }
+    }
+    return kept;
+  } catch (err) {
+    // FAIL-OPEN: a routing aid must never blank the home. Log + return unfiltered.
+    console.error(
+      "listAvailableTasks: quality filter failed, returning unfiltered cards",
+      err,
+    );
+    return cards;
+  }
 }
 
 // ---------------------------------------------------------------------------

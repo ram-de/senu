@@ -30,6 +30,7 @@ import {
   type QualityObservation,
   type QualityProfile,
   type QualityStore,
+  type StudyTargetingSpec,
   type RecordCompletionQualityDeps,
   type StartTaskStudy,
   type TaskCard,
@@ -46,6 +47,7 @@ import {
   createNotificationStore,
   createOnboardStore,
   createOtpStore,
+  createQualityStore,
   createTaskStore,
 } from "@senu/db";
 
@@ -873,7 +875,9 @@ const gq = globalThis as { __senuDevQualityStore?: QualityStore };
 function memQualityStore(): QualityStore {
   const profiles: QualityProfile[] = [];
   const observations: QualityObservation[] = [];
+  const specs: StudyTargetingSpec[] = [];
   let obsSeq = 0;
+  let specSeq = 0;
   const store: QualityStore = {
     // Single-threaded in-memory fake: no real tx, no real lock (#46).
     async transaction(fn) {
@@ -949,13 +953,19 @@ function memQualityStore(): QualityStore {
         )
         .sort((a, b) => a.observedAt.getTime() - b.observedAt.getTime());
     },
-    // The dev simulator never consults targeting specs — stub the read/write seam.
-    async getLatestTargetingSpec() {
-      return null;
+    // Targeting specs are persisted in memory so the #47 task-list filter behaves
+    // in `next dev` (no DATABASE_URL) the same as against Postgres: a spec written
+    // via upsert is readable, and getLatest returns the highest specVersion.
+    async getLatestTargetingSpec(studyId) {
+      return (
+        specs
+          .filter((s) => s.studyId === studyId)
+          .sort((a, b) => b.specVersion - a.specVersion)[0] ?? null
+      );
     },
     async upsertTargetingSpec(input) {
-      return {
-        id: "spec_dev",
+      const next: StudyTargetingSpec = {
+        id: `spec_dev_${++specSeq}`,
         studyId: input.studyId,
         specVersion: input.specVersion,
         qualityWeights: input.qualityWeights ?? {},
@@ -964,6 +974,20 @@ function memQualityStore(): QualityStore {
         explorationRate: input.explorationRate ?? 0,
         createdAt: new Date(),
       };
+      const idx = specs.findIndex(
+        (s) =>
+          s.studyId === input.studyId && s.specVersion === input.specVersion,
+      );
+      const existing = idx >= 0 ? specs[idx] : undefined;
+      if (existing) {
+        // Preserve the original id/createdAt on a re-write of the same version.
+        next.id = existing.id;
+        next.createdAt = existing.createdAt;
+        specs[idx] = next;
+      } else {
+        specs.push(next);
+      }
+      return next;
     },
   };
   return store;
@@ -993,6 +1017,20 @@ export function otpStore(): OtpStore {
 export function taskStore(): MemTaskStore {
   const d = db();
   return d ? createTaskStore(d) : memTaskStore();
+}
+
+/**
+ * The quality store (DB-backed or the in-memory dev singleton). Used by the
+ * task-list route to apply the §8 v0 targeting filter (#47). In dev/CI (no
+ * DATABASE_URL) this returns the SAME `globalThis`-pinned in-memory store the dev
+ * completion simulator writes through (`devQualityDeps`), so the filter reads the
+ * observations the simulator just emitted — full dev parity with prod.
+ */
+export function qualityStore(): QualityStore {
+  const d = db();
+  if (d) return createQualityStore(d);
+  if (!gq.__senuDevQualityStore) gq.__senuDevQualityStore = memQualityStore();
+  return gq.__senuDevQualityStore;
 }
 
 export function onboardStore(): OnboardStore {
