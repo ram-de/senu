@@ -14,6 +14,7 @@ export * from "./onboarding.js";
 export * from "./session.js";
 export * from "./notification.js";
 export * from "./notificationService.js";
+export * from "./panelExport.js";
 export * from "./providers/payout.js";
 export * from "./providers/queue.js";
 export * from "./providers/otp.js";

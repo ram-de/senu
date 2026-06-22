@@ -43,9 +43,21 @@ export default async function StudyDetailPage({
       title={study.name}
       sub={`${study.mode === "experiment" ? "experiment" : "data collection"} · ${rupees(study.pricePaise)}/completion`}
       actions={
-        <a href="/studies" className="btn">
-          ← Studies
-        </a>
+        <>
+          {/* Panel-export hand-off (build #9). Anonymized CSV download —
+              operator-gated by the same session as this page. Plain INK button;
+              NEVER payout-green (§9: green is confirmed participant money only). */}
+          <a
+            href={`/api/operator/export?study=${study.id}&format=csv`}
+            className="btn"
+            data-testid="export-panel-csv"
+          >
+            ↓ Export panel (CSV)
+          </a>
+          <a href="/studies" className="btn">
+            ← Studies
+          </a>
+        </>
       }
     >
       <div className="kpi-strip">
