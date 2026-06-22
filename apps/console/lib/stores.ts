@@ -1,5 +1,11 @@
 import "server-only";
-import { createDb, createOperatorRepo, type OperatorRepo } from "@senu/db";
+import {
+  createDb,
+  createOperatorRepo,
+  createPanelExportRepo,
+  type OperatorRepo,
+  type PanelExportRepo,
+} from "@senu/db";
 
 /**
  * Storage wiring for the operator console read pages (build #5). Unlike the
@@ -21,6 +27,10 @@ function db() {
 
 export function operatorRepo(): OperatorRepo {
   return createOperatorRepo(db());
+}
+
+export function panelExportRepo(): PanelExportRepo {
+  return createPanelExportRepo(db());
 }
 
 export function hasDatabase(): boolean {

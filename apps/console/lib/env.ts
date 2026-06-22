@@ -52,3 +52,18 @@ export function operatorSessionSecret(): string {
 export function operatorToken(): string {
   return requireSecret("OPERATOR_TOKEN", "dev-only-operator-token");
 }
+
+/**
+ * The BASE secret for the panel-export pseudonym (build #9, A7). The actual
+ * per-export salt is derived from this PLUS the study id PLUS a per-run nonce
+ * (see the export route), so each export run mints a fresh, non-joinable token
+ * space and a token can never be reversed without this secret. HARD-FAILS in
+ * prod if unset — a known/empty salt would make the join token brute-forceable
+ * back to a participant id, defeating the anonymization.
+ */
+export function panelExportSaltBase(): string {
+  return requireSecret(
+    "SENU_PANEL_EXPORT_SALT",
+    "dev-only-insecure-panel-export-salt-change-me",
+  );
+}
