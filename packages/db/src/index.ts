@@ -10,6 +10,10 @@ export { createOnboardStore } from "./repos/onboardStore.js";
 export { createTaskStore } from "./repos/taskStore.js";
 export { createBonusReviewStore } from "./repos/bonusReviewStore.js";
 export {
+  createNotificationStore,
+  getStudyTitle,
+} from "./repos/notificationStore.js";
+export {
   createOperatorRepo,
   UNRESOLVED_PAYOUT_STATES,
   type OperatorRepo,

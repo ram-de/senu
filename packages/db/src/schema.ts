@@ -58,6 +58,22 @@ export const payoutStateEnum = pgEnum("payout_state", [
 // the existing single-payout rows.
 export const payoutLegEnum = pgEnum("payout_leg", ["base", "bonus"]);
 
+// The notification outbox state (build #8 — opt-in WhatsApp "new study" alerts).
+// `pending` → drained → `sent` | `failed`; `cancelled` when the participant opted
+// out (or became ineligible) before the row was sent. Indexed for the drain scan.
+export const notificationStateEnum = pgEnum("notification_state", [
+  "pending",
+  // `sending` (build #8 P0 fix) — a row CLAIMED by a drain via FOR UPDATE SKIP
+  // LOCKED + stamped `claimed_at`. The claim is atomic (pending→sending), so two
+  // concurrent drains never send the same row, and a terminal mark is conditional
+  // on `sending` so it can't resurrect a `cancelled` row. A `sending` row whose
+  // `claimed_at` is older than the lease is reclaimable (a crashed drain).
+  "sending",
+  "sent",
+  "failed",
+  "cancelled",
+]);
+
 export const fraudKindEnum = pgEnum("fraud_kind", [
   "too_fast",
   "attention_fail",
@@ -85,6 +101,12 @@ export const participants = pgTable("participants", {
   city: text("city"),
   lang: text("lang"),
   trustTier: text("trust_tier"),
+  // Build #8: the AES-256-GCM-encrypted CONTACTABLE E.164, populated ONLY for
+  // participants who opted into WhatsApp "new study" alerts. NULL by default — A7
+  // is unchanged: everyone keeps `phoneHash` (one-way) and the raw number is never
+  // persisted; this reversible column exists only because an alert needs a number
+  // it can actually message. Cleared to NULL on opt-out. Bound by AAD to the row.
+  alertPhoneE164Enc: text("alert_phone_e164_enc"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -126,7 +148,26 @@ export const consents = pgTable("consents", {
   dpdpAcceptedAt: timestamp("dpdp_accepted_at", { withTimezone: true }),
   ip: text("ip"),
   eighteenPlus: boolean("eighteen_plus").notNull().default(false),
-});
+  // Build #8: WhatsApp "new study" alert consent — a SEPARATE, explicit opt-in
+  // from the DPDP data-consent above (DESIGN §6 default-off checkbox). Active
+  // alert consent = acceptedAt non-null AND withdrawnAt null. The version pins the
+  // alert-purpose-notice copy (bump on copy change); withdrawnAt is the audit
+  // trail of an opt-out (we keep the record, just deactivate it). All NULLABLE so
+  // the columns are a safe additive change on a non-empty consents table.
+  whatsappAlertsAcceptedAt: timestamp("whatsapp_alerts_accepted_at", {
+    withTimezone: true,
+  }),
+  whatsappAlertsConsentVersion: text("whatsapp_alerts_consent_version"),
+  whatsappAlertsWithdrawnAt: timestamp("whatsapp_alerts_withdrawn_at", {
+    withTimezone: true,
+  }),
+}, (t) => [
+  // Build #8 P2: one consent row per participant. Onboarding already creates
+  // exactly one, but the unique index makes that an invariant — so the alert
+  // recheck (`getAlertRecheck`, a single-row read) is deterministic and the
+  // fan-out can't double-count a participant via duplicate consent rows.
+  uniqueIndex("consents_participant_id_idx").on(t.participantId),
+]);
 
 // ---------------------------------------------------------------------------
 // Studies & attempts
@@ -391,6 +432,60 @@ export const fraudFlags = pgTable("fraud_flags", {
 });
 
 // ---------------------------------------------------------------------------
+// Notification outbox (build #8 — opt-in WhatsApp "new study" alerts)
+// ---------------------------------------------------------------------------
+
+// A DURABLE outbox: when a study is created/activated, one `pending` row is
+// fanned out per opted-in, eligible participant; a re-runnable drain sends each
+// (re-checking consent at send time) and marks it `sent`/`failed`/`cancelled`.
+// The UNIQUE (participant, study, channel) index makes fan-out idempotent — a
+// re-trigger inserts nothing new (a study alerts a participant at most ONCE per
+// channel). State is indexed for the drain's pending scan. No raw/decrypted phone
+// ever lands here — the contactable number is read (decrypted) from the
+// participant row at send time, never copied onto the outbox.
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id),
+    studyId: uuid("study_id")
+      .notNull()
+      .references(() => studies.id),
+    /** Delivery channel — e.g. 'whatsapp' (the Phase-1 channel). */
+    channel: text("channel").notNull(),
+    /** The approved message template name/identifier sent for this row. */
+    template: text("template").notNull(),
+    state: notificationStateEnum("state").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    // When a drain CLAIMED this row (state→`sending`). Null while `pending`. A
+    // claim older than the lease is reclaimable (crashed drain). (build #8 P0)
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    // A FRESH token minted on every claim (build #8 P0 fix-2). Every terminal
+    // mark (sent/failed/cancelled) is conditional on BOTH `state='sending'` AND
+    // this exact token — so a slow drain whose lease expired and was reclaimed by
+    // another drain can NEVER clobber the new claimant's row (cross-claim write).
+    claimToken: text("claim_token"),
+  },
+  (t) => [
+    // Fan-out dedup: at most ONE notification per (participant, study, channel).
+    uniqueIndex("notifications_participant_study_channel_idx").on(
+      t.participantId,
+      t.studyId,
+      t.channel,
+    ),
+    // The drain scans `pending` rows; index state for that sweep.
+    index("notifications_state_idx").on(t.state),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Inferred row types
 // ---------------------------------------------------------------------------
 
@@ -414,3 +509,5 @@ export type NewPayout = typeof payouts.$inferInsert;
 export type FraudFlag = typeof fraudFlags.$inferSelect;
 export type BonusReview = typeof bonusReviews.$inferSelect;
 export type NewBonusReview = typeof bonusReviews.$inferInsert;
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;

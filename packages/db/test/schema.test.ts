@@ -8,9 +8,12 @@ import {
   bonusReviewActionEnum,
   bonusReviews,
   completions,
+  consents,
   fraudKindEnum,
   ledgerBookEnum,
   ledgerDirectionEnum,
+  notificationStateEnum,
+  notifications,
   otpCodes,
   participants,
   payoutLegEnum,
@@ -290,5 +293,105 @@ describe("db schema effort-bonus (build #7)", () => {
       'CREATE UNIQUE INDEX "payouts_completion_leg_idx"',
     );
     expect(allSql).toContain('CREATE TABLE "bonus_reviews"');
+  });
+});
+
+// Build #8: opt-in WhatsApp alerts — the encrypted contactable phone, the alert
+// consent audit columns, and the durable notification outbox table.
+describe("db schema WhatsApp alerts (build #8)", () => {
+  const pCols = getTableColumns(participants);
+  const cCols = getTableColumns(consents);
+  const nCols = getTableColumns(notifications);
+
+  it("notification states are exactly pending/sending/sent/failed/cancelled", () => {
+    expect(notificationStateEnum.enumValues).toEqual([
+      "pending",
+      "sending",
+      "sent",
+      "failed",
+      "cancelled",
+    ]);
+  });
+
+  it("participants.alert_phone_e164_enc is a NULLABLE text (opt-in only; A7 default unchanged)", () => {
+    expect(pCols.alertPhoneE164Enc.name).toBe("alert_phone_e164_enc");
+    expect(pCols.alertPhoneE164Enc.notNull).toBe(false);
+    // phone_hash stays the A7 default for everyone.
+    expect(pCols.phoneHash.notNull).toBe(true);
+  });
+
+  it("consents carries the alert-consent audit columns (all nullable)", () => {
+    expect(cCols.whatsappAlertsAcceptedAt.name).toBe(
+      "whatsapp_alerts_accepted_at",
+    );
+    expect(cCols.whatsappAlertsAcceptedAt.notNull).toBe(false);
+    expect(cCols.whatsappAlertsConsentVersion.name).toBe(
+      "whatsapp_alerts_consent_version",
+    );
+    expect(cCols.whatsappAlertsConsentVersion.notNull).toBe(false);
+    expect(cCols.whatsappAlertsWithdrawnAt.name).toBe(
+      "whatsapp_alerts_withdrawn_at",
+    );
+    expect(cCols.whatsappAlertsWithdrawnAt.notNull).toBe(false);
+  });
+
+  it("notifications is a durable outbox (state default pending, attempts default 0)", () => {
+    expect(nCols.participantId.notNull).toBe(true);
+    expect(nCols.studyId.notNull).toBe(true);
+    expect(nCols.channel.notNull).toBe(true);
+    expect(nCols.template.notNull).toBe(true);
+    expect(nCols.state.notNull).toBe(true);
+    expect(nCols.attempts.notNull).toBe(true);
+    expect(nCols.lastError.notNull).toBe(false);
+    expect(nCols.sentAt.notNull).toBe(false);
+    // P0 claim lease: null while pending, stamped on claim.
+    expect(nCols.claimedAt.name).toBe("claimed_at");
+    expect(nCols.claimedAt.notNull).toBe(false);
+    // P0 fix-2: per-claim token gating every terminal mark.
+    expect(nCols.claimToken.name).toBe("claim_token");
+    expect(nCols.claimToken.notNull).toBe(false);
+  });
+
+  it("consents has a UNIQUE index on participant_id (P2 — deterministic recheck)", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain(
+      'CREATE UNIQUE INDEX "consents_participant_id_idx"',
+    );
+  });
+
+  it("the migration adds the columns + the outbox table with the dedup + state indexes", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    // Additive, nullable column adds (safe on non-empty tables — no NOT NULL).
+    expect(allSql).toContain(
+      'ALTER TABLE "participants" ADD COLUMN "alert_phone_e164_enc" text',
+    );
+    expect(allSql).not.toContain('"alert_phone_e164_enc" text NOT NULL');
+    expect(allSql).toContain(
+      'ALTER TABLE "consents" ADD COLUMN "whatsapp_alerts_accepted_at"',
+    );
+    expect(allSql).toContain(
+      'ALTER TABLE "consents" ADD COLUMN "whatsapp_alerts_withdrawn_at"',
+    );
+    expect(allSql).toContain('CREATE TABLE "notifications"');
+    expect(allSql).toContain(
+      'CREATE UNIQUE INDEX "notifications_participant_study_channel_idx"',
+    );
+    expect(allSql).toContain('CREATE INDEX "notifications_state_idx"');
+    // claimed_at + claim_token are part of the fresh CREATE TABLE (outbox is new).
+    expect(allSql).toContain('"claimed_at" timestamp with time zone');
+    expect(allSql).toContain('"claim_token" text');
+    expect(allSql).toContain(
+      `CREATE TYPE "public"."notification_state" AS ENUM('pending', 'sending', 'sent', 'failed', 'cancelled')`,
+    );
   });
 });

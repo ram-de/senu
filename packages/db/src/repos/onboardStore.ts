@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   DuplicateParticipantError,
   type CreateConsentInput,
@@ -6,7 +6,7 @@ import {
   type OnboardStore,
 } from "@senu/core";
 import type { SenuDatabase } from "../client.js";
-import { consents, participants } from "../schema.js";
+import { consents, notifications, participants } from "../schema.js";
 
 /** Postgres unique-violation SQLSTATE. */
 const UNIQUE_VIOLATION = "23505";
@@ -37,6 +37,42 @@ export function createOnboardStore(db: SenuDatabase): OnboardStore {
       return row?.id ?? null;
     },
 
+    async withdrawWhatsappAlerts({ participantId, withdrawnAt }) {
+      return await db.transaction(async (tx) => {
+        // 1. NULL the contactable encrypted phone — no future send can decrypt it.
+        await tx
+          .update(participants)
+          .set({ alertPhoneE164Enc: null })
+          .where(eq(participants.id, participantId));
+
+        // 2. Mark the alert consent withdrawn + clear acceptedAt (audit: the
+        //    withdrawnAt timestamp records the opt-out; acceptedAt going null
+        //    flips the "active alert consent" predicate off).
+        await tx
+          .update(consents)
+          .set({
+            whatsappAlertsWithdrawnAt: withdrawnAt,
+            whatsappAlertsAcceptedAt: null,
+          })
+          .where(eq(consents.participantId, participantId));
+
+        // 3. Cancel any still-`pending` alerts for this participant so a racing
+        //    drain never sends after opt-out (the drain also re-checks consent).
+        const cancelled = await tx
+          .update(notifications)
+          .set({ state: "cancelled" })
+          .where(
+            and(
+              eq(notifications.participantId, participantId),
+              eq(notifications.state, "pending"),
+            ),
+          )
+          .returning({ id: notifications.id });
+
+        return { cancelledPending: cancelled.length };
+      });
+    },
+
     async createParticipantWithConsent(
       participant: CreateParticipantInput,
       consent: Omit<CreateConsentInput, "participantId">,
@@ -58,12 +94,28 @@ export function createOnboardStore(db: SenuDatabase): OnboardStore {
 
           if (!row) throw new Error("participant insert returned no row");
 
+          // Build #8: WhatsApp alert opt-in. The encryption closure runs HERE,
+          // inside the same transaction, now that the participant id exists — so
+          // the AES-256-GCM AAD binds to it. The store only ever sees the
+          // resulting envelope, never the raw phone (A7). NULL when not opted in.
+          const alertPhoneE164Enc = consent.encryptAlertPhone
+            ? consent.encryptAlertPhone(row.id)
+            : null;
+          if (alertPhoneE164Enc) {
+            await tx
+              .update(participants)
+              .set({ alertPhoneE164Enc })
+              .where(eq(participants.id, row.id));
+          }
+
           await tx.insert(consents).values({
             participantId: row.id,
             version: consent.version,
             dpdpAcceptedAt: consent.dpdpAcceptedAt,
             ip: consent.ip,
             eighteenPlus: consent.eighteenPlus,
+            whatsappAlertsAcceptedAt: consent.whatsappAlertsAcceptedAt,
+            whatsappAlertsConsentVersion: consent.whatsappAlertsConsentVersion,
           });
 
           return { participantId: row.id };

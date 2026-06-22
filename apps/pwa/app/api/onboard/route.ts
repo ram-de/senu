@@ -1,5 +1,5 @@
 import { type OnboardSubmission, onboardParticipant } from "@senu/core";
-import { piiSalt } from "../../../lib/env";
+import { piiEncKey, piiSalt } from "../../../lib/env";
 import { getSession, setSessionCookie } from "../../../lib/session";
 import { onboardStore } from "../../../lib/stores";
 
@@ -51,6 +51,10 @@ export async function POST(request: Request): Promise<Response> {
     // control asserts both); a present-and-false value rejects.
     eighteenPlus:
       "dob_or_18plus" in b ? b.dob_or_18plus === true : b.consent === true,
+    // Build #8: SEPARATE, default-off WhatsApp alert opt-in. Only an explicit
+    // true opts in; the server still requires 18+ (the hard gate above) before it
+    // encrypts the phone / records alert consent.
+    whatsappAlertsOptIn: b.whatsapp_alerts_opt_in === true,
     lang: b.lang === "ta" ? "ta" : "en",
   };
 
@@ -60,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = await onboardParticipant(
     { phoneE164: session.phone, submission, ip },
-    { store: onboardStore(), piiSalt: piiSalt() },
+    { store: onboardStore(), piiSalt: piiSalt(), piiEncKey: piiEncKey() },
   );
 
   if (!result.ok) {

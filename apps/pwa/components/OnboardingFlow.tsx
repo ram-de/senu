@@ -39,6 +39,8 @@ export function OnboardingFlow() {
   // upi + consent
   const [upi, setUpi] = useState("");
   const [consent, setConsent] = useState(false);
+  // build #8: SEPARATE, default-off WhatsApp "new study" alert opt-in.
+  const [alertsOptIn, setAlertsOptIn] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<StringKey | null>(null);
@@ -125,6 +127,8 @@ export function OnboardingFlow() {
           upi_vpa: upi,
           consent,
           dob_or_18plus: consent,
+          // build #8: separate, default-off WhatsApp alert opt-in.
+          whatsapp_alerts_opt_in: alertsOptIn,
           lang,
         }),
       });
@@ -415,6 +419,26 @@ export function OnboardingFlow() {
               aria-label={tr("consent_copy")}
             />
             <span className="txt">{tr("consent_copy")}</span>
+          </label>
+
+          {/* build #8: SEPARATE, default-off WhatsApp alert opt-in. NOT the DPDP
+              consent above — this controls only the "new study" alerts, with its
+              own DPDP purpose notice (Meta is a processor; easy withdrawal). */}
+          <label className="consent-row">
+            <span className={`cbox${alertsOptIn ? " on" : ""}`} aria-hidden>
+              {alertsOptIn && <CheckIcon />}
+            </span>
+            <input
+              type="checkbox"
+              checked={alertsOptIn}
+              onChange={(e) => setAlertsOptIn(e.target.checked)}
+              style={{ position: "absolute", opacity: 0 }}
+              aria-label={tr("alerts_optin_copy")}
+            />
+            <span className="txt">
+              {tr("alerts_optin_copy")}
+              <span className="alerts-notice">{tr("alerts_optin_notice")}</span>
+            </span>
           </label>
 
           {error && <div className="form-error">{tr(error)}</div>}

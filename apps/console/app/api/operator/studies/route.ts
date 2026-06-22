@@ -1,4 +1,5 @@
-import { createDb, seedDemo } from "@senu/db";
+import { enqueueNewStudyAlerts } from "@senu/core";
+import { createDb, createNotificationStore, seedDemo } from "@senu/db";
 import { requireOperatorApi } from "../../../../lib/auth";
 import { operatorRepo } from "../../../../lib/stores";
 import { handleCreateStudy } from "./handler.js";
@@ -20,6 +21,25 @@ export async function POST(request: Request): Promise<Response> {
 
   const raw = await request.json().catch(() => ({}));
   const { status, body } = await handleCreateStudy(raw, operatorRepo());
+
+  // Build #8: fan out opt-in WhatsApp "new study available" alerts. This is the
+  // create/activate TRIGGER — but kept OFF the operator's critical path: we ONLY
+  // enqueue `pending` outbox rows (idempotent via the unique index), never send
+  // inline. A separate drain (POST /api/notifications/drain) does the sending.
+  // A fan-out failure must not fail study creation, so it's best-effort here; the
+  // durable outbox + a re-runnable drain are the real guarantee.
+  if (url && body.ok) {
+    try {
+      await enqueueNewStudyAlerts(
+        body.study.id,
+        createNotificationStore(createDb(url)),
+      );
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[studies] new-study alert fan-out failed:", err);
+    }
+  }
+
   return Response.json(body, { status });
 }
 

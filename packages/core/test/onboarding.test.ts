@@ -1,11 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   DPDP_CONSENT_VERSION,
   DuplicateParticipantError,
+  WHATSAPP_ALERTS_CONSENT_VERSION,
   type CreateConsentInput,
   type CreateParticipantInput,
   type OnboardStore,
   type OnboardSubmission,
+  alertPhoneAad,
+  decryptPii,
   findReturningParticipant,
   hashPii,
   isValidIndianPhone,
@@ -13,10 +17,12 @@ import {
   normalizeIndianPhone,
   onboardParticipant,
   validateOnboard,
+  withdrawWhatsappAlerts,
 } from "../src/index.js";
 
 const PII_SALT = "pii-test-salt";
 const PHONE = "+919876543210";
+const ENC_KEY = randomBytes(32);
 
 function validSubmission(
   over: Partial<OnboardSubmission> = {},
@@ -41,6 +47,15 @@ class FakeOnboardStore implements OnboardStore {
   seenPhone = new Set<string>();
   seenVpa = new Set<string>();
   byPhoneHash = new Map<string, string>();
+  /** participantId → the AES-256-GCM alert-phone envelope (build #8), or null. */
+  alertEnc = new Map<string, string | null>();
+  /** participantId → its alert-consent timestamps (build #8). */
+  alertConsent = new Map<
+    string,
+    { acceptedAt: Date | null; version: string | null; withdrawnAt: Date | null }
+  >();
+  /** participantId → pending alert count, for the withdrawal cancel assertion. */
+  pendingAlerts = new Map<string, number>();
   private seq = 0;
 
   async getParticipantIdByPhoneHash(phoneHash: string) {
@@ -63,7 +78,36 @@ class FakeOnboardStore implements OnboardStore {
     this.consents.push(consent);
     const participantId = `participant_${++this.seq}`;
     this.byPhoneHash.set(participant.phoneHash, participantId);
+    // Build #8: run the encryption closure now that the id exists (AAD binds to
+    // it), exactly like the DB store does inside its transaction.
+    this.alertEnc.set(
+      participantId,
+      consent.encryptAlertPhone ? consent.encryptAlertPhone(participantId) : null,
+    );
+    this.alertConsent.set(participantId, {
+      acceptedAt: consent.whatsappAlertsAcceptedAt,
+      version: consent.whatsappAlertsConsentVersion,
+      withdrawnAt: null,
+    });
     return { participantId };
+  }
+
+  async withdrawWhatsappAlerts({
+    participantId,
+    withdrawnAt,
+  }: {
+    participantId: string;
+    withdrawnAt: Date;
+  }) {
+    this.alertEnc.set(participantId, null);
+    const c = this.alertConsent.get(participantId);
+    if (c) {
+      c.acceptedAt = null;
+      c.withdrawnAt = withdrawnAt;
+    }
+    const cancelledPending = this.pendingAlerts.get(participantId) ?? 0;
+    this.pendingAlerts.set(participantId, 0);
+    return { cancelledPending };
   }
 }
 
@@ -227,6 +271,149 @@ describe("onboardParticipant", () => {
     );
     expect(dup.ok).toBe(false);
     if (!dup.ok && "conflict" in dup) expect(dup.conflict).toBe("phone");
+  });
+});
+
+describe("onboardParticipant — WhatsApp alert opt-in (build #8)", () => {
+  it("leaves the encrypted phone + alert consent NULL when not opted in (default)", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      { phoneE164: PHONE, submission: validSubmission(), ip: null },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(store.alertEnc.get(res.participantId)).toBeNull();
+    const c = store.alertConsent.get(res.participantId)!;
+    expect(c.acceptedAt).toBeNull();
+    expect(c.version).toBeNull();
+  });
+
+  it("ENCRYPTS the verified phone + records alert consent when opted in (18+)", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      {
+        phoneE164: PHONE,
+        submission: validSubmission({ whatsappAlertsOptIn: true }),
+        ip: null,
+      },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    const envelope = store.alertEnc.get(res.participantId)!;
+    expect(envelope).not.toBeNull();
+    // It's the canonical AES-256-GCM envelope and never the raw number.
+    expect(envelope!.startsWith("aes-256-gcm:v1:")).toBe(true);
+    expect(envelope).not.toContain(PHONE);
+    expect(envelope).not.toContain("9876543210");
+    // It decrypts back to the verified phone ONLY with the right AAD (the id).
+    expect(
+      decryptPii(envelope!, ENC_KEY, alertPhoneAad(res.participantId)),
+    ).toBe(PHONE);
+    // A different participant's AAD must NOT decrypt it (cross-row binding).
+    expect(() =>
+      decryptPii(envelope!, ENC_KEY, alertPhoneAad("someone-else")),
+    ).toThrow();
+
+    const c = store.alertConsent.get(res.participantId)!;
+    expect(c.acceptedAt).not.toBeNull();
+    expect(c.version).toBe(WHATSAPP_ALERTS_CONSENT_VERSION);
+  });
+
+  it("never persists the raw phone anywhere (only the hash + the GCM envelope)", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      {
+        phoneE164: PHONE,
+        submission: validSubmission({ whatsappAlertsOptIn: true }),
+        ip: null,
+      },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    expect(res.ok).toBe(true);
+    const dump = JSON.stringify({
+      participants: store.participants,
+      alertEnc: [...store.alertEnc.values()],
+    });
+    expect(dump).not.toContain(PHONE);
+    expect(dump).not.toContain("9876543210");
+  });
+
+  it("throws when opting in without an encryption key (never silently drops it)", async () => {
+    const store = new FakeOnboardStore();
+    await expect(
+      onboardParticipant(
+        {
+          phoneE164: PHONE,
+          submission: validSubmission({ whatsappAlertsOptIn: true }),
+          ip: null,
+        },
+        { store, piiSalt: PII_SALT },
+      ),
+    ).rejects.toThrow(/piiEncKey/);
+  });
+
+  it("an under-18 opt-in submission is rejected (no encryption, no consent)", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      {
+        phoneE164: PHONE,
+        submission: validSubmission({
+          whatsappAlertsOptIn: true,
+          eighteenPlus: false,
+        }),
+        ip: null,
+      },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok && "errors" in res) expect(res.errors).toContain("under_18");
+    expect(store.participants).toHaveLength(0);
+  });
+});
+
+describe("withdrawWhatsappAlerts — opt-out atomicity (build #8)", () => {
+  it("NULLs the encrypted phone, sets withdrawnAt + clears acceptedAt, cancels pending", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      {
+        phoneE164: PHONE,
+        submission: validSubmission({ whatsappAlertsOptIn: true }),
+        ip: null,
+      },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    // Simulate 2 pending alerts queued for this participant.
+    store.pendingAlerts.set(res.participantId, 2);
+
+    const out = await withdrawWhatsappAlerts(res.participantId, { store });
+    expect(out.cancelledPending).toBe(2);
+    expect(store.alertEnc.get(res.participantId)).toBeNull();
+    const c = store.alertConsent.get(res.participantId)!;
+    expect(c.acceptedAt).toBeNull();
+    expect(c.withdrawnAt).not.toBeNull();
+    expect(store.pendingAlerts.get(res.participantId)).toBe(0);
+  });
+
+  it("is idempotent — a second withdrawal is a clean no-op", async () => {
+    const store = new FakeOnboardStore();
+    const res = await onboardParticipant(
+      {
+        phoneE164: PHONE,
+        submission: validSubmission({ whatsappAlertsOptIn: true }),
+        ip: null,
+      },
+      { store, piiSalt: PII_SALT, piiEncKey: ENC_KEY },
+    );
+    if (!res.ok) return;
+    await withdrawWhatsappAlerts(res.participantId, { store });
+    const second = await withdrawWhatsappAlerts(res.participantId, { store });
+    expect(second.cancelledPending).toBe(0);
+    expect(store.alertEnc.get(res.participantId)).toBeNull();
   });
 });
 
