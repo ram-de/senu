@@ -1,0 +1,1 @@
+CREATE INDEX "completions_study_duration_idx" ON "completions" USING btree ("study_id","duration_s");

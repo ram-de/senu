@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { VerifyCompletionDeps } from "@senu/core";
 import type { SenuDatabase } from "../client.js";
 import { attempts, completions, participants, studies } from "../schema.js";
@@ -151,6 +151,27 @@ export function createVerifyDeps(
         .where(eq(participants.id, participantId));
       if (!row) return null;
       return { phoneHash: row.phoneHash, vpaHash: row.vpaHash };
+    },
+
+    async getStudyResponseTimeStats(studyId) {
+      // SQL aggregate over THIS study's completions — they ARE its distribution
+      // of legitimate response times (rejected attempts never create a row), so
+      // no filtering is needed (#45). `stddev_samp` is the SAMPLE stddev (NULL
+      // for <2 rows / zero variance → coalesced to 0, which the pure helper
+      // treats as "never flag"). avg is NULL on an empty study → coalesced to 0.
+      const [row] = await db
+        .select({
+          count: sql<number>`count(*)::int`,
+          mean: sql<number>`coalesce(avg(${completions.durationS}), 0)::float8`,
+          stddev: sql<number>`coalesce(stddev_samp(${completions.durationS}), 0)::float8`,
+        })
+        .from(completions)
+        .where(eq(completions.studyId, studyId));
+      return {
+        count: row?.count ?? 0,
+        mean: row?.mean ?? 0,
+        stddev: row?.stddev ?? 0,
+      };
     },
   };
 }

@@ -774,6 +774,11 @@ export function devVerifyDeps(): VerifyCompletionDeps {
     async isVpaSeen() {
       return false;
     },
+    // Single-completion local demo: no prior distribution ⇒ pre-warmup ⇒ never
+    // borderline (#45). The bonus auto-releases as before in dev.
+    async getStudyResponseTimeStats() {
+      return { count: 0, mean: 0, stddev: 0 };
+    },
   };
 }
 

@@ -337,6 +337,11 @@ export const completions = pgTable(
     ),
     // Supports the isDeviceSeen join (P1-4): device dups within a study.
     index("completions_device_study_idx").on(t.deviceFingerprint, t.studyId),
+    // Supports the per-study response-time aggregate on the PAYMENT PATH (#45,
+    // getStudyResponseTimeStats: count/avg/stddev_samp of duration_s for a
+    // study). Composite (study_id, duration_s) is index-only for that aggregate,
+    // so the borderline check stays cheap as a study's completion count grows.
+    index("completions_study_duration_idx").on(t.studyId, t.durationS),
   ],
 );
 

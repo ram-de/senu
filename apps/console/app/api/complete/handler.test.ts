@@ -148,6 +148,11 @@ function fakeVerifyDeps(
     async getParticipantHashes() {
       return { phoneHash: "ph", vpaHash: null };
     },
+    async getStudyResponseTimeStats() {
+      // Empty distribution (count 0) ⇒ pre-warmup ⇒ never borderline (#45); the
+      // handler tests assert money/leg behavior, not the borderline z-score.
+      return { count: 0, mean: 0, stddev: 0 };
+    },
   };
 }
 
