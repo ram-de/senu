@@ -83,6 +83,18 @@ export const fraudKindEnum = pgEnum("fraud_kind", [
   "velocity",
 ]);
 
+// Participant ADMISSION status (issue #42 — participant waitlist + admission cap).
+// `admitted` — past the capacity gate; collects UPI and onboards fully.
+// `waitlisted` — signed up over the cap (concierge mode); deferred at the UPI
+// step until an operator (or the auto-admit drain) promotes them. The two-value
+// enum keeps the column tight; existing rows backfill to `admitted` (they were
+// all let in before the cap existed). This governs ONBOARDING ADMISSION ONLY —
+// it never touches payment (verifyCompletion stays the sole payment authority).
+export const admissionStatusEnum = pgEnum("admission_status", [
+  "admitted",
+  "waitlisted",
+]);
+
 // ---------------------------------------------------------------------------
 // Participants & consent (DPDP)
 // ---------------------------------------------------------------------------
@@ -107,7 +119,52 @@ export const participants = pgTable("participants", {
   // persisted; this reversible column exists only because an alert needs a number
   // it can actually message. Cleared to NULL on opt-out. Bound by AAD to the row.
   alertPhoneE164Enc: text("alert_phone_e164_enc"),
+  // Issue #42: the admission decision made at signup (after demographics, before
+  // UPI). NOT NULL DEFAULT 'admitted' is safe on the existing non-empty table —
+  // every pre-cap participant was admitted. A new over-cap signup is written
+  // `waitlisted` atomically (see admitParticipant); a waitlisted participant has
+  // NO upi_vpa_hash yet (UPI is deferred until they're admitted).
+  admissionStatus: admissionStatusEnum("admission_status")
+    .notNull()
+    .default("admitted"),
+  // Issue #42: when the participant crossed the gate into `admitted`. For a
+  // directly-admitted signup this equals createdAt; for a promoted-from-waitlist
+  // one it's the promotion time. NULL only while `waitlisted`. The migration
+  // backfills existing rows to createdAt (they were admitted at signup).
+  admittedAt: timestamp("admitted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (t) => [
+  // Issue #42: the waitlist FIFO scan + admitted-count gate both filter on
+  // admission_status ordered by created_at; index the pair for those reads.
+  index("participants_admission_created_idx").on(
+    t.admissionStatus,
+    t.createdAt,
+  ),
+]);
+
+// ---------------------------------------------------------------------------
+// App settings (issue #42) — operator-tunable runtime config, no redeploy.
+// ---------------------------------------------------------------------------
+
+// A SINGLE-ROW settings table: one row, pinned by a fixed primary key, holds the
+// live operator knobs. A single row (not key/value) keeps every setting typed at
+// the column level and read in one query. `participantCap` is the admission cap
+// (default 200); `autoAdmitEnabled` is the founder's "let users in" switch
+// (default OFF → concierge mode, the cap is enforced and over-cap signups
+// waitlist; ON → scale mode, new signups admit directly AND flipping it on drains
+// the existing waitlist). The cap/decision read+write happens inside the same
+// transaction as the admission gate so concurrent signups can't oversell.
+/** The fixed primary key of the single app_settings row (issue #42). */
+export const APP_SETTINGS_ID = "singleton";
+
+export const appSettings = pgTable("app_settings", {
+  // The single settings row is pinned to this exact id (see APP_SETTINGS_ID).
+  id: text("id").primaryKey(),
+  participantCap: integer("participant_cap").notNull().default(200),
+  autoAdmitEnabled: boolean("auto_admit_enabled").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 });
@@ -511,3 +568,5 @@ export type BonusReview = typeof bonusReviews.$inferSelect;
 export type NewBonusReview = typeof bonusReviews.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
+export type AppSettings = typeof appSettings.$inferSelect;
+export type NewAppSettings = typeof appSettings.$inferInsert;

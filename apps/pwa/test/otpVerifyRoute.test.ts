@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Route test for POST /api/otp/verify (PART A — returning sign-in). We mock the
- * session/store seams + env so the test asserts the ROUTE's branch contract:
+ * Route test for POST /api/otp/verify (returning sign-in + admission resume,
+ * issue #42). We mock the session/store seams + env so the test asserts the
+ * ROUTE's branch contract on the returning participant's admission state:
  *
- *  - a returning phone (a participant exists for its hash) → a FULL `participant`
- *    session + `{ ok: true, returning: true }`.
- *  - an unknown phone → a `verified` session + `{ ok: true, returning: false }`.
+ *  - unknown phone → a `verified` session + `{ ok, returning: false }`.
+ *  - returning fully-onboarded (admitted + UPI) → `participant` session +
+ *    `{ ok, returning: true, status: "participant" }`.
+ *  - returning waitlisted → `waitlisted` session + the waitlist position.
+ *  - returning admitted-but-no-UPI → `admitted_pending_upi` session (resume UPI).
  *
  * `verifyOtp` itself is covered in @senu/core; here we stub it via the store so
- * the verify always succeeds and we exercise the returning-vs-new fork.
+ * the verify always succeeds and we exercise the admission-resume fork.
  */
 
 // --- mocks ----------------------------------------------------------------
@@ -25,22 +28,28 @@ vi.mock("../lib/env", () => ({
   piiSalt: () => "pii-salt",
 }));
 
-// A phone-hash → participant-id map the fake onboard store reads. The route
+// A phone-hash → existing-admission map the fake admission store reads. The route
 // hashes the proven phone with the pii salt, so the test seeds the SAME hash.
-let participantsByPhoneHash: Map<string, string>;
+interface ExistingAdmission {
+  participantId: string;
+  status: "admitted" | "waitlisted";
+  hasUpi: boolean;
+  waitlistPosition: number | null;
+}
+let admissionByPhoneHash: Map<string, ExistingAdmission>;
 
 vi.mock("../lib/stores", () => ({
   otpStore: () => ({}),
   otpProvider: () => ({}),
-  onboardStore: () => ({
-    async getParticipantIdByPhoneHash(phoneHash: string) {
-      return participantsByPhoneHash.get(phoneHash) ?? null;
+  admissionStore: () => ({
+    async getAdmissionByPhoneHash(phoneHash: string) {
+      return admissionByPhoneHash.get(phoneHash) ?? null;
     },
   }),
 }));
 
-// Make verifyOtp always succeed; keep the real hashPii + findReturningParticipant
-// + normalizeIndianPhone so the route's real hashing path runs.
+// Make verifyOtp always succeed; keep the real hashPii + normalizeIndianPhone so
+// the route's real hashing path runs.
 vi.mock("@senu/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@senu/core")>();
   return {
@@ -65,23 +74,78 @@ function req(body: unknown): Request {
 }
 
 beforeEach(() => {
-  participantsByPhoneHash = new Map();
+  admissionByPhoneHash = new Map();
   vi.clearAllMocks();
 });
 
-describe("POST /api/otp/verify — returning sign-in fork (PART A)", () => {
-  it("returning phone → participant session + returning:true", async () => {
-    participantsByPhoneHash.set(PHONE_HASH, "participant_42");
+describe("POST /api/otp/verify — returning sign-in + admission resume (#42)", () => {
+  it("returning fully-onboarded phone → participant session", async () => {
+    admissionByPhoneHash.set(PHONE_HASH, {
+      participantId: "participant_42",
+      status: "admitted",
+      hasUpi: true,
+      waitlistPosition: null,
+    });
     const res = await POST(req({ phone: RAW_PHONE, code: "123456" }));
     const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(body).toEqual({ ok: true, returning: true });
-    // Minted a FULL participant session, not a `verified` one.
+    expect(body).toEqual({
+      ok: true,
+      returning: true,
+      status: "participant",
+    });
     expect(setSessionCookie).toHaveBeenCalledWith({
       stage: "participant",
       phone: PHONE_E164,
       participantId: "participant_42",
+    });
+  });
+
+  it("returning waitlisted phone → waitlisted session + position", async () => {
+    admissionByPhoneHash.set(PHONE_HASH, {
+      participantId: "participant_7",
+      status: "waitlisted",
+      hasUpi: false,
+      waitlistPosition: 12,
+    });
+    const res = await POST(req({ phone: RAW_PHONE, code: "123456" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      ok: true,
+      returning: true,
+      status: "waitlisted",
+      waitlistPosition: 12,
+    });
+    expect(setSessionCookie).toHaveBeenCalledWith({
+      stage: "waitlisted",
+      phone: PHONE_E164,
+      participantId: "participant_7",
+    });
+  });
+
+  it("returning admitted-but-no-UPI → admitted_pending_upi session (resume UPI)", async () => {
+    admissionByPhoneHash.set(PHONE_HASH, {
+      participantId: "participant_9",
+      status: "admitted",
+      hasUpi: false,
+      waitlistPosition: null,
+    });
+    const res = await POST(req({ phone: RAW_PHONE, code: "123456" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      ok: true,
+      returning: true,
+      status: "admitted_pending_upi",
+    });
+    expect(setSessionCookie).toHaveBeenCalledWith({
+      stage: "admitted_pending_upi",
+      phone: PHONE_E164,
+      participantId: "participant_9",
     });
   });
 

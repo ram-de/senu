@@ -1,27 +1,36 @@
-import { type OnboardSubmission, onboardParticipant } from "@senu/core";
-import { piiEncKey, piiSalt } from "../../../lib/env";
+import { type DemographicsSubmission, admitParticipant } from "@senu/core";
+import { piiSalt } from "../../../lib/env";
 import { getSession, setSessionCookie } from "../../../lib/session";
-import { onboardStore } from "../../../lib/stores";
+import { admissionStore } from "../../../lib/stores";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/onboard {college, type, year, city, upi_vpa, consent, dob_or_18plus}
+ * POST /api/onboard {college, type, year, city, lang}
  *
- * Requires a `verified`-stage session (the phone was proven by OTP). Validates
- * SERVER-SIDE: rejects if not 18+ or consent not given, hashes phone + VPA (A7 —
- * raw values never stored), creates the participant + consent rows, then upgrades
- * the session to `participant`.
+ * The ADMISSION step (issue #42). Requires a `verified`-stage session (the phone
+ * was proven by OTP). Validates the demographics SERVER-SIDE, then runs the
+ * ATOMIC capacity gate:
+ *
+ *  - admitted  → the participant row is created `admitted`; the session upgrades
+ *    to `admitted_pending_upi` and the client continues to the UPI step (as
+ *    today). Response: { ok, status: "admitted" }.
+ *  - waitlisted → the participant row is created `waitlisted` (NO UPI collected);
+ *    the session upgrades to `waitlisted` and the client shows the waitlist
+ *    screen. Response: { ok, status: "waitlisted", waitlistPosition }.
+ *
+ * NO UPI/consent is collected here — that's deferred to /api/onboard/upi for an
+ * admitted participant. A returning phone resumes its existing decision (dedup).
+ * This governs ONBOARDING ADMISSION ONLY — never payment.
  */
 export async function POST(request: Request): Promise<Response> {
   const session = await getSession();
   if (!session) {
     return Response.json({ ok: false, reason: "no_session" }, { status: 401 });
   }
-  // Onboarding requires a freshly OTP-verified session, not an already-onboarded
-  // `participant` one (codex P2). A participant session re-hitting onboard would
-  // otherwise fall through to DB-conflict behavior instead of a clean rejection.
+  // Admission requires a freshly OTP-verified session (not an already-decided
+  // one). A non-verified session re-hitting admission is a clean 409.
   if (session.stage !== "verified") {
     return Response.json(
       { ok: false, reason: "wrong_session_stage" },
@@ -37,52 +46,39 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const b = body as Record<string, unknown>;
-  const submission: OnboardSubmission = {
+  const demographics: DemographicsSubmission = {
     college: typeof b.college === "string" ? b.college : "",
     collegeType: typeof b.type === "string" ? b.type : "",
     year: typeof b.year === "number" ? b.year : Number(b.year),
     city: typeof b.city === "string" ? b.city : "",
-    upiVpa: typeof b.upi_vpa === "string" ? b.upi_vpa : "",
-    consent: b.consent === true,
-    // The mock uses ONE combined "I am 18 or older and consent…" checkbox, so the
-    // UI sends dob_or_18plus alongside consent. The 18+ flag is a HARD server-side
-    // gate: an explicit `false` is NEVER overridden by consent. We only fall back
-    // to the consent flag when dob_or_18plus is omitted entirely (the combined
-    // control asserts both); a present-and-false value rejects.
-    eighteenPlus:
-      "dob_or_18plus" in b ? b.dob_or_18plus === true : b.consent === true,
-    // Build #8: SEPARATE, default-off WhatsApp alert opt-in. Only an explicit
-    // true opts in; the server still requires 18+ (the hard gate above) before it
-    // encrypts the phone / records alert consent.
-    whatsappAlertsOptIn: b.whatsapp_alerts_opt_in === true,
     lang: b.lang === "ta" ? "ta" : "en",
   };
 
-  // Forwarded-for first hop; falls back to a marker. Used in the consent record.
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
-
-  const result = await onboardParticipant(
-    { phoneE164: session.phone, submission, ip },
-    { store: onboardStore(), piiSalt: piiSalt(), piiEncKey: piiEncKey() },
+  const result = await admitParticipant(
+    { phoneE164: session.phone, demographics },
+    { store: admissionStore(), piiSalt: piiSalt() },
   );
 
   if (!result.ok) {
-    if ("conflict" in result) {
-      return Response.json(
-        { ok: false, conflict: result.conflict },
-        { status: 409 },
-      );
-    }
     return Response.json({ ok: false, errors: result.errors }, { status: 422 });
   }
 
-  // Upgrade the session: now a full participant.
-  await setSessionCookie({
-    stage: "participant",
-    phone: session.phone,
-    participantId: result.participantId,
-  });
+  const { participantId, status, waitlistPosition } = result.result;
 
-  return Response.json({ ok: true, participantId: result.participantId });
+  if (status === "admitted") {
+    await setSessionCookie({
+      stage: "admitted_pending_upi",
+      phone: session.phone,
+      participantId,
+    });
+    return Response.json({ ok: true, status: "admitted" });
+  }
+
+  // Waitlisted — defer UPI; carry the participant id so a returning user resumes.
+  await setSessionCookie({
+    stage: "waitlisted",
+    phone: session.phone,
+    participantId,
+  });
+  return Response.json({ ok: true, status: "waitlisted", waitlistPosition });
 }

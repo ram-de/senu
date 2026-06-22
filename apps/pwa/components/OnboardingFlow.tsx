@@ -6,7 +6,14 @@ import { OtpInput } from "./OtpInput";
 import { TaskApp } from "./TaskApp";
 import { CheckIcon, LockIcon, ShieldIcon, WalletIcon } from "./icons";
 
-type Step = "splash" | "phone" | "otp" | "college" | "upi" | "home";
+type Step =
+  | "splash"
+  | "phone"
+  | "otp"
+  | "college"
+  | "upi"
+  | "waitlist"
+  | "home";
 
 const VPA_RE = /^[a-z0-9.\-_]{2,256}@[a-z][a-z0-9.\-_]{1,63}$/i;
 const PHONE_RE = /^[6-9]\d{9}$/;
@@ -45,6 +52,8 @@ export function OnboardingFlow() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<StringKey | null>(null);
   const [participantId, setParticipantId] = useState<string | null>(null);
+  // issue #42: the participant's 1-based waitlist position when over the cap.
+  const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
 
   // resend cooldown ticker
   useEffect(() => {
@@ -101,10 +110,26 @@ export function OnboardingFlow() {
         setCode("");
         return;
       }
-      // Returning sign-in (PART A): the server found a participant for this phone
-      // and minted a full participant session — skip onboarding, go to Home. A new
-      // phone (returning:false) continues into college/UPI/consent as before.
-      setStep(data.returning === true ? "home" : "college");
+      // Returning sign-in + admission resume (issue #42). The server reports the
+      // participant's admission state so we land on the right screen:
+      //  - new phone (returning:false) → demographics (college) step.
+      //  - waitlisted → the waitlist screen (with their saved position).
+      //  - admitted but no UPI yet (incl. promoted-from-waitlist) → resume at UPI.
+      //  - fully onboarded → Home.
+      if (data.returning !== true) {
+        setStep("college");
+      } else if (data.status === "waitlisted") {
+        setWaitlistPosition(
+          typeof data.waitlistPosition === "number"
+            ? data.waitlistPosition
+            : null,
+        );
+        setStep("waitlist");
+      } else if (data.status === "admitted_pending_upi") {
+        setStep("upi");
+      } else {
+        setStep("home");
+      }
     } catch {
       setError("error_generic");
     } finally {
@@ -112,7 +137,10 @@ export function OnboardingFlow() {
     }
   }
 
-  async function submitOnboard() {
+  // issue #42 — the ADMISSION step: submit demographics, hit the capacity gate.
+  // Admitted → continue to the UPI step (as today); waitlisted → the waitlist
+  // screen (NO UPI collected). NO UPI/consent is sent here.
+  async function submitDemographics() {
     setBusy(true);
     setError(null);
     try {
@@ -124,6 +152,41 @@ export function OnboardingFlow() {
           type: collegeType,
           year,
           city,
+          lang,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setError("error_generic");
+        return;
+      }
+      if (data.status === "waitlisted") {
+        setWaitlistPosition(
+          typeof data.waitlistPosition === "number"
+            ? data.waitlistPosition
+            : null,
+        );
+        setStep("waitlist");
+      } else {
+        setStep("upi");
+      }
+    } catch {
+      setError("error_generic");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // issue #42 — the UPI step (admitted participants only): submit UPI + consent
+  // onto the already-created row, finishing onboarding.
+  async function submitUpi() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/onboard/upi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           upi_vpa: upi,
           consent,
           dob_or_18plus: consent,
@@ -134,8 +197,7 @@ export function OnboardingFlow() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        if (data.conflict === "phone") setError("onboard_conflict_phone");
-        else if (data.conflict === "vpa") setError("onboard_conflict_vpa");
+        if (data.conflict === "vpa") setError("onboard_conflict_vpa");
         else setError("consent_required");
         return;
       }
@@ -354,12 +416,13 @@ export function OnboardingFlow() {
           </div>
         </div>
         <div className="app-pad">
+          {error && <div className="form-error">{tr(error)}</div>}
           <button
             className="btn btn-primary"
             disabled={!collegeValid || busy}
-            onClick={() => setStep("upi")}
+            onClick={submitDemographics}
           >
-            {tr("college_cta")}
+            {busy ? tr("loading") : tr("college_cta")}
           </button>
         </div>
       </main>
@@ -447,10 +510,48 @@ export function OnboardingFlow() {
           <button
             className="btn btn-primary"
             disabled={!upiValid || !consent || busy}
-            onClick={submitOnboard}
+            onClick={submitUpi}
           >
             {busy ? tr("loading") : tr("onboard_cta")}
           </button>
+        </div>
+      </main>
+    );
+  }
+
+  // issue #42 — the waitlist screen: shown when the signup was over the admission
+  // cap. NO UPI was collected; the participant waits for a promotion (manual or
+  // auto) and is notified on WhatsApp. Their FIFO position is surfaced here.
+  if (step === "waitlist") {
+    return (
+      <main className="screen" data-screen="waitlist">
+        <div className="app-pad grow">
+          <div className="eyebrow">{tr("waitlist_eyebrow")}</div>
+          <div className="h-title" style={{ marginTop: 8 }}>
+            {tr("waitlist_title")}
+          </div>
+          {waitlistPosition !== null && (
+            <div
+              className="waitlist-position"
+              style={{ marginTop: 16, fontSize: 17, lineHeight: 1.4 }}
+            >
+              {tr("waitlist_position_prefix")}{" "}
+              <span className="mono" style={{ fontWeight: 700 }}>
+                #{waitlistPosition}
+              </span>{" "}
+              {tr("waitlist_position_suffix")}
+            </div>
+          )}
+          <div className="h-sub" style={{ marginTop: 14 }}>
+            {tr("waitlist_sub")}
+          </div>
+          <div className="trust-line" style={{ marginTop: 18 }}>
+            <ShieldIcon />
+            {tr("waitlist_no_upi_note")}
+          </div>
+        </div>
+        <div className="splash-foot">
+          <span className="ta">ஒரு Sidira தயாரிப்பு</span> · A Sidira product
         </div>
       </main>
     );

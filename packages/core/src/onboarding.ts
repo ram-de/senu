@@ -208,6 +208,27 @@ export class DuplicateParticipantError extends Error {
   }
 }
 
+/**
+ * Finalize-UPI input (issue #42). For an ALREADY-CREATED admitted participant
+ * (the participant row was inserted at the admission step, before UPI), set the
+ * UPI VPA hash + write the DPDP consent row in ONE transaction. Mirrors
+ * `CreateConsentInput` minus the bits already fixed at admission. The store
+ * throws `DuplicateParticipantError("vpa")` on a VPA clash (the nullable-unique
+ * index) so the API returns a clean 409.
+ */
+export interface FinalizeUpiInput {
+  participantId: string;
+  upiVpaHash: string;
+  version: string;
+  dpdpAcceptedAt: Date;
+  ip: string | null;
+  eighteenPlus: boolean;
+  /** See `CreateConsentInput.encryptAlertPhone` — same closure discipline. */
+  encryptAlertPhone: ((participantId: string) => string) | null;
+  whatsappAlertsConsentVersion: string | null;
+  whatsappAlertsAcceptedAt: Date | null;
+}
+
 export interface OnboardStore {
   /**
    * Create the participant + consent rows in ONE transaction. Returns the new
@@ -217,6 +238,14 @@ export interface OnboardStore {
     participant: CreateParticipantInput,
     consent: Omit<CreateConsentInput, "participantId">,
   ): Promise<{ participantId: string }>;
+  /**
+   * Finalize an ADMITTED participant's onboarding (issue #42): set their UPI VPA
+   * hash + encrypted alert phone (if opted in) + write the DPDP consent row, all
+   * in ONE transaction. The participant row already exists (created at the
+   * admission step). Throws `DuplicateParticipantError("vpa")` on a VPA clash.
+   * Only an admitted participant reaches here — a waitlisted one defers UPI.
+   */
+  finalizeUpi(input: FinalizeUpiInput): Promise<void>;
   /**
    * Look up an existing participant by their salted phone hash — the returning
    * sign-in read. Returns the participant id if a row exists for this phone, or
@@ -348,6 +377,89 @@ export async function onboardParticipant(
   } catch (err) {
     if (err instanceof DuplicateParticipantError) {
       return { ok: false, conflict: err.field };
+    }
+    throw err;
+  }
+}
+
+// --- Finalize UPI (issue #42 — admitted participant supplies UPI) --------
+
+/** The UPI-step submission for an admitted participant (no demographics — those
+ * were collected + persisted at the admission step). */
+export interface FinalizeUpiSubmission {
+  upiVpa: string;
+  consent: boolean;
+  eighteenPlus: boolean;
+  whatsappAlertsOptIn?: boolean;
+  lang?: Lang;
+}
+
+export type FinalizeUpiResult =
+  | { ok: true }
+  | { ok: false; errors: ValidationError[] }
+  | { ok: false; conflict: "vpa" };
+
+/**
+ * Finalize an admitted participant's onboarding (issue #42): validate the UPI +
+ * consent, hash the VPA, encrypt the verified phone if opted into alerts, and
+ * write it onto the EXISTING participant row + a DPDP consent row in one
+ * transaction. The participant was already created at the admission step; only an
+ * `admitted` participant calls this (a waitlisted one has no UPI step). The
+ * verified `phoneE164` comes from the session, never the body.
+ */
+export async function finalizeUpi(
+  input: {
+    participantId: string;
+    phoneE164: string;
+    submission: FinalizeUpiSubmission;
+    ip: string | null;
+  },
+  deps: OnboardDeps,
+): Promise<FinalizeUpiResult> {
+  const errors: ValidationError[] = [];
+  const upiVpa = normalizeVpa(input.submission.upiVpa ?? "");
+  if (!isValidVpa(upiVpa)) errors.push("invalid_vpa");
+  // 18+ is the same hard gate as onboarding (§9); consent is required.
+  if (!input.submission.eighteenPlus) errors.push("under_18");
+  if (!input.submission.consent) errors.push("consent_required");
+  if (errors.length > 0) return { ok: false, errors };
+
+  const now = deps.now?.() ?? new Date();
+  const upiVpaHash = hashPii(upiVpa, deps.piiSalt);
+
+  // Alert opt-in (build #8 parity): only when explicitly opted in. 18+ is the
+  // hard gate above, so opting in implies 18+. The closure encrypts the verified
+  // phone bound to the participant id; the store runs it inside its transaction.
+  const optedIn = input.submission.whatsappAlertsOptIn === true;
+  let encryptAlertPhone: ((participantId: string) => string) | null = null;
+  if (optedIn) {
+    if (!deps.piiEncKey) {
+      throw new Error("finalizeUpi: WhatsApp alert opt-in requires a piiEncKey");
+    }
+    const key = deps.piiEncKey;
+    const phoneE164 = input.phoneE164;
+    encryptAlertPhone = (participantId: string) =>
+      encryptPii(phoneE164, key, alertPhoneAad(participantId));
+  }
+
+  try {
+    await deps.store.finalizeUpi({
+      participantId: input.participantId,
+      upiVpaHash,
+      version: DPDP_CONSENT_VERSION,
+      dpdpAcceptedAt: now,
+      ip: input.ip,
+      eighteenPlus: true, // validated above
+      encryptAlertPhone,
+      whatsappAlertsConsentVersion: optedIn
+        ? WHATSAPP_ALERTS_CONSENT_VERSION
+        : null,
+      whatsappAlertsAcceptedAt: optedIn ? now : null,
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof DuplicateParticipantError) {
+      return { ok: false, conflict: "vpa" };
     }
     throw err;
   }

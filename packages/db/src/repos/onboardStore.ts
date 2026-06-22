@@ -73,6 +73,44 @@ export function createOnboardStore(db: SenuDatabase): OnboardStore {
       });
     },
 
+    async finalizeUpi(input) {
+      try {
+        await db.transaction(async (tx) => {
+          // Set the UPI VPA hash + (if opted in) the encrypted alert phone on the
+          // already-created admitted participant row. The encryption closure runs
+          // HERE so its AAD binds to the existing participant id (A7). The VPA
+          // nullable-unique index makes a duplicate VPA a unique violation.
+          const alertPhoneE164Enc = input.encryptAlertPhone
+            ? input.encryptAlertPhone(input.participantId)
+            : null;
+          await tx
+            .update(participants)
+            .set({
+              upiVpaHash: input.upiVpaHash,
+              ...(alertPhoneE164Enc ? { alertPhoneE164Enc } : {}),
+            })
+            .where(eq(participants.id, input.participantId));
+
+          await tx.insert(consents).values({
+            participantId: input.participantId,
+            version: input.version,
+            dpdpAcceptedAt: input.dpdpAcceptedAt,
+            ip: input.ip,
+            eighteenPlus: input.eighteenPlus,
+            whatsappAlertsAcceptedAt: input.whatsappAlertsAcceptedAt,
+            whatsappAlertsConsentVersion: input.whatsappAlertsConsentVersion,
+          });
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) {
+          // The only unique column touched here is upi_vpa_hash (the consent
+          // unique index is one-per-participant, already satisfied) → VPA clash.
+          throw new DuplicateParticipantError("vpa");
+        }
+        throw err;
+      }
+    },
+
     async createParticipantWithConsent(
       participant: CreateParticipantInput,
       consent: Omit<CreateConsentInput, "participantId">,
