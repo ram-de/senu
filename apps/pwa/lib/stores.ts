@@ -78,6 +78,9 @@ interface MemStudy {
   title: string;
   taskUrl: string;
   pricePaise: bigint;
+  /** Discretionary effort-bonus in paise (0n = none). The demo study offers one
+   * so the no-DB dev/CI path exercises the bonus-visibility UI. */
+  bonusPaise: bigint;
   minTimeS: number;
   /** Budget cap (null = uncapped). The demo study is uncapped. */
   targetCompletions: number | null;
@@ -157,6 +160,7 @@ const mem: MemState = (g.__senuMemState ??= {
       title: "Split the Loot",
       taskUrl: "https://decisionlab.click/split-the-loot",
       pricePaise: 5000n,
+      bonusPaise: 2000n,
       minTimeS: 60,
       targetCompletions: null,
     },
@@ -494,6 +498,7 @@ function memTaskStore(): MemTaskStore {
             studyId: s.id,
             title: s.title,
             pricePaise: s.pricePaise,
+            bonusPaise: s.bonusPaise,
             minTimeS: s.minTimeS,
             full,
           };

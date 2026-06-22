@@ -334,7 +334,14 @@ describe("getTaskStatus", () => {
 describe("listAvailableTasks", () => {
   it("returns the store's available cards (completed excluded by the store)", async () => {
     const cards: TaskCard[] = [
-      { studyId: "study_1", title: "Split the Loot", pricePaise: 5000n, minTimeS: 60 },
+      {
+        studyId: "study_1",
+        title: "Split the Loot",
+        pricePaise: 5000n,
+        bonusPaise: 2000n,
+        minTimeS: 60,
+        full: false,
+      },
     ];
     const store: TaskListStore = {
       async listAvailableStudies() {

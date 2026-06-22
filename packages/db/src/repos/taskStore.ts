@@ -280,6 +280,7 @@ export function createTaskStore(
           studyId: studies.id,
           title: studies.title,
           pricePaise: studies.pricePaise,
+          bonusPaise: studies.bonusPaise,
           minTimeS: studies.minTimeS,
           targetCompletions: studies.targetCompletions,
         })
@@ -336,6 +337,7 @@ export function createTaskStore(
         studyId: r.studyId,
         title: r.title,
         pricePaise: r.pricePaise,
+        bonusPaise: r.bonusPaise,
         minTimeS: r.minTimeS,
         full:
           r.targetCompletions !== null &&

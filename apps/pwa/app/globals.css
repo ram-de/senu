@@ -525,6 +525,14 @@ input.input::placeholder { color: #a39a8d; }
   font-size: 12px;
   font-weight: 500;
 }
+/* bonus chip — marigold OUTLINE so the effort-bonus reads as a distinct, earnable
+   extra (not the base reward); marigold ink only, never payout-green (§9). */
+.pill-bonus {
+  background: rgba(242, 165, 22, 0.08);
+  color: #9a6a06;
+  border: 1px solid rgba(242, 165, 22, 0.45);
+  font-feature-settings: var(--senu-tnum);
+}
 /* skeleton card (low-network law, §4) */
 .task-card-sk {
   height: 92px;
@@ -572,6 +580,74 @@ input.input::placeholder { color: #a39a8d; }
   font-weight: 600;
   font-size: 18px;
   color: #9a6a06;
+}
+/* PROMINENT effort-bonus block (founder ask) — a marigold-accented card the
+   student can't miss: what the bonus is + how to earn it, BEFORE playing. Marigold
+   left-accent + faint wash keep saturated marigold to the accent + amount only, so
+   the screen stays within the ≤12% marigold budget (§2); never payout-green (§9). */
+.brief-bonus {
+  margin-top: 12px;
+  border: 1px solid rgba(242, 165, 22, 0.40);
+  border-left: 3px solid var(--senu-accent);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: rgba(242, 165, 22, 0.07);
+}
+.brief-bonus-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.brief-bonus-label {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 15px;
+  color: #8a5e05;
+  letter-spacing: 0.01em;
+}
+.brief-bonus-amt {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 700;
+  font-size: 20px;
+  color: #9a6a06;
+}
+.brief-bonus-what {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--senu-ink);
+}
+.brief-bonus-how-label {
+  margin-top: 12px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--senu-ink-muted);
+}
+.brief-bonus-how {
+  margin: 6px 0 0;
+  padding-left: 0;
+  list-style: none;
+}
+.brief-bonus-how li {
+  position: relative;
+  padding-left: 20px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--senu-ink);
+}
+/* marigold check-dot, not a payout-green tick (§9) */
+.brief-bonus-how li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--senu-accent);
 }
 .brief-steps { margin-top: 16px; }
 .brief-step {

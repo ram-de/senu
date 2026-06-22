@@ -193,6 +193,7 @@ describe("GET /api/tasks/list", () => {
         studyId: "study_1",
         title: "Split the Loot",
         pricePaise: 5000n,
+        bonusPaise: 2000n,
         minTimeS: 60,
         full: false,
       },
@@ -200,6 +201,7 @@ describe("GET /api/tasks/list", () => {
         studyId: "study_2",
         title: "Full Study",
         pricePaise: 5000n,
+        bonusPaise: 0n,
         minTimeS: 60,
         full: true,
       },
@@ -210,6 +212,12 @@ describe("GET /api/tasks/list", () => {
     expect(body.tasks).toHaveLength(2);
     expect(body.tasks[0].rewardFormatted).toBe("₹50.00");
     expect(body.tasks[0].full).toBe(false);
+    // The effort-bonus is surfaced up front (founder ask): formatted when present,
+    // null when the study has none — the client shows the chip only when set.
+    expect(body.tasks[0].bonusPaise).toBe(2000);
+    expect(body.tasks[0].bonusFormatted).toBe("₹20.00");
+    expect(body.tasks[1].bonusPaise).toBe(0);
+    expect(body.tasks[1].bonusFormatted).toBeNull();
     // A full study is flagged so the client greys it / shows "Full".
     expect(body.tasks[1].full).toBe(true);
   });
