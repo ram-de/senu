@@ -64,6 +64,20 @@
       "when": 1782151496468,
       "tag": "0008_participant_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1782154111556,
+      "tag": "0009_respondent_quality_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1782154826637,
+      "tag": "0010_quality_observations_study_idx",
+      "breakpoints": true
     }
   ]
 }

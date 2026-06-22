@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -543,6 +544,170 @@ export const notifications = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Respondent quality scoring (issue #43, epic #48) — SCHEMA-ONLY foundation.
+// ---------------------------------------------------------------------------
+
+// The orthogonal quality DIMENSIONS (research/respondent-quality-scoring.md §2).
+// "Quality" is STUDY-RELATIVE — these are routing axes, never a good/bad ladder.
+// Language is TWO SEPARATE axes (Tamil / English) — practical fluency per
+// language, never collapsed into one. Demographics (collegeType/city/year/lang)
+// are quota/CONTEXT variables, NOT dimensions — both councils were emphatic that
+// college prestige must never become a hidden quality proxy, so they are absent
+// here by design. This enum is additive; later tickets (#44/#46) read it.
+export const qualityDimensionEnum = pgEnum("quality_dimension", [
+  "identity_confidence", // one unique payable human
+  "protocol_adherence", // follows instructions / protocol
+  "attentive_deliberateness", // plausible effort vs task
+  "language_comfort_ta", // practical Tamil fluency (separate axis)
+  "language_comfort_en", // practical English fluency (separate axis)
+  "expressive_richness", // useful free-text
+  "local_context_salience", // lived TN student / city familiarity
+  "reliability", // starts & finishes predictably (show-up)
+  "device_session_stability", // completes heavy tasks
+  "experimental_neutrality", // clean for randomized arms
+]);
+
+// Per-(participant, dimension) Bayesian quality profile (§3 Beta-Binomial, §5).
+// `alpha`/`beta` are the Beta posterior params; `mean = alpha/(alpha+beta)` and
+// `confidence = 1 - exp(-(alpha+beta-2)/n_conf)` grow with effective sample size.
+// The DEFAULTS represent an UNOBSERVED prior: alpha=1, beta=1 (a flat Beta(1,1)),
+// confidence=0, mean=0.5 — a brand-new respondent is mechanically UNCERTAIN, not
+// BAD ("no good/bad users" — low routes, it never labels). `trait_mean` (stable
+// traits: language, local-context — don't decay) and `recent_mean` (behavioral
+// state: attentiveness, reliability — decays toward the cell prior) are nullable
+// until that dimension distinguishes them. `last_observed_at` is null until the
+// first observation. `source_mix` is a jsonb breakdown of where the posterior's
+// evidence came from (e.g. onboarding seed vs behavioral completions). NOTHING in
+// the live onboarding/completion/task flow reads or writes this yet (#44/#46).
+export const participantQualityProfiles = pgTable(
+  "participant_quality_profiles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id),
+    dimension: qualityDimensionEnum("dimension").notNull(),
+    // Point estimate alpha/(alpha+beta). Default 0.5 = the flat Beta(1,1) prior.
+    mean: doublePrecision("mean").notNull().default(0.5),
+    // Surfaced SEPARATELY from the point estimate (§3): 0 = no effective sample.
+    confidence: doublePrecision("confidence").notNull().default(0),
+    // Beta posterior params. Default (1,1) = an unobserved, uninformative prior.
+    alpha: doublePrecision("alpha").notNull().default(1),
+    beta: doublePrecision("beta").notNull().default(1),
+    // Stable-trait vs behavioral-state split (§3 different half-lives). Nullable:
+    // only populated for dimensions that distinguish a non-decaying trait from a
+    // decaying recent state.
+    traitMean: doublePrecision("trait_mean"),
+    recentMean: doublePrecision("recent_mean"),
+    // Null until the first observation lands.
+    lastObservedAt: timestamp("last_observed_at", { withTimezone: true }),
+    // jsonb breakdown of the evidence sources behind this posterior.
+    sourceMix: jsonb("source_mix").notNull().default(sql`'{}'::jsonb`),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // One profile per (participant, dimension) — the upsert conflict target.
+    uniqueIndex("participant_quality_profiles_participant_dimension_idx").on(
+      t.participantId,
+      t.dimension,
+    ),
+  ],
+);
+
+// APPEND-ONLY audit log of every quality signal (§5). The DPDP "right to
+// explanation" substrate — every profile score must be reconstructible from these
+// rows, so they are NEVER updated or deleted in the normal flow (only an erasure
+// request would touch them). `signal_kind` is a PLAIN TEXT column (NOT an enum) on
+// purpose: the set of signal kinds GROWS as later tickets wire real signals.
+// Expected values (documented here, not constrained): onboarding-derived seeds
+// (e.g. "onboarding_instruction", "onboarding_open_text", "onboarding_scenario",
+// "onboarding_tradeoff") and behavioral refiners from verified completions (e.g.
+// "completion_attention", "completion_duration", "completion_text_richness",
+// "issued_completed_ratio") plus fraud-flag down-weights. `study_id`/`attempt_id`/
+// `completion_id` are nullable — an onboarding seed has no study/attempt. `value`
+// is the observed signal o_d in [0,1]; `weight` is its reliability weight w (fraud
+// flags drive w toward ~0.1 / 0, never discarded — Huber-style §3).
+export const qualityObservations = pgTable(
+  "quality_observations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // NOTE (DPDP erasure — deferred decision, resolve before #46 wiring): this FK
+    // (and participant_quality_profiles') is ON DELETE no action, so once
+    // observations exist a participant row cannot be hard-deleted. The erasure
+    // path — cascade, anonymize-in-place, or a pseudonymous subject ref so the
+    // append-only audit survives — is an open §6 design call, NOT settled here.
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id),
+    // Nullable FK: an onboarding-seed observation has no study.
+    studyId: uuid("study_id").references(() => studies.id),
+    // Nullable, NOT an FK by design — an attempt may be expired/pruned while the
+    // audit row must survive (append-only); we keep the id for traceability only.
+    attemptId: uuid("attempt_id"),
+    completionId: uuid("completion_id"),
+    dimension: qualityDimensionEnum("dimension").notNull(),
+    // PLAIN TEXT (not an enum) — the signal-kind set grows in later tickets.
+    signalKind: text("signal_kind").notNull(),
+    // The observed signal o_d in [0,1].
+    value: doublePrecision("value").notNull(),
+    // The reliability weight w applied to this observation (Huber down-weighting).
+    weight: doublePrecision("weight").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    metadata: jsonb("metadata").notNull().default(sql`'{}'::jsonb`),
+  },
+  (t) => [
+    // The profile-reconstruction read: all observations for a (participant,
+    // dimension), as the §5 right-to-explanation substrate.
+    index("quality_observations_participant_dimension_idx").on(
+      t.participantId,
+      t.dimension,
+    ),
+    // Time-ordered scans (decay/recency windows, audits).
+    index("quality_observations_observed_at_idx").on(t.observedAt),
+    // Child-side index for the study_id FK so deleting/updating a study never
+    // sequentially scans this append-only log (codex review #43).
+    index("quality_observations_study_idx").on(t.studyId),
+  ],
+);
+
+// A versioned study TARGETING SPEC (§4 / §5) — a study declares its demand as
+// weights/minimums/quotas over the quality vector. ONE versioned spec per study;
+// later tickets read the LATEST (highest spec_version). All the spec bodies are
+// jsonb so the matcher can evolve the shape without a migration: `quality_weights`
+// (w_d per dimension), `minimums` (hard gates per dimension), `quotas` (demographic
+// cell targets, e.g. city), `exploration_rate` (the §4 explore fraction). Nothing
+// in `startTask` consults this yet — that wiring is a later ticket.
+export const studyTargetingSpecs = pgTable(
+  "study_targeting_specs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studyId: uuid("study_id")
+      .notNull()
+      .references(() => studies.id),
+    // Monotonic per-study version; the matcher reads the highest.
+    specVersion: integer("spec_version").notNull(),
+    quality_weights: jsonb("quality_weights").notNull().default(sql`'{}'::jsonb`),
+    minimums: jsonb("minimums").notNull().default(sql`'{}'::jsonb`),
+    quotas: jsonb("quotas").notNull().default(sql`'{}'::jsonb`),
+    explorationRate: doublePrecision("exploration_rate").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // One spec per (study, version) — the upsert conflict target.
+    uniqueIndex("study_targeting_specs_study_version_idx").on(
+      t.studyId,
+      t.specVersion,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Inferred row types
 // ---------------------------------------------------------------------------
 
@@ -570,3 +735,15 @@ export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
 export type AppSettings = typeof appSettings.$inferSelect;
 export type NewAppSettings = typeof appSettings.$inferInsert;
+export type ParticipantQualityProfile =
+  typeof participantQualityProfiles.$inferSelect;
+export type NewParticipantQualityProfile =
+  typeof participantQualityProfiles.$inferInsert;
+export type QualityObservationRow =
+  typeof qualityObservations.$inferSelect;
+export type NewQualityObservationRow =
+  typeof qualityObservations.$inferInsert;
+export type StudyTargetingSpecRow =
+  typeof studyTargetingSpecs.$inferSelect;
+export type NewStudyTargetingSpecRow =
+  typeof studyTargetingSpecs.$inferInsert;

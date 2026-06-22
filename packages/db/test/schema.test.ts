@@ -18,12 +18,16 @@ import {
   notificationStateEnum,
   notifications,
   otpCodes,
+  participantQualityProfiles,
   participants,
   payoutLegEnum,
   payoutStateEnum,
   payouts,
+  qualityDimensionEnum,
+  qualityObservations,
   studies,
   studyModeEnum,
+  studyTargetingSpecs,
 } from "../src/schema.js";
 import { DEMO_BONUS_PAISE, LEDGER_ACCOUNT_SEEDS } from "../src/seed.js";
 
@@ -453,5 +457,120 @@ describe("db schema participant waitlist (issue #42)", () => {
     expect(allSql).toContain(
       '"auto_admit_enabled" boolean DEFAULT false NOT NULL',
     );
+  });
+});
+
+// Issue #43 (epic #48): respondent quality scoring SCHEMA-ONLY foundation. A new
+// quality_dimension enum + three NEW tables (profiles, append-only observations,
+// versioned targeting specs). Purely additive — no existing table is altered.
+describe("db schema respondent quality (issue #43, epic #48)", () => {
+  const profileCols = getTableColumns(participantQualityProfiles);
+  const obsCols = getTableColumns(qualityObservations);
+  const specCols = getTableColumns(studyTargetingSpecs);
+
+  it("quality_dimension enum has the 10 axes, language split Tamil/English, no demographics", () => {
+    expect(qualityDimensionEnum.enumValues).toEqual([
+      "identity_confidence",
+      "protocol_adherence",
+      "attentive_deliberateness",
+      "language_comfort_ta",
+      "language_comfort_en",
+      "expressive_richness",
+      "local_context_salience",
+      "reliability",
+      "device_session_stability",
+      "experimental_neutrality",
+    ]);
+    // Demographics are quota/context, never quality dimensions.
+    expect(qualityDimensionEnum.enumValues).not.toContain("college_type");
+    expect(qualityDimensionEnum.enumValues).not.toContain("city");
+  });
+
+  it("participant_quality_profiles carries the Beta-Binomial fields with unobserved-prior defaults", () => {
+    expect(profileCols.participantId.notNull).toBe(true);
+    expect(profileCols.dimension.notNull).toBe(true);
+    // Posterior point state — NOT NULL with the flat Beta(1,1) prior defaults.
+    expect(profileCols.mean.notNull).toBe(true);
+    expect(profileCols.confidence.notNull).toBe(true);
+    expect(profileCols.alpha.notNull).toBe(true);
+    expect(profileCols.beta.notNull).toBe(true);
+    // Trait/state split + last-observed are nullable (until distinguished).
+    expect(profileCols.traitMean.notNull).toBe(false);
+    expect(profileCols.recentMean.notNull).toBe(false);
+    expect(profileCols.lastObservedAt.notNull).toBe(false);
+    expect(profileCols.sourceMix.name).toBe("source_mix");
+  });
+
+  it("quality_observations is an append-only log; signal_kind is plain text (not an enum)", () => {
+    expect(obsCols.participantId.notNull).toBe(true);
+    // study/attempt/completion are all nullable (onboarding seeds have none).
+    expect(obsCols.studyId.notNull).toBe(false);
+    expect(obsCols.attemptId.notNull).toBe(false);
+    expect(obsCols.completionId.notNull).toBe(false);
+    expect(obsCols.dimension.notNull).toBe(true);
+    expect(obsCols.signalKind.name).toBe("signal_kind");
+    expect(obsCols.signalKind.notNull).toBe(true);
+    // signal_kind is a free-form text column — the kind set grows in #44/#46.
+    expect(obsCols.signalKind.enumValues).toBeUndefined();
+    expect(obsCols.value.notNull).toBe(true);
+    expect(obsCols.weight.notNull).toBe(true);
+  });
+
+  it("study_targeting_specs is versioned, jsonb spec bodies + exploration rate", () => {
+    expect(specCols.studyId.notNull).toBe(true);
+    expect(specCols.specVersion.name).toBe("spec_version");
+    expect(specCols.specVersion.notNull).toBe(true);
+    expect(specCols.quality_weights.name).toBe("quality_weights");
+    expect(specCols.minimums.name).toBe("minimums");
+    expect(specCols.quotas.name).toBe("quotas");
+    expect(specCols.explorationRate.name).toBe("exploration_rate");
+  });
+
+  it("the migration is additive: a new enum + three new tables + their indexes, no ALTER of existing tables", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const qualityTag = journal.entries.find((e) =>
+      e.tag.endsWith("respondent_quality_schema"),
+    );
+    expect(qualityTag).toBeDefined();
+    const sql = readFileSync(
+      join(migrationDir, `${qualityTag!.tag}.sql`),
+      "utf8",
+    );
+    expect(sql).toContain('CREATE TYPE "public"."quality_dimension" AS ENUM');
+    expect(sql).toContain('CREATE TABLE "participant_quality_profiles"');
+    expect(sql).toContain('CREATE TABLE "quality_observations"');
+    expect(sql).toContain('CREATE TABLE "study_targeting_specs"');
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "participant_quality_profiles_participant_dimension_idx"',
+    );
+    expect(sql).toContain(
+      'CREATE INDEX "quality_observations_observed_at_idx"',
+    );
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "study_targeting_specs_study_version_idx"',
+    );
+    // The unobserved-prior defaults are encoded in the DDL.
+    expect(sql).toContain('"alpha" double precision DEFAULT 1 NOT NULL');
+    expect(sql).toContain('"beta" double precision DEFAULT 1 NOT NULL');
+    // STRICTLY ADDITIVE: the only ALTER TABLEs add FK constraints to the THREE
+    // NEW tables — no existing table (participants/studies/...) is altered, and
+    // nothing is dropped. (drizzle emits FKs as ALTER ... ADD CONSTRAINT.)
+    const alteredTables = [...sql.matchAll(/ALTER TABLE "([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect([...new Set(alteredTables)].sort()).toEqual([
+      "participant_quality_profiles",
+      "quality_observations",
+      "study_targeting_specs",
+    ]);
+    for (const stmt of sql.split("--> statement-breakpoint")) {
+      if (stmt.includes("ALTER TABLE")) {
+        // Every ALTER is an additive ADD CONSTRAINT (FK), never a column/type change.
+        expect(stmt).toContain("ADD CONSTRAINT");
+      }
+    }
+    expect(sql).not.toContain("DROP ");
   });
 });
