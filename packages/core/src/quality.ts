@@ -196,11 +196,48 @@ export interface QualityStore {
   appendObservation(
     input: AppendQualityObservationInput,
   ): Promise<QualityObservation>;
+  /**
+   * IDEMPOTENT append (#46): insert one observation UNLESS a row already exists for
+   * its `(completion_id, dimension)` key, in which case return `null` (a no-op).
+   * This is the replay guard for the post-commit quality emission — a duplicate
+   * webhook delivery for the same completion re-attempts the append and the unique
+   * partial index (`WHERE completion_id IS NOT NULL`) makes it a no-op, so the pure
+   * recompute fold never double-counts. ONLY meaningful for completion-derived
+   * observations (`completionId` non-null); an onboarding seed (null completionId)
+   * is unconstrained and should use `appendObservation` instead.
+   */
+  appendObservationIfNew(
+    input: AppendQualityObservationInput,
+  ): Promise<QualityObservation | null>;
   /** All observations for a (participant, dimension), the §5 explanation substrate. */
   listObservations(
     participantId: string,
     dimension: QualityDimension,
   ): Promise<QualityObservation[]>;
+  /**
+   * Run `fn` against a TRANSACTIONAL view of this store — all writes inside `fn`
+   * COMMIT or ROLL BACK together (#46). The Drizzle impl opens a real Postgres
+   * transaction and passes a store bound to the tx handle; the in-memory fake
+   * (tests/dev) is single-threaded so it just runs `fn(this)`. Used by the
+   * post-commit quality emission to make append + refold + upsert ATOMIC: if the
+   * upsert throws, the append rolls back too, so a partial failure never orphans an
+   * observation without its profile update.
+   */
+  transaction<T>(fn: (tx: QualityStore) => Promise<T>): Promise<T>;
+  /**
+   * Acquire a transaction-scoped SERIALIZATION lock for one (participant, dimension)
+   * (#46). MUST be called inside `transaction`; the lock auto-releases at commit or
+   * rollback. The Drizzle impl uses a Postgres `pg_advisory_xact_lock` keyed on a
+   * stable hash of the (participant, dimension) pair, so two concurrent emits for the
+   * SAME key serialize — each sees the prior's committed observation before it
+   * refolds, preventing a last-writer-wins lost update. It does NOT require an
+   * existing profile row (it keys on a hash, not a row), so it serializes the very
+   * first observation for a pair too. The in-memory fake is a no-op (single-threaded).
+   */
+  lockProfile(
+    participantId: string,
+    dimension: QualityDimension,
+  ): Promise<void>;
   /** The LATEST (highest spec_version) targeting spec for a study; null if none. */
   getLatestTargetingSpec(studyId: string): Promise<StudyTargetingSpec | null>;
   /**

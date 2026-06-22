@@ -27,6 +27,10 @@ import {
   type OtpStore,
   type PayoutState,
   type PendingNotification,
+  type QualityObservation,
+  type QualityProfile,
+  type QualityStore,
+  type RecordCompletionQualityDeps,
   type StartTaskStudy,
   type TaskCard,
   type TaskListStore,
@@ -811,7 +815,12 @@ export class DuplicateSimulatedCompletionError extends Error {
 export function devRecordSimulatedCompletion(
   normalized: NormalizedCompletion,
   opts: { bonusReleased: boolean },
-): { amountPaise: bigint; bonusPaise: bigint; bonusReleased: boolean } {
+): {
+  completionId: string;
+  amountPaise: bigint;
+  bonusPaise: bigint;
+  bonusReleased: boolean;
+} {
   assertDevInMemory();
   // Re-check the one-per-task invariant at the write point (this guard + the
   // mutations below run as ONE synchronous block, so two concurrent dev POSTs
@@ -830,8 +839,9 @@ export function devRecordSimulatedCompletion(
   attempt.status = "completed";
   const basePaise = normalized.basePaise ?? 0n;
   const bonusPaise = normalized.bonusPaise ?? 0n;
+  const completionId = `completion_${++mem.seq}`;
   mem.completions.push({
-    id: `completion_${++mem.seq}`,
+    id: completionId,
     attemptId: normalized.attemptId,
     participantId: normalized.participantId,
     studyId: normalized.studyId,
@@ -843,7 +853,134 @@ export function devRecordSimulatedCompletion(
     bonusState:
       bonusPaise > 0n ? (opts.bonusReleased ? "created" : "held") : null,
   });
-  return { amountPaise: basePaise, bonusPaise, bonusReleased: opts.bonusReleased };
+  return {
+    completionId,
+    amountPaise: basePaise,
+    bonusPaise,
+    bonusReleased: opts.bonusReleased,
+  };
+}
+
+/**
+ * #46 dev parity: a process-wide in-memory `QualityStore` + the response-time-stats
+ * fn, so the dev completion simulator emits quality observations just like the real
+ * S2S authority. In-memory only (the simulator is double-gated to no-DB dev). The
+ * store is a singleton on `globalThis` so observations persist across requests in a
+ * single `next dev` process. Mirrors the Drizzle store's seam exactly.
+ */
+const gq = globalThis as { __senuDevQualityStore?: QualityStore };
+
+function memQualityStore(): QualityStore {
+  const profiles: QualityProfile[] = [];
+  const observations: QualityObservation[] = [];
+  let obsSeq = 0;
+  const store: QualityStore = {
+    // Single-threaded in-memory fake: no real tx, no real lock (#46).
+    async transaction(fn) {
+      return fn(store);
+    },
+    async lockProfile() {},
+    async getProfile(participantId, dimension) {
+      return (
+        profiles.find(
+          (p) => p.participantId === participantId && p.dimension === dimension,
+        ) ?? null
+      );
+    },
+    async listProfiles(participantId) {
+      return profiles
+        .filter((p) => p.participantId === participantId)
+        .sort((a, b) => a.dimension.localeCompare(b.dimension));
+    },
+    async upsertProfile(input) {
+      const next: QualityProfile = {
+        participantId: input.participantId,
+        dimension: input.dimension,
+        mean: input.mean,
+        confidence: input.confidence,
+        alpha: input.alpha,
+        beta: input.beta,
+        traitMean: input.traitMean ?? null,
+        recentMean: input.recentMean ?? null,
+        lastObservedAt: input.lastObservedAt ?? null,
+        sourceMix: input.sourceMix ?? {},
+      };
+      const idx = profiles.findIndex(
+        (p) =>
+          p.participantId === input.participantId &&
+          p.dimension === input.dimension,
+      );
+      if (idx >= 0) profiles[idx] = next;
+      else profiles.push(next);
+      return next;
+    },
+    async appendObservation(input) {
+      const row: QualityObservation = {
+        id: `obs_${++obsSeq}`,
+        participantId: input.participantId,
+        studyId: input.studyId ?? null,
+        attemptId: input.attemptId ?? null,
+        completionId: input.completionId ?? null,
+        dimension: input.dimension,
+        signalKind: input.signalKind,
+        value: input.value,
+        weight: input.weight,
+        observedAt: input.observedAt ?? new Date(),
+        metadata: input.metadata ?? {},
+      };
+      observations.push(row);
+      return row;
+    },
+    async appendObservationIfNew(input) {
+      if (input.completionId != null) {
+        const exists = observations.some(
+          (o) =>
+            o.completionId === input.completionId &&
+            o.dimension === input.dimension,
+        );
+        if (exists) return null;
+      }
+      return store.appendObservation(input);
+    },
+    async listObservations(participantId, dimension) {
+      return observations
+        .filter(
+          (o) => o.participantId === participantId && o.dimension === dimension,
+        )
+        .sort((a, b) => a.observedAt.getTime() - b.observedAt.getTime());
+    },
+    // The dev simulator never consults targeting specs — stub the read/write seam.
+    async getLatestTargetingSpec() {
+      return null;
+    },
+    async upsertTargetingSpec(input) {
+      return {
+        id: "spec_dev",
+        studyId: input.studyId,
+        specVersion: input.specVersion,
+        qualityWeights: input.qualityWeights ?? {},
+        minimums: input.minimums ?? {},
+        quotas: input.quotas ?? {},
+        explorationRate: input.explorationRate ?? 0,
+        createdAt: new Date(),
+      };
+    },
+  };
+  return store;
+}
+
+/** The dev-only quality deps for the completion simulator (#46, in-memory). */
+export function devQualityDeps(): Omit<RecordCompletionQualityDeps, "now"> {
+  assertDevInMemory();
+  if (!gq.__senuDevQualityStore) gq.__senuDevQualityStore = memQualityStore();
+  return {
+    quality: gq.__senuDevQualityStore,
+    // No prior distribution in the local single-completion demo ⇒ pre-warmup ⇒
+    // attentive_deliberateness is skipped; protocol + reliability still emit.
+    async getStudyResponseTimeStats() {
+      return { count: 0, mean: 0, stddev: 0 };
+    },
+  };
 }
 
 // --- Public selectors ----------------------------------------------------

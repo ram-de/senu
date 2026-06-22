@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   checksumPayload,
+  recordCompletionQualitySignals,
   shouldAutoReleaseBonus,
   signPayload,
   verifyCompletion,
@@ -9,6 +10,7 @@ import { getSession } from "../../../../lib/session";
 import {
   DuplicateSimulatedCompletionError,
   devFindLiveAttempt,
+  devQualityDeps,
   devRecordSimulatedCompletion,
   devVerifyDeps,
   splitTheLootHmacSecret,
@@ -110,6 +112,24 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
     throw e;
+  }
+
+  // BEST-EFFORT, POST-RECORD respondent-quality emission (#46), mirroring the real
+  // S2S authority. Wrapped in try/catch so a quality error never fails the dev
+  // completion response. A replay is a no-op (`appendObservationIfNew`).
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      { ...devQualityDeps(), now: () => new Date() },
+    );
+  } catch (err) {
+    console.error("[dev/complete] quality emission failed (ignored):", err);
   }
 
   return Response.json({

@@ -588,9 +588,14 @@ export const participantQualityProfiles = pgTable(
   "participant_quality_profiles",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    // DPDP right-to-erasure (#46, resolving the #43-deferred decision): a quality
+    // PROFILE is DERIVED PERSONAL data about the participant, so erasing the
+    // participant MUST erase it. ON DELETE CASCADE makes a participant hard-delete
+    // cascade into their profiles. (Studies are not erased per-participant, so the
+    // observation's study FK stays no-action; only the participant link cascades.)
     participantId: uuid("participant_id")
       .notNull()
-      .references(() => participants.id),
+      .references(() => participants.id, { onDelete: "cascade" }),
     dimension: qualityDimensionEnum("dimension").notNull(),
     // Point estimate alpha/(alpha+beta). Default 0.5 = the flat Beta(1,1) prior.
     mean: doublePrecision("mean").notNull().default(0.5),
@@ -638,15 +643,18 @@ export const qualityObservations = pgTable(
   "quality_observations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    // NOTE (DPDP erasure — deferred decision, resolve before #46 wiring): this FK
-    // (and participant_quality_profiles') is ON DELETE no action, so once
-    // observations exist a participant row cannot be hard-deleted. The erasure
-    // path — cascade, anonymize-in-place, or a pseudonymous subject ref so the
-    // append-only audit survives — is an open §6 design call, NOT settled here.
+    // DPDP erasure (#46 — resolves the #43-deferred decision): an observation is
+    // DERIVED PERSONAL data about the participant. Even though the log is
+    // append-only in the NORMAL flow (never updated/deleted by scoring), a DPDP
+    // right-to-erasure request is the one exception — erasing the participant MUST
+    // erase their derived observations. So this FK is ON DELETE CASCADE. The
+    // STUDY FK below stays no-action: studies are not erased per-participant, and
+    // a study deletion must never silently drop another participant's audit rows.
     participantId: uuid("participant_id")
       .notNull()
-      .references(() => participants.id),
-    // Nullable FK: an onboarding-seed observation has no study.
+      .references(() => participants.id, { onDelete: "cascade" }),
+    // Nullable FK: an onboarding-seed observation has no study. NOT cascade —
+    // studies aren't erased per-participant (see the participant FK note above).
     studyId: uuid("study_id").references(() => studies.id),
     // Nullable, NOT an FK by design — an attempt may be expired/pruned while the
     // audit row must survive (append-only); we keep the id for traceability only.
@@ -676,6 +684,15 @@ export const qualityObservations = pgTable(
     // Child-side index for the study_id FK so deleting/updating a study never
     // sequentially scans this append-only log (codex review #43).
     index("quality_observations_study_idx").on(t.studyId),
+    // IDEMPOTENCY KEY (#46): at most ONE observation per (completion, dimension).
+    // PARTIAL — only constrained `WHERE completion_id IS NOT NULL`, so onboarding /
+    // non-completion seeds (completion_id null) stay unconstrained. This is what
+    // makes the post-commit quality emission safe to REPLAY: a duplicate webhook
+    // delivery hits this constraint, the idempotent append no-ops, and the pure
+    // recompute fold never double-counts the completion.
+    uniqueIndex("quality_observations_completion_dimension_idx")
+      .on(t.completionId, t.dimension)
+      .where(sql`${t.completionId} IS NOT NULL`),
   ],
 );
 
