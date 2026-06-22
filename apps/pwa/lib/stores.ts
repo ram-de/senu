@@ -1,19 +1,23 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import {
   DevOtpProvider,
   DuplicateParticipantError,
   RESERVATION_GRACE_MS,
   isExpired,
+  type AlertRecheck,
   type AttemptStatusView,
   type CreateConsentInput,
   type CreateParticipantInput,
   type EarningEntry,
   type EarningsStore,
   type LiveAttempt,
+  type NotificationStore,
   type OnboardStore,
   type OtpProvider,
   type OtpRecord,
   type OtpStore,
+  type PendingNotification,
   type StartTaskStudy,
   type TaskCard,
   type TaskListStore,
@@ -23,6 +27,7 @@ import {
 } from "@senu/core";
 import {
   createDb,
+  createNotificationStore,
   createOnboardStore,
   createOtpStore,
   createTaskStore,
@@ -96,10 +101,38 @@ interface MemCompletion {
   utr: string | null;
   verifiedAt: Date;
 }
+/** Build #8: in-memory alert opt-in state mirroring participants + consent. */
+interface MemAlertState {
+  /** The AES-256-GCM envelope, or null when not opted in / withdrawn. */
+  alertPhoneE164Enc: string | null;
+  acceptedAt: Date | null;
+  withdrawnAt: Date | null;
+  eighteenPlus: boolean;
+}
+/** Build #8: an in-memory notification outbox row. */
+interface MemNotification {
+  id: string;
+  participantId: string;
+  studyId: string;
+  channel: string;
+  template: string;
+  state: "pending" | "sending" | "sent" | "failed" | "cancelled";
+  attempts: number;
+  lastError: string | null;
+  sentAt: Date | null;
+  /** When a drain claimed this row (build #8 P0). Null while `pending`. */
+  claimedAt: Date | null;
+  /** Fresh token per claim (build #8 P0): terminal marks must carry it. */
+  claimToken: string | null;
+}
 interface MemState {
   otp: Map<string, OtpRecord>;
   otpRequests: Array<{ phoneHash: string; at: number }>;
   participants: Map<string, CreateParticipantInput>;
+  /** Build #8: participantId → alert opt-in state (parallel to participants). */
+  alerts: Map<string, MemAlertState>;
+  /** Build #8: the notification outbox. */
+  notifications: MemNotification[];
   phone: Set<string>;
   vpa: Set<string>;
   studies: MemStudy[];
@@ -112,6 +145,8 @@ const mem: MemState = (g.__senuMemState ??= {
   otp: new Map(),
   otpRequests: [],
   participants: new Map(),
+  alerts: new Map(),
+  notifications: [],
   phone: new Set(),
   vpa: new Set(),
   // One demo study so the no-DB dev/CI smoke path can exercise the play loop. In
@@ -173,7 +208,7 @@ function memOnboardStore(): OnboardStore {
 
     async createParticipantWithConsent(
       participant: CreateParticipantInput,
-      _consent: Omit<CreateConsentInput, "participantId">,
+      consent: Omit<CreateConsentInput, "participantId">,
     ) {
       if (mem.phone.has(participant.phoneHash)) {
         throw new DuplicateParticipantError("phone");
@@ -185,7 +220,138 @@ function memOnboardStore(): OnboardStore {
       mem.vpa.add(participant.upiVpaHash);
       const id = `participant_${++mem.seq}`;
       mem.participants.set(id, participant);
+      // Build #8: run the encryption closure now that the id exists (AAD binds to
+      // it), mirroring the DB store. The mem store only ever sees the envelope.
+      mem.alerts.set(id, {
+        alertPhoneE164Enc: consent.encryptAlertPhone
+          ? consent.encryptAlertPhone(id)
+          : null,
+        acceptedAt: consent.whatsappAlertsAcceptedAt,
+        withdrawnAt: null,
+        eighteenPlus: consent.eighteenPlus,
+      });
       return { participantId: id };
+    },
+
+    async withdrawWhatsappAlerts({ participantId, withdrawnAt }) {
+      const a = mem.alerts.get(participantId);
+      if (a) {
+        a.alertPhoneE164Enc = null;
+        a.acceptedAt = null;
+        a.withdrawnAt = withdrawnAt;
+      }
+      let cancelledPending = 0;
+      for (const n of mem.notifications) {
+        if (n.participantId === participantId && n.state === "pending") {
+          n.state = "cancelled";
+          cancelledPending += 1;
+        }
+      }
+      return { cancelledPending };
+    },
+  };
+}
+
+/** Build #8: in-memory NotificationStore (dev/CI parity for fan-out + drain). */
+function memNotificationStore(): NotificationStore {
+  return {
+    async selectAlertEligibleParticipants(_studyId: string) {
+      const out: Array<{ participantId: string }> = [];
+      for (const [id, a] of mem.alerts) {
+        if (
+          a.alertPhoneE164Enc !== null &&
+          a.acceptedAt !== null &&
+          a.withdrawnAt === null &&
+          a.eighteenPlus
+        ) {
+          out.push({ participantId: id });
+        }
+      }
+      return out;
+    },
+    async insertPendingNotification(input) {
+      const exists = mem.notifications.some(
+        (n) =>
+          n.participantId === input.participantId &&
+          n.studyId === input.studyId &&
+          n.channel === input.channel,
+      );
+      if (exists) return { created: false };
+      mem.notifications.push({
+        id: `notif_${++mem.seq}`,
+        participantId: input.participantId,
+        studyId: input.studyId,
+        channel: input.channel,
+        template: input.template,
+        state: "pending",
+        attempts: 0,
+        lastError: null,
+        sentAt: null,
+        claimedAt: null,
+        claimToken: null,
+      });
+      return { created: true };
+    },
+    async claimNextPendingNotification(
+      leaseMs,
+    ): Promise<PendingNotification | null> {
+      // Atomic claim (build #8 P0). JS is single-threaded, so find-and-flip is
+      // already atomic — but mirror the DB semantics: claim a `pending` row OR a
+      // `sending` row whose lease expired (crashed drain), flip to `sending`,
+      // stamp claimedAt. Returns null when nothing is claimable.
+      const cutoff = Date.now() - leaseMs;
+      const n = mem.notifications.find(
+        (x) =>
+          x.state === "pending" ||
+          (x.state === "sending" &&
+            x.claimedAt !== null &&
+            x.claimedAt.getTime() < cutoff),
+      );
+      if (!n) return null;
+      const claimToken = randomUUID();
+      n.state = "sending";
+      n.claimedAt = new Date();
+      n.claimToken = claimToken;
+      return {
+        id: n.id,
+        participantId: n.participantId,
+        studyId: n.studyId,
+        channel: n.channel,
+        template: n.template,
+        claimToken,
+      };
+    },
+    async getAlertRecheck(participantId): Promise<AlertRecheck | null> {
+      const a = mem.alerts.get(participantId);
+      if (!a) return null;
+      return {
+        hasActiveConsent: a.acceptedAt !== null && a.withdrawnAt === null,
+        alertPhoneE164Enc: a.alertPhoneE164Enc,
+        eighteenPlus: a.eighteenPlus,
+      };
+    },
+    // Terminal marks are conditional on `sending` AND THIS claim's token (build #8
+    // P0): they only land on the row this drain currently holds, so a `cancelled`
+    // row is never resurrected and a reclaimed row is never clobbered.
+    async markSent(id, claimToken) {
+      const n = mem.notifications.find((x) => x.id === id);
+      if (n && n.state === "sending" && n.claimToken === claimToken) {
+        n.state = "sent";
+        n.sentAt = new Date();
+      }
+    },
+    async markFailed(id, claimToken, error) {
+      const n = mem.notifications.find((x) => x.id === id);
+      if (n && n.state === "sending" && n.claimToken === claimToken) {
+        n.state = "failed";
+        n.lastError = error;
+        n.attempts += 1;
+      }
+    },
+    async markCancelled(id, claimToken) {
+      const n = mem.notifications.find((x) => x.id === id);
+      if (n && n.state === "sending" && n.claimToken === claimToken)
+        n.state = "cancelled";
     },
   };
 }
@@ -367,4 +533,10 @@ export function taskStore(): MemTaskStore {
 export function onboardStore(): OnboardStore {
   const d = db();
   return d ? createOnboardStore(d) : memOnboardStore();
+}
+
+/** Build #8: the notification outbox store (DB-backed or in-memory dev parity). */
+export function notificationStore(): NotificationStore {
+  const d = db();
+  return d ? createNotificationStore(d) : memNotificationStore();
 }

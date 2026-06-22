@@ -1,4 +1,5 @@
-import { hashPii } from "./crypto.js";
+import { encryptPii, hashPii } from "./crypto.js";
+import { alertPhoneAad } from "./notificationService.js";
 
 /**
  * Participant onboarding domain logic (DESIGN.md §8, ARCHITECTURE.md A7). Pure:
@@ -76,6 +77,13 @@ export interface OnboardSubmission {
   consent: boolean;
   /** The 18+ assertion. Hard server-side gate (DESIGN.md §9). */
   eighteenPlus: boolean;
+  /**
+   * Opt-in to WhatsApp "new study available" alerts (build #8). SEPARATE from the
+   * DPDP `consent` above and DEFAULT-OFF. Only when true (and 18+) is the verified
+   * phone encrypted into `alertPhoneE164Enc` + the alert consent recorded. Absent
+   * ⇒ false (no opt-in, no encryption).
+   */
+  whatsappAlertsOptIn?: boolean;
   lang?: Lang;
 }
 
@@ -101,6 +109,8 @@ export interface NormalizedOnboard {
   city: string;
   upiVpa: string;
   lang: Lang;
+  /** WhatsApp alert opt-in (build #8). Default-off; coerced to a boolean here. */
+  whatsappAlertsOptIn: boolean;
 }
 
 /** Validate + normalize a raw onboarding submission. Collects ALL errors. */
@@ -145,6 +155,8 @@ export function validateOnboard(input: OnboardSubmission): OnboardValidation {
       city,
       upiVpa,
       lang: input.lang === "ta" ? "ta" : "en",
+      // Default-off opt-in; an explicit true is the only way it's set.
+      whatsappAlertsOptIn: input.whatsappAlertsOptIn === true,
     },
   };
 }
@@ -167,6 +179,21 @@ export interface CreateConsentInput {
   dpdpAcceptedAt: Date;
   ip: string | null;
   eighteenPlus: boolean;
+  /**
+   * WhatsApp alert opt-in (build #8). When opted in (and 18+) the API supplies an
+   * `encryptAlertPhone(participantId)` closure + the alert consent version/time;
+   * the store invokes the closure INSIDE the transaction (once the id exists, so
+   * the AAD binds to that id) and writes `participants.alert_phone_e164_enc` + the
+   * consent acceptedAt/version in the SAME transaction as the participant + DPDP
+   * consent. `encryptAlertPhone` null ⇒ no opt-in (the column stays NULL).
+   *
+   * The closure (not the raw phone) crosses the store boundary: the plaintext
+   * never reaches the store as a value, preserving the A7 "no raw PII to storage"
+   * discipline — the store only ever sees the resulting AES-256-GCM envelope.
+   */
+  encryptAlertPhone: ((participantId: string) => string) | null;
+  whatsappAlertsConsentVersion: string | null;
+  whatsappAlertsAcceptedAt: Date | null;
 }
 
 /**
@@ -198,15 +225,37 @@ export interface OnboardStore {
    * session, skip onboarding) or NEW (stay `verified`, route to onboarding).
    */
   getParticipantIdByPhoneHash(phoneHash: string): Promise<string | null>;
+  /**
+   * WITHDRAW WhatsApp alert consent (build #8), atomically: NULL the participant's
+   * `alert_phone_e164_enc`, set `consents.whatsapp_alerts_withdrawn_at` + clear
+   * `whatsapp_alerts_accepted_at`, and mark any still-`pending` notifications for
+   * this participant `cancelled`. Idempotent — a re-withdraw is a clean no-op.
+   * Returns the count of pending notifications cancelled (for observability).
+   */
+  withdrawWhatsappAlerts(input: {
+    participantId: string;
+    withdrawnAt: Date;
+  }): Promise<{ cancelledPending: number }>;
 }
 
 /** The DPDP consent copy version this build records (bump when copy changes). */
 export const DPDP_CONSENT_VERSION = "dpdp-2023-v1";
 
+/** The WhatsApp-alert purpose-notice / consent copy version (build #8). Bump when
+ * the alert opt-in copy changes; pins which version a participant agreed to. */
+export const WHATSAPP_ALERTS_CONSENT_VERSION = "wa-alerts-2023-v1";
+
 export interface OnboardDeps {
   store: OnboardStore;
   /** Salt for hashing phone + VPA (A7). */
   piiSalt: string;
+  /**
+   * The 32-byte AES-256 PII encryption key (build #8). REQUIRED only when a
+   * submission opts into WhatsApp alerts (the verified phone is encrypted into
+   * `alert_phone_e164_enc`). When absent and the user opts in, we throw rather
+   * than silently drop the opt-in.
+   */
+  piiEncKey?: Buffer;
   now?: () => Date;
 }
 
@@ -234,6 +283,14 @@ export async function findReturningParticipant(
  * `phoneE164` comes from the verified session (not the request body) so a caller
  * can't onboard a phone they didn't prove they own. Raw phone/VPA are hashed here
  * and the plaintext never reaches the store.
+ *
+ * BUILD #8 — WhatsApp alert opt-in. When the submission opted in (and is 18+, the
+ * hard gate already enforced above), we encrypt the verified E.164 into
+ * `alert_phone_e164_enc` (AAD bound to the participant id) and record the alert
+ * consent — all in the SAME transaction as the participant + DPDP consent. The
+ * encryption is deferred into a closure the store runs once the id exists, so the
+ * AAD can bind to it. If not opted in (or under 18 — but under-18 never reaches
+ * here), the encrypted column stays NULL and the alert consent fields stay null.
  */
 export async function onboardParticipant(
   input: { phoneE164: string; submission: OnboardSubmission; ip: string | null },
@@ -245,6 +302,24 @@ export async function onboardParticipant(
   const now = deps.now?.() ?? new Date();
   const phoneHash = hashPii(input.phoneE164, deps.piiSalt);
   const upiVpaHash = hashPii(validated.value.upiVpa, deps.piiSalt);
+
+  // Alert opt-in (build #8): only when explicitly opted in. 18+ is already a hard
+  // gate above (under-18 submissions reject before reaching here), so opting in
+  // implies 18+. Build a closure that encrypts the verified phone bound to the
+  // participant id; the store runs it inside the create transaction.
+  const optedIn = validated.value.whatsappAlertsOptIn;
+  let encryptAlertPhone: ((participantId: string) => string) | null = null;
+  if (optedIn) {
+    if (!deps.piiEncKey) {
+      throw new Error(
+        "onboardParticipant: WhatsApp alert opt-in requires a piiEncKey",
+      );
+    }
+    const key = deps.piiEncKey;
+    const phoneE164 = input.phoneE164;
+    encryptAlertPhone = (participantId: string) =>
+      encryptPii(phoneE164, key, alertPhoneAad(participantId));
+  }
 
   try {
     const { participantId } = await deps.store.createParticipantWithConsent(
@@ -262,6 +337,11 @@ export async function onboardParticipant(
         dpdpAcceptedAt: now,
         ip: input.ip,
         eighteenPlus: true, // validated above; under-18 already rejected
+        encryptAlertPhone,
+        whatsappAlertsConsentVersion: optedIn
+          ? WHATSAPP_ALERTS_CONSENT_VERSION
+          : null,
+        whatsappAlertsAcceptedAt: optedIn ? now : null,
       },
     );
     return { ok: true, participantId };
@@ -271,4 +351,18 @@ export async function onboardParticipant(
     }
     throw err;
   }
+}
+
+/**
+ * WITHDRAW WhatsApp alert consent (build #8). Pure over the injected store: NULLs
+ * the encrypted phone, sets the withdrawal timestamp + clears acceptedAt, and
+ * cancels any still-pending alerts — atomically in the store. At least as easy as
+ * opt-in (a single call, no re-validation). Idempotent.
+ */
+export async function withdrawWhatsappAlerts(
+  participantId: string,
+  deps: { store: OnboardStore; now?: () => Date },
+): Promise<{ cancelledPending: number }> {
+  const now = deps.now?.() ?? new Date();
+  return deps.store.withdrawWhatsappAlerts({ participantId, withdrawnAt: now });
 }

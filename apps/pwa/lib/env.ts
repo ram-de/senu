@@ -10,6 +10,8 @@
  * DATABASE_URL        — Postgres; absent in dev → in-memory store (see otp store).
  */
 
+import { resolvePiiKey } from "@senu/core";
+
 export function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set`);
@@ -49,4 +51,31 @@ export function piiSalt(): string {
 
 export function otpSalt(): string {
   return requireSecret("SENU_OTP_SALT", "dev-only-otp-salt");
+}
+
+/**
+ * The 32-byte AES-256 PII encryption key (build #8 — opt-in WhatsApp alerts),
+ * base64 in `SENU_PII_ENC_KEY`. DISTINCT from the one-way `piiSalt`: this key is
+ * reversible (it encrypts the contactable phone for opted-in participants).
+ * `resolvePiiKey` HARD-FAILS unless it decodes to exactly 32 bytes. The all-zero
+ * dev fallback exists ONLY so the pure in-memory `next dev`/CI flow runs without a
+ * `.env` — it is gated on there being NO `DATABASE_URL`. The moment a real
+ * database is attached (prod, staging, preview, or a misconfigured box), the real
+ * `SENU_PII_ENC_KEY` is REQUIRED — so opt-in phones are never encrypted under the
+ * public zero key and then persisted (build #8 P1a).
+ */
+export function piiEncKey(): Buffer {
+  const raw = process.env.SENU_PII_ENC_KEY;
+  if (!raw) {
+    // Require the real key whenever PII could actually be persisted: in prod, OR
+    // any time a real DB is attached (the zero key must never protect stored PII).
+    if (isProd() || process.env.DATABASE_URL) {
+      throw new Error(
+        "SENU_PII_ENC_KEY must be set whenever a database is attached (32-byte base64 AES-256 key)",
+      );
+    }
+    // Dev-only deterministic zero key — in-memory stores only, never real PII.
+    return Buffer.alloc(32, 0);
+  }
+  return resolvePiiKey(process.env);
 }

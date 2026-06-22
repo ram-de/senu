@@ -71,6 +71,10 @@ const en: Dict = {
   consent_copy:
     "I am 18 or older and consent to Senu processing my data under the DPDP Act, 2023, for behavioral research, anonymized before any export.",
   consent_required: "Please confirm you are 18+ and consent to continue.",
+  // build #8: SEPARATE, default-off WhatsApp alert opt-in + DPDP purpose notice.
+  alerts_optin_copy: "Notify me on WhatsApp when new studies are available.",
+  alerts_optin_notice:
+    "Alerts are sent over WhatsApp (Meta acts as a processor). You can turn them off anytime — withdrawal is easy.",
   onboard_cta: "Finish & start earning",
   onboard_conflict_phone: "This phone is already registered.",
   onboard_conflict_vpa: "This UPI ID is already in use.",
@@ -172,6 +176,9 @@ const ta: Dict = {
   consent_copy:
     "எனக்கு 18 வயது அல்லது அதற்கு மேல் — I am 18 or older and consent to Senu processing my data under the DPDP Act, 2023, for behavioral research, anonymized before any export.",
   consent_required: "தொடர 18+ மற்றும் ஒப்புதலை உறுதிப்படுத்தவும்.",
+  alerts_optin_copy: "புதிய ஆய்வுகள் கிடைக்கும்போது WhatsApp-இல் எனக்குத் தெரிவிக்கவும்.",
+  alerts_optin_notice:
+    "அறிவிப்புகள் WhatsApp வழியாக அனுப்பப்படும் (Meta ஒரு செயலாக்குநர்). எப்போது வேண்டுமானாலும் நிறுத்தலாம் — விலகுவது எளிது.",
   onboard_cta: "முடித்து சம்பாதிக்கத் தொடங்கு",
   onboard_conflict_phone: "இந்த தொலைபேசி ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.",
   onboard_conflict_vpa: "இந்த UPI ஐடி ஏற்கனவே பயன்பாட்டில் உள்ளது.",
