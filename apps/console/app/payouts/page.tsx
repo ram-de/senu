@@ -73,8 +73,8 @@ export default async function PayoutsPage() {
           </div>
           <div className="note">
             <code>failed</code>/<code>reversed</code> payouts: the money never
-            left, so the earned liability stays outstanding (ARCHITECTURE.md build
-            #4). Resolve manually, then retry via reconcile.
+            left, so the earned liability stays outstanding. Resolve manually,
+            then retry via reconcile.
           </div>
           <div className="t-wrap" style={{ marginBottom: 18 }}>
             <table className="t">

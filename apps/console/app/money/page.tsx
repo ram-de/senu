@@ -21,10 +21,10 @@ export default async function MoneyPage() {
   );
 
   return (
-    <ConsoleShell active="/money" title="Money" sub="ledger · all in ink (§9)">
+    <ConsoleShell active="/money" title="Money" sub="ledger · all in ink">
       <div className="note">
         Cost, payout liability and cash balances come from the double-entry
-        ledger (ARCHITECTURE.md A4). All business money renders in{" "}
+        ledger. All business money renders in{" "}
         <span className="tag">ink</span> — payout-green is reserved for confirmed{" "}
         <code>paid</code> participant money on the payouts/completions surfaces.
       </div>

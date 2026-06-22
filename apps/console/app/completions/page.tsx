@@ -27,11 +27,11 @@ export default async function CompletionsPage() {
       sub={`${rows.length} recent`}
     >
       <div className="note">
-        Verified completions, newest first. The arm is task-reported (Mode A);
-        Senu records, it does not assign (DESIGN §7.3). The <strong>base</strong>{" "}
+        Verified completions, newest first. The arm value is reported by the
+        task — Senu records it, it does not assign it. The <strong>base</strong>{" "}
         auto-pays on a clean completion; the <strong>effort-bonus</strong> is a
-        separate, gated leg (build #7) — <code>held</code> bonuses sit amber until
-        you Approve, and only turn green once they actually settle (§9).
+        separate, gated leg — <code>held</code> bonuses sit amber until you
+        Approve, and only turn green once they actually settle.
       </div>
       {rows.length === 0 ? (
         <div className="empty">No completions yet.</div>
