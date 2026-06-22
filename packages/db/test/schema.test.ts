@@ -4,6 +4,9 @@ import { dirname, join } from "node:path";
 import { getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
+  APP_SETTINGS_ID,
+  admissionStatusEnum,
+  appSettings,
   attemptStatusEnum,
   bonusReviewActionEnum,
   bonusReviews,
@@ -392,6 +395,63 @@ describe("db schema WhatsApp alerts (build #8)", () => {
     expect(allSql).toContain('"claim_token" text');
     expect(allSql).toContain(
       `CREATE TYPE "public"."notification_state" AS ENUM('pending', 'sending', 'sent', 'failed', 'cancelled')`,
+    );
+  });
+});
+
+// Issue #42: participant waitlist + admission cap. Additive enum + columns +
+// app_settings table; existing participants backfill to admitted.
+describe("db schema participant waitlist (issue #42)", () => {
+  const pCols = getTableColumns(participants);
+  const sCols = getTableColumns(appSettings);
+
+  it("admission_status enum is exactly admitted/waitlisted", () => {
+    expect(admissionStatusEnum.enumValues).toEqual(["admitted", "waitlisted"]);
+  });
+
+  it("participants gains admission_status (NOT NULL, default admitted) + admitted_at", () => {
+    expect(pCols.admissionStatus.name).toBe("admission_status");
+    expect(pCols.admissionStatus.notNull).toBe(true);
+    // admittedAt is nullable (null only while waitlisted).
+    expect(pCols.admittedAt.name).toBe("admitted_at");
+    expect(pCols.admittedAt.notNull).toBe(false);
+  });
+
+  it("app_settings is a single-row, typed config table (cap + auto-admit)", () => {
+    expect(sCols.id.primary).toBe(true);
+    expect(sCols.participantCap.name).toBe("participant_cap");
+    expect(sCols.participantCap.notNull).toBe(true);
+    expect(sCols.autoAdmitEnabled.name).toBe("auto_admit_enabled");
+    expect(sCols.autoAdmitEnabled.notNull).toBe(true);
+    expect(APP_SETTINGS_ID).toBe("singleton");
+  });
+
+  it("the migration is additive: status defaults admitted, admitted_at backfills, app_settings is new", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    expect(allSql).toContain(
+      `CREATE TYPE "public"."admission_status" AS ENUM('admitted', 'waitlisted')`,
+    );
+    // Default 'admitted' makes the NOT NULL add safe on existing rows.
+    expect(allSql).toContain(
+      `ADD COLUMN "admission_status" "admission_status" DEFAULT 'admitted' NOT NULL`,
+    );
+    // admitted_at is a clean nullable add + an explicit backfill to created_at.
+    expect(allSql).toContain(
+      'ADD COLUMN "admitted_at" timestamp with time zone',
+    );
+    expect(allSql).not.toContain('"admitted_at" timestamp with time zone NOT NULL');
+    expect(allSql).toContain(
+      'UPDATE "participants" SET "admitted_at" = "created_at"',
+    );
+    expect(allSql).toContain('CREATE TABLE "app_settings"');
+    expect(allSql).toContain('"participant_cap" integer DEFAULT 200 NOT NULL');
+    expect(allSql).toContain(
+      '"auto_admit_enabled" boolean DEFAULT false NOT NULL',
     );
   });
 });

@@ -1,5 +1,7 @@
 import "server-only";
+import type { AdminAdmissionStore } from "@senu/core";
 import {
+  createAdminAdmissionStore,
   createDb,
   createOperatorRepo,
   createPanelExportRepo,
@@ -31,6 +33,11 @@ export function operatorRepo(): OperatorRepo {
 
 export function panelExportRepo(): PanelExportRepo {
   return createPanelExportRepo(db());
+}
+
+/** Issue #42: the operator admission store (settings + waitlist + promotion). */
+export function adminAdmissionStore(): AdminAdmissionStore {
+  return createAdminAdmissionStore(db());
 }
 
 export function hasDatabase(): boolean {

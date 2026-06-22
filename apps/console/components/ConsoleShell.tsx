@@ -19,6 +19,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Overview" },
       { href: "/studies", label: "Studies" },
+      { href: "/waitlist", label: "Waitlist" },
       { href: "/payouts", label: "Payouts" },
       { href: "/completions", label: "Completions" },
       { href: "/fraud", label: "Fraud / quality" },

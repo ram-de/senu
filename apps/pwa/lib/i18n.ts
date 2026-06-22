@@ -78,6 +78,17 @@ const en: Dict = {
   onboard_cta: "Finish & start earning",
   onboard_conflict_phone: "This phone is already registered.",
   onboard_conflict_vpa: "This UPI ID is already in use.",
+  // issue #42: waitlist screen (shown when signups are over the admission cap)
+  waitlist_eyebrow: "You're on the list",
+  waitlist_title: "You're on the waitlist",
+  waitlist_position_prefix: "You're",
+  waitlist_position_suffix:
+    "in line — we'll notify you on WhatsApp the moment a spot opens.",
+  waitlist_sub:
+    "We're letting students in a few at a time so every task is paid on time. Your spot is saved.",
+  waitlist_no_upi_note:
+    "We'll ask for your UPI ID when it's your turn — no need to add it yet.",
+  waitlist_done_cta: "Got it",
   // home
   home_greeting: "Welcome",
   home_balance_label: "Your balance",
@@ -190,6 +201,17 @@ const ta: Dict = {
   onboard_cta: "முடித்து சம்பாதிக்கத் தொடங்கு",
   onboard_conflict_phone: "இந்த தொலைபேசி ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.",
   onboard_conflict_vpa: "இந்த UPI ஐடி ஏற்கனவே பயன்பாட்டில் உள்ளது.",
+  // issue #42: காத்திருப்புப் பட்டியல் (waitlist) திரை
+  waitlist_eyebrow: "நீங்கள் பட்டியலில் உள்ளீர்கள்",
+  waitlist_title: "நீங்கள் காத்திருப்புப் பட்டியலில் உள்ளீர்கள்",
+  waitlist_position_prefix: "நீங்கள் வரிசையில்",
+  waitlist_position_suffix:
+    "ஆவது இடத்தில் — ஒரு இடம் கிடைத்ததும் WhatsApp-இல் தெரிவிப்போம்.",
+  waitlist_sub:
+    "ஒவ்வொரு பணியும் சரியான நேரத்தில் பணம் பெற, மாணவர்களை சிறிது சிறிதாக சேர்க்கிறோம். உங்கள் இடம் சேமிக்கப்பட்டுள்ளது.",
+  waitlist_no_upi_note:
+    "உங்கள் முறை வரும்போது UPI ஐடியைக் கேட்போம் — இப்போது சேர்க்க வேண்டாம்.",
+  waitlist_done_cta: "சரி",
   home_greeting: "வரவேற்பு",
   home_balance_label: "உங்கள் இருப்பு",
   home_passbook_empty: "இன்னும் வருமானம் இல்லை — பணம் பெற்ற பணிகள் இங்கே தெரியும்.",

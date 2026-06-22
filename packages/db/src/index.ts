@@ -7,6 +7,10 @@ export { createPayoutStore } from "./repos/payoutStore.js";
 export { createVerifyDeps } from "./repos/verifyDeps.js";
 export { createOtpStore } from "./repos/otpStore.js";
 export { createOnboardStore } from "./repos/onboardStore.js";
+export {
+  createAdmissionStore,
+  createAdminAdmissionStore,
+} from "./repos/admissionStore.js";
 export { createTaskStore } from "./repos/taskStore.js";
 export { createBonusReviewStore } from "./repos/bonusReviewStore.js";
 export {

@@ -1,12 +1,7 @@
-import {
-  findReturningParticipant,
-  hashPii,
-  normalizeIndianPhone,
-  verifyOtp,
-} from "@senu/core";
+import { hashPii, normalizeIndianPhone, verifyOtp } from "@senu/core";
 import { otpSalt, piiSalt } from "../../../../lib/env";
 import { setSessionCookie } from "../../../../lib/session";
-import { onboardStore, otpProvider, otpStore } from "../../../../lib/stores";
+import { admissionStore, otpProvider, otpStore } from "../../../../lib/stores";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,18 +9,20 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/otp/verify {phone, code} — constant-time verify, enforcing expiry +
  * max attempts. On success, branch on whether the proven phone already belongs to
- * a participant (returning sign-in, PART A):
+ * a participant, and on that participant's ADMISSION state (issue #42):
  *
- *  - RETURNING (a participant exists for this phone hash) → mint a FULL
- *    `participant`-stage session and return `{ ok: true, returning: true }`. The
- *    client routes straight to Home, skipping onboarding (which would otherwise
- *    dead-end at the duplicate-phone 409). No password — the same WhatsApp OTP is
- *    the whole auth.
- *  - NEW (no participant yet) → a `verified`-stage session as before and
- *    `{ ok: true, returning: false }`; the client runs onboarding.
+ *  - NEW phone (no participant) → `verified`-stage session; client runs the
+ *    demographics (admission) step. Response: { ok, returning: false }.
+ *  - RETURNING `waitlisted` → `waitlisted`-stage session; client shows the
+ *    waitlist screen. Response: { ok, returning: true, status: "waitlisted",
+ *    waitlistPosition }.
+ *  - RETURNING admitted but NO UPI yet (promoted from the waitlist, or left mid-
+ *    onboarding) → `admitted_pending_upi`-stage session; client resumes at the UPI
+ *    step. Response: { ok, returning: true, status: "admitted_pending_upi" }.
+ *  - RETURNING fully onboarded (admitted + UPI) → `participant`-stage session,
+ *    straight to Home. Response: { ok, returning: true, status: "participant" }.
  *
- * The session binds to the proven phone, not a body field. `/api/onboard` keeps
- * its duplicate-phone 409 as defense — a returning user should never reach it now.
+ * The session binds to the proven phone, not a body field.
  */
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
@@ -54,28 +51,53 @@ export async function POST(request: Request): Promise<Response> {
   );
 
   if (!result.ok) {
-    // 401 for wrong code (auth-shaped); 422 for expired/exhausted/no-code.
     const status = result.reason === "wrong_code" ? 401 : 422;
     return Response.json({ ok: false, reason: result.reason }, { status });
   }
 
-  // Returning sign-in: does a participant already exist for this phone?
-  const participantId = await findReturningParticipant(phoneE164, {
-    store: onboardStore(),
-    piiSalt: piiSalt(),
-  });
+  // Returning sign-in: does a participant already exist, and in what admission
+  // state? (issue #42 — dedup + resume by phone hash.)
+  const existing = await admissionStore().getAdmissionByPhoneHash(phoneHash);
 
-  if (participantId) {
-    // Returning — full participant session, straight to Home (no onboarding).
-    await setSessionCookie({
-      stage: "participant",
-      phone: phoneE164,
-      participantId,
-    });
-    return Response.json({ ok: true, returning: true });
+  if (!existing) {
+    // New phone — verified stage; the client runs the demographics step.
+    await setSessionCookie({ stage: "verified", phone: phoneE164 });
+    return Response.json({ ok: true, returning: false });
   }
 
-  // New phone — verified stage; the client runs onboarding.
-  await setSessionCookie({ stage: "verified", phone: phoneE164 });
-  return Response.json({ ok: true, returning: false });
+  if (existing.status === "waitlisted") {
+    await setSessionCookie({
+      stage: "waitlisted",
+      phone: phoneE164,
+      participantId: existing.participantId,
+    });
+    return Response.json({
+      ok: true,
+      returning: true,
+      status: "waitlisted",
+      waitlistPosition: existing.waitlistPosition,
+    });
+  }
+
+  if (!existing.hasUpi) {
+    // Admitted (incl. promoted-from-waitlist) but no UPI yet → resume at UPI.
+    await setSessionCookie({
+      stage: "admitted_pending_upi",
+      phone: phoneE164,
+      participantId: existing.participantId,
+    });
+    return Response.json({
+      ok: true,
+      returning: true,
+      status: "admitted_pending_upi",
+    });
+  }
+
+  // Fully onboarded — straight to Home.
+  await setSessionCookie({
+    stage: "participant",
+    phone: phoneE164,
+    participantId: existing.participantId,
+  });
+  return Response.json({ ok: true, returning: true, status: "participant" });
 }

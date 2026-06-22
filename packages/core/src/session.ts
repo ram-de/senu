@@ -5,21 +5,38 @@ import { SignJWT, jwtVerify, type JWTPayload } from "jose";
  * session is custom because WhatsApp OTP is custom, not Supabase SMS). We sign a
  * compact JWT (HS256) with `jose` rather than Supabase-issued tokens.
  *
- * Two session stages:
+ * Session stages:
  *  - `verified` — the phone proved itself via OTP but is not yet a participant.
- *    The onboarding screens (college/UPI/consent) run in this stage; the phone is
- *    carried in the token so onboard binds to the proven number, not a body field.
- *  - `participant` — onboarding done; carries the participant id.
+ *    The demographics screen runs in this stage; the phone is carried in the
+ *    token so admission binds to the proven number, not a body field.
+ *  - `admitted_pending_upi` (issue #42) — admitted past the capacity gate; the
+ *    participant row exists but UPI isn't supplied yet. Carries `participantId`;
+ *    the client resumes at the UPI step.
+ *  - `waitlisted` (issue #42) — signed up over the cap; the participant row exists
+ *    (demographics only, no UPI). Carries `participantId`; the client shows the
+ *    waitlist screen.
+ *  - `participant` — onboarding done (admitted + UPI supplied); carries the id.
  */
 
-export type SessionStage = "verified" | "participant";
+export type SessionStage =
+  | "verified"
+  | "admitted_pending_upi"
+  | "waitlisted"
+  | "participant";
+
+const SESSION_STAGES: readonly SessionStage[] = [
+  "verified",
+  "admitted_pending_upi",
+  "waitlisted",
+  "participant",
+];
 
 export interface SenuSessionClaims {
   /** Session stage. */
   stage: SessionStage;
-  /** The E.164 phone proven by OTP (both stages). */
+  /** The E.164 phone proven by OTP (all stages). */
   phone: string;
-  /** Present once onboarded. */
+  /** Present once the participant row exists (every stage after `verified`). */
   participantId?: string;
 }
 
@@ -66,12 +83,13 @@ export async function verifySession(
     const stage = payload.stage;
     const phone = payload.phone;
     if (
-      (stage !== "verified" && stage !== "participant") ||
+      typeof stage !== "string" ||
+      !SESSION_STAGES.includes(stage as SessionStage) ||
       typeof phone !== "string"
     ) {
       return null;
     }
-    const claims: SenuSessionClaims = { stage, phone };
+    const claims: SenuSessionClaims = { stage: stage as SessionStage, phone };
     if (typeof payload.participantId === "string") {
       claims.participantId = payload.participantId;
     }

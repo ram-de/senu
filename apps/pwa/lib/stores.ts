@@ -4,13 +4,21 @@ import {
   DevOtpProvider,
   DuplicateParticipantError,
   RESERVATION_GRACE_MS,
+  decideAdmission,
   isExpired,
+  type AdmissionConfig,
+  type AdmissionDecisionResult,
+  type AdmissionStore,
   type AlertRecheck,
   type AttemptStatusView,
+  type CreateAdmittedInput,
   type CreateConsentInput,
   type CreateParticipantInput,
   type EarningEntry,
   type EarningsStore,
+  type ExistingAdmission,
+  type FinalizeUpiInput,
+  type FinalizeUpiOutcome,
   type LiveAttempt,
   type NotificationStore,
   type OnboardStore,
@@ -29,6 +37,7 @@ import {
   selectOtpProvider,
 } from "@senu/core";
 import {
+  createAdmissionStore,
   createDb,
   createNotificationStore,
   createOnboardStore,
@@ -135,12 +144,31 @@ interface MemNotification {
   /** Fresh token per claim (build #8 P0): terminal marks must carry it. */
   claimToken: string | null;
 }
+/** Issue #42: in-memory admission state for a participant (parallel to the map). */
+interface MemAdmission {
+  status: "admitted" | "waitlisted";
+  /** True once the participant supplied a UPI (finished onboarding). */
+  hasUpi: boolean;
+  /** Signup time — the FIFO waitlist key. */
+  createdAt: Date;
+}
 interface MemState {
   otp: Map<string, OtpRecord>;
   otpRequests: Array<{ phoneHash: string; at: number }>;
   participants: Map<string, CreateParticipantInput>;
   /** Build #8: participantId → alert opt-in state (parallel to participants). */
   alerts: Map<string, MemAlertState>;
+  /** Issue #42: participantId → admission state (parallel to participants). */
+  admissions: Map<string, MemAdmission>;
+  /** Issue #42: the live operator settings (cap + auto-admit). */
+  settings: { participantCap: number; autoAdmitEnabled: boolean };
+  /**
+   * Issue #42 FIFO parity: a strictly-increasing stamp assigned to each admission
+   * insert IN ORDER, mirroring the DB store's `clock_timestamp()` evaluated under
+   * the settings lock. Independent of any test-supplied `now`, so back-to-back
+   * inserts can never collide on createdAt and the waitlist lists in signup order.
+   */
+  admissionClock: number;
   /** Build #8: the notification outbox. */
   notifications: MemNotification[];
   phone: Set<string>;
@@ -156,6 +184,9 @@ const mem: MemState = (g.__senuMemState ??= {
   otpRequests: [],
   participants: new Map(),
   alerts: new Map(),
+  admissions: new Map(),
+  settings: { participantCap: 200, autoAdmitEnabled: false },
+  admissionClock: 0,
   notifications: [],
   phone: new Set(),
   vpa: new Set(),
@@ -231,6 +262,13 @@ function memOnboardStore(): OnboardStore {
       mem.vpa.add(participant.upiVpaHash);
       const id = `participant_${++mem.seq}`;
       mem.participants.set(id, participant);
+      // Issue #42: the legacy single-shot onboard creates a fully-admitted, UPI'd
+      // participant (the new split flow uses admission + finalizeUpi instead).
+      mem.admissions.set(id, {
+        status: "admitted",
+        hasUpi: true,
+        createdAt: new Date(),
+      });
       // Build #8: run the encryption closure now that the id exists (AAD binds to
       // it), mirroring the DB store. The mem store only ever sees the envelope.
       mem.alerts.set(id, {
@@ -242,6 +280,45 @@ function memOnboardStore(): OnboardStore {
         eighteenPlus: consent.eighteenPlus,
       });
       return { participantId: id };
+    },
+
+    async finalizeUpi(input: FinalizeUpiInput): Promise<FinalizeUpiOutcome> {
+      // Issue #42: set the VPA + alert envelope + consent on an existing admitted
+      // participant. Mirror the DB store's boundary invariant: enforce admitted +
+      // idempotency BEFORE touching the VPA set.
+      const adm = mem.admissions.get(input.participantId);
+      // Not admitted (e.g. waitlisted) or unknown → refuse, no write.
+      if (!adm || adm.status !== "admitted") {
+        return { outcome: "not_admitted" };
+      }
+      // Already finalized → idempotent no-op (not a misleading VPA conflict).
+      if (adm.hasUpi) {
+        return { outcome: "already_finalized" };
+      }
+      const upiHashKey = input.upiVpaHash;
+      if (mem.vpa.has(upiHashKey)) {
+        throw new DuplicateParticipantError("vpa");
+      }
+      mem.vpa.add(upiHashKey);
+      adm.hasUpi = true;
+      // Run the encryption closure now that the id exists (mirror the DB store).
+      const a = mem.alerts.get(input.participantId);
+      const enc = input.encryptAlertPhone
+        ? input.encryptAlertPhone(input.participantId)
+        : null;
+      if (a) {
+        if (enc) a.alertPhoneE164Enc = enc;
+        a.acceptedAt = input.whatsappAlertsAcceptedAt;
+        a.eighteenPlus = input.eighteenPlus;
+      } else {
+        mem.alerts.set(input.participantId, {
+          alertPhoneE164Enc: enc,
+          acceptedAt: input.whatsappAlertsAcceptedAt,
+          withdrawnAt: null,
+          eighteenPlus: input.eighteenPlus,
+        });
+      }
+      return { outcome: "finalized" };
     },
 
     async withdrawWhatsappAlerts({ participantId, withdrawnAt }) {
@@ -259,6 +336,87 @@ function memOnboardStore(): OnboardStore {
         }
       }
       return { cancelledPending };
+    },
+  };
+}
+
+/** Issue #42: in-memory AdmissionStore (dev/CI parity for the admit/waitlist gate). */
+function memAdmissionStore(): AdmissionStore {
+  return {
+    async getAdmissionConfig(): Promise<AdmissionConfig> {
+      return {
+        cap: mem.settings.participantCap,
+        autoAdmit: mem.settings.autoAdmitEnabled,
+      };
+    },
+    async getAdmissionByPhoneHash(
+      phoneHash: string,
+    ): Promise<ExistingAdmission | null> {
+      for (const [id, p] of mem.participants) {
+        if (p.phoneHash !== phoneHash) continue;
+        const adm = mem.admissions.get(id);
+        if (!adm) return null;
+        let waitlistPosition: number | null = null;
+        if (adm.status === "waitlisted") {
+          let earlier = 0;
+          for (const [, other] of mem.admissions) {
+            if (other.status === "waitlisted" && other.createdAt < adm.createdAt) {
+              earlier += 1;
+            }
+          }
+          waitlistPosition = earlier + 1;
+        }
+        return {
+          participantId: id,
+          status: adm.status,
+          hasUpi: adm.hasUpi,
+          waitlistPosition,
+        };
+      }
+      return null;
+    },
+    async createWithAdmissionDecision(
+      input: CreateAdmittedInput,
+      now: Date,
+    ): Promise<AdmissionDecisionResult> {
+      // Single-threaded dev path → the count-and-insert is trivially atomic.
+      if (mem.phone.has(input.phoneHash)) {
+        throw new DuplicateParticipantError("phone");
+      }
+      let admittedCount = 0;
+      for (const [, a] of mem.admissions) {
+        if (a.status === "admitted") admittedCount += 1;
+      }
+      const status = decideAdmission(admittedCount, {
+        cap: mem.settings.participantCap,
+        autoAdmit: mem.settings.autoAdmitEnabled,
+      });
+      mem.phone.add(input.phoneHash);
+      const id = `participant_${++mem.seq}`;
+      mem.participants.set(id, {
+        phoneHash: input.phoneHash,
+        upiVpaHash: "",
+        college: input.college,
+        collegeType: input.collegeType,
+        year: input.year,
+        city: input.city,
+        lang: input.lang,
+      });
+      // FIFO parity: stamp createdAt from a strictly-increasing per-insert clock
+      // (mirrors clock_timestamp() under the DB settings lock), so serialized
+      // inserts are monotonic regardless of the supplied `now`.
+      const createdAt = new Date(++mem.admissionClock);
+      mem.admissions.set(id, { status, hasUpi: false, createdAt });
+      let waitlistPosition: number | null = null;
+      if (status === "waitlisted") {
+        let earlier = 0;
+        for (const [otherId, a] of mem.admissions) {
+          if (otherId === id) continue;
+          if (a.status === "waitlisted" && a.createdAt < createdAt) earlier += 1;
+        }
+        waitlistPosition = earlier + 1;
+      }
+      return { participantId: id, status, waitlistPosition };
     },
   };
 }
@@ -698,6 +856,12 @@ export function taskStore(): MemTaskStore {
 export function onboardStore(): OnboardStore {
   const d = db();
   return d ? createOnboardStore(d) : memOnboardStore();
+}
+
+/** Issue #42: the admission gate store (DB-backed or in-memory dev parity). */
+export function admissionStore(): AdmissionStore {
+  const d = db();
+  return d ? createAdmissionStore(d) : memAdmissionStore();
 }
 
 /** Build #8: the notification outbox store (DB-backed or in-memory dev parity). */
