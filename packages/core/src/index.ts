@@ -14,6 +14,7 @@ export * from "./onboarding.js";
 export * from "./admission.js";
 export * from "./adminAdmission.js";
 export * from "./quality.js";
+export * from "./qualityScoring.js";
 export * from "./session.js";
 export * from "./notification.js";
 export * from "./notificationService.js";
