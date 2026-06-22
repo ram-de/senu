@@ -105,3 +105,19 @@ export async function handleCreateStudy(
   const study = await repo.createStudy(toCreateStudyInput(parsed.data));
   return { status: 200, body: { ok: true, study } };
 }
+
+/**
+ * JSON-serialize a study-create response body that may carry `bigint` fields.
+ * The study row stores `pricePaise`/`bonusPaise` as bigint (A3), and both
+ * `Response.json` and `JSON.stringify` THROW on a BigInt ("Do not know how to
+ * serialize a BigInt"). Because the insert runs BEFORE the response is built,
+ * that throw 500s the create AFTER the row already landed — so the operator
+ * sees a failure and retries into silent duplicates. We serialize bigints as
+ * exact decimal STRINGS (never a lossy float — A3); the only consumer (the New
+ * Study form) reads `study.id`, so the string paise are inert on the wire.
+ */
+export function bigintSafeStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, v) =>
+    typeof v === "bigint" ? v.toString() : v,
+  );
+}

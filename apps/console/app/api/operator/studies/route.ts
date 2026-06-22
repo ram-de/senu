@@ -2,7 +2,7 @@ import { enqueueNewStudyAlerts } from "@senu/core";
 import { createDb, createNotificationStore, seedDemo } from "@senu/db";
 import { requireOperatorApi } from "../../../../lib/auth";
 import { operatorRepo } from "../../../../lib/stores";
-import { handleCreateStudy } from "./handler.js";
+import { bigintSafeStringify, handleCreateStudy } from "./handler.js";
 
 // Operator study-create API (build #5). POST a study form → inserts the study
 // (+ ensures the shared Phase-1 ledger accounts exist, idempotently). Operator-
@@ -40,7 +40,14 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  return Response.json(body, { status });
+  // `body.study` carries bigint paise (`pricePaise`/`bonusPaise`); both
+  // `Response.json` and `JSON.stringify` throw on a BigInt. Serialize via the
+  // bigint-safe stringifier so a successful insert never 500s on the way back
+  // (the old throw 500'd post-insert → the operator retried into duplicates).
+  return new Response(bigintSafeStringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 /** Idempotently ensure the Phase-1 ledger accounts (+ demo study) exist. */
