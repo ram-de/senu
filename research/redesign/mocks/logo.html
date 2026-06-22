@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Senu — logo</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body{ padding:0 }
+  .wrap{ max-width:980px; margin:0 auto; padding:56px 24px 100px }
+  h1{ font-family:var(--en); font-weight:800; font-size:34px; color:var(--gold-hot) }
+  .lead{ color:var(--ink-soft); font-size:15px; line-height:1.6; max-width:680px; margin-top:12px }
+  .lead b{ color:var(--gold-hot) }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:20px; margin-top:34px }
+  .card{ border-radius:20px; padding:30px; display:flex; flex-direction:column; align-items:center; gap:16px; min-height:220px; justify-content:center; position:relative; overflow:hidden }
+  .card .cap{ position:absolute; top:14px; left:16px; font-family:var(--mono); font-size:9px; letter-spacing:1.5px; text-transform:uppercase; opacity:.5 }
+  .onlight{ background:var(--rice); color:#2a0716 } .onlight .cap{ color:#7a1f2b }
+  .ondark{ background:radial-gradient(120% 100% at 30% 0%,#54102a,#1a0610); color:var(--bone) }
+  .onmaroon{ background:#7A1F2B; color:#fff }
+
+  /* wordmark */
+  .word{ display:inline-flex; align-items:center; font-family:var(--en); font-weight:800; font-size:46px; letter-spacing:-1px }
+  .word .dot{ width:.46em; height:.46em; margin:0 .04em; border-radius:50%; position:relative; top:.04em;
+    background:radial-gradient(circle at 36% 30%,#FFD24A,#FFB000 50%,#C77A00); box-shadow:0 1px 0 rgba(255,241,194,.8) inset, 0 4px 10px -2px rgba(255,176,0,.5) }
+  .onlight .word .dot{ background:radial-gradient(circle at 36% 30%,#9a2b3d,#7A1F2B 60%,#4f1019); box-shadow:0 1px 0 rgba(255,255,255,.25) inset }
+  .word.mono .dot{ background:currentColor; box-shadow:none }
+  .word.small{ font-size:30px } .word.tiny{ font-size:22px }
+  .icon{ width:96px; height:96px } .icon.sm{ width:54px; height:54px }
+  .approw{ display:flex; gap:18px; align-items:center }
+  .appicon{ width:88px; height:88px; border-radius:22px; background:#7A1F2B; display:grid; place-items:center; box-shadow:0 16px 30px -12px rgba(0,0,0,.6) }
+  .appicon.sq{ border-radius:0 } .appicon.round{ border-radius:50% }
+  .note{ font-family:var(--en); font-size:12px; color:var(--ink-soft); text-align:center; line-height:1.5 }
+  .swatches{ display:flex; gap:10px; margin-top:8px; flex-wrap:wrap }
+  .sw{ display:flex; flex-direction:column; gap:6px; align-items:center; font-family:var(--mono); font-size:9px; color:var(--ink-soft) }
+  .sw i{ width:54px; height:54px; border-radius:12px; display:block }
+</style></head>
+<body>
+<div class="wrap">
+  <h1>Senu — logo</h1>
+  <p class="lead">The product name stays <b>Senu</b>. The mark is a <b>struck coin</b> — Sidira's six-blade camera-aperture re-cut as a minted coin (the lab becomes currency). The <b>"•" in "Se•nu" is that coin in miniature</b> — the brand atom: a friendly dot to a student, an aperture to a researcher. "The Seal / முத்திரை" is the design <i>concept</i>, not the name.</p>
+
+  <div class="grid">
+    <div class="card ondark"><div class="cap">Primary mark</div>
+      <object class="icon" type="image/svg+xml" data="logo.svg"></object>
+    </div>
+    <div class="card onlight"><div class="cap">Wordmark · light</div>
+      <div class="word">Se<span class="dot"></span>nu</div>
+    </div>
+    <div class="card ondark"><div class="cap">Wordmark · dark</div>
+      <div class="word">Se<span class="dot"></span>nu</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card onmaroon"><div class="cap">Lockup · mark + word</div>
+      <div style="display:flex;align-items:center;gap:14px">
+        <object class="icon sm" type="image/svg+xml" data="logo.svg"></object>
+        <div class="word small" style="color:#fff">Se<span class="dot" style="background:radial-gradient(circle at 36% 30%,#FFD24A,#FFB000 55%,#C77A00)"></span>nu</div>
+      </div>
+    </div>
+    <div class="card onlight"><div class="cap">App icon</div>
+      <div class="approw">
+        <div class="appicon round"><object style="width:56px;height:56px" type="image/svg+xml" data="logo.svg"></object></div>
+        <div class="appicon"><object style="width:56px;height:56px" type="image/svg+xml" data="logo.svg"></object></div>
+      </div>
+      <div class="note">Home-screen / favicon</div>
+    </div>
+    <div class="card ondark"><div class="cap">Monochrome / knockout</div>
+      <div class="word mono" style="color:var(--gold-hot)">Se<span class="dot"></span>nu</div>
+      <div class="word mono tiny" style="color:var(--bone)">Se<span class="dot"></span>nu</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card onlight"><div class="cap">Tamil lockup (by choice)</div>
+      <div class="word" style="font-family:var(--ta);font-weight:700">செ<span class="dot"></span>நு</div>
+      <div class="note">Shown only in Tamil mode / bilingual brand surfaces.</div>
+    </div>
+    <div class="card ondark" style="align-items:flex-start"><div class="cap">Brand atoms</div>
+      <div class="swatches" style="margin-top:18px">
+        <div class="sw"><i style="background:#7A1F2B"></i>Maroon<br>#7A1F2B</div>
+        <div class="sw"><i style="background:linear-gradient(180deg,#FFD24A,#FFB000)"></i>Marigold<br>#FFB000</div>
+        <div class="sw"><i style="background:#16A34A"></i>Green<br>landed ₹</div>
+        <div class="sw"><i style="background:#2F7DF6"></i>Verified<br>blue</div>
+      </div>
+    </div>
+    <div class="card onmaroon"><div class="cap">Clearspace / min size</div>
+      <object class="icon sm" type="image/svg+xml" data="logo.svg"></object>
+      <div class="note" style="color:rgba(255,255,255,.7)">Clearspace = ½ the coin diameter. Never below 24px; never recolor the aperture seams.</div>
+    </div>
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,36 @@
+<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Senu mark">
+  <defs>
+    <radialGradient id="face" cx="38%" cy="32%" r="80%">
+      <stop offset="0%" stop-color="#9a2b3d"/>
+      <stop offset="55%" stop-color="#7A1F2B"/>
+      <stop offset="100%" stop-color="#4f1019"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF1C2"/>
+      <stop offset="30%" stop-color="#FFB000"/>
+      <stop offset="100%" stop-color="#C77A00"/>
+    </linearGradient>
+  </defs>
+
+  <!-- struck rim (marigold light catching the coin edge) -->
+  <circle cx="60" cy="60" r="56" fill="url(#edge)"/>
+  <circle cx="60" cy="60" r="53" fill="url(#face)"/>
+
+  <!-- six-blade aperture re-cut as a coin: seams radiating from a hex coin-face -->
+  <g stroke="#4f1019" stroke-width="3" stroke-linecap="round" opacity="0.9">
+    <line x1="60" y1="34" x2="60" y2="11"/>
+    <line x1="82.5" y1="47" x2="102.6" y2="35"/>
+    <line x1="82.5" y1="73" x2="102.6" y2="85"/>
+    <line x1="60" y1="86" x2="60" y2="109"/>
+    <line x1="37.5" y1="73" x2="17.4" y2="85"/>
+    <line x1="37.5" y1="47" x2="17.4" y2="35"/>
+  </g>
+  <!-- the coin face (the aperture center = the "•" brand atom) -->
+  <polygon points="60,34 82.5,47 82.5,73 60,86 37.5,73 37.5,47"
+           fill="#8c2436" stroke="#FFB000" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="9" fill="#FFB000"/>
+  <circle cx="60" cy="60" r="9" fill="none" stroke="#FFF1C2" stroke-width="1" opacity=".8"/>
+
+  <!-- specular strike highlight, upper-left -->
+  <path d="M28 40 A40 40 0 0 1 60 16" fill="none" stroke="#FFF1C2" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+</svg>
