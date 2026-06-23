@@ -228,3 +228,8 @@ the Senu envelope, and it is gated behind the written Sidira–Senu data agreeme
 
 > Open item before a real run: agree the BenchmarkCase target schema + which
 > `behavior` fields are the predicted-vs-actual outcomes Sidira calibrates on.
+
+The full draft of this adapter — grounded in Sidira's actual `BenchmarkCase`
+(`capability` / `hypothesis` / `ground_truth`), with the per-arm "arm
+dictionary" metadata, the metric-routing constraint, skip rules, and the open
+sign-off decisions — lives in **`docs/SIDIRA_BENCHMARKCASE_ADAPTER.md`**.
