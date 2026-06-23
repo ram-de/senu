@@ -6,6 +6,7 @@ import { StatusPill } from "../../../components/StatusPill";
 import { StudyLockActions } from "../../../components/StudyLockActions";
 import { StudyEditActions } from "../../../components/StudyEditActions";
 import { ExportControls } from "../../../components/ExportControls";
+import { getBehaviorSchema } from "@senu/core";
 import { rupees } from "../../../lib/format";
 
 // Per-study detail + stats (build #5): completions count, payouts by state,
@@ -63,7 +64,10 @@ export default async function StudyDetailPage({
               bound to the study (else the endpoint 409s). */}
           <ExportControls
             studyId={study.id}
-            hasBehaviorSchema={Boolean(study.behaviorSchemaId)}
+            hasBehaviorSchema={Boolean(
+              study.behaviorSchemaId &&
+                getBehaviorSchema(study.behaviorSchemaId),
+            )}
           />
           <a href="/studies" className="btn">
             ← Studies
