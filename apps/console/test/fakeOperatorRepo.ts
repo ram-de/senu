@@ -1,6 +1,7 @@
 import type {
   CompletionRow,
   CreateStudyInput,
+  DeleteStudyResult,
   FraudFlagRow,
   LedgerBookBalance,
   MoneyView,
@@ -9,8 +10,11 @@ import type {
   PayoutsByState,
   StudyListRow,
   StudyStats,
+  UpdateStudyPatch,
+  UpdateStudyResult,
   WithheldBonusRow,
 } from "@senu/db";
+import { resolveStudyUpdate } from "@senu/db";
 import type { FraudKind, LedgerBook, PayoutLeg, PayoutState } from "@senu/core";
 
 /**
@@ -129,6 +133,7 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
         mode: input.mode,
         taskUrl: input.taskUrl,
         pricePaise: input.pricePaise,
+        bonusPaise: input.bonusPaise,
         armField: input.armField,
         armValues: input.armValues,
         minTimeS: input.minTimeS,
@@ -148,6 +153,36 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
       if (!study) return null;
       study.lockedAt = locked ? new Date() : null;
       return study;
+    },
+    async updateStudy(
+      studyId,
+      patch: UpdateStudyPatch,
+    ): Promise<UpdateStudyResult | null> {
+      const study = state.studies.find((s) => s.id === studyId);
+      if (!study) return null;
+      const completedCount = state.completions.filter(
+        (c) => c.studyId === studyId,
+      ).length;
+      // The SAME pure integrity gate the Drizzle repo runs.
+      const resolved = resolveStudyUpdate(study, patch, completedCount);
+      if (!resolved.ok) return { ok: false, reason: resolved.reason };
+      Object.assign(study, resolved.set);
+      return { ok: true, study };
+    },
+    async deleteStudyIfEmpty(studyId): Promise<DeleteStudyResult | null> {
+      const study = state.studies.find((s) => s.id === studyId);
+      if (!study) return null;
+      const completedCount = state.completions.filter(
+        (c) => c.studyId === studyId,
+      ).length;
+      if (completedCount > 0) return { ok: false, reason: "has_completions" };
+      // Mirror the repo's child cleanup: a 0-completion study may hold live
+      // attempts (the fake tracks those) — drop them with the study.
+      state.liveAttempts = state.liveAttempts.filter(
+        (a) => a.studyId !== studyId,
+      );
+      state.studies = state.studies.filter((s) => s.id !== studyId);
+      return { ok: true };
     },
     async getStudyStats(studyId): Promise<StudyStats> {
       const completions = state.completions.filter(

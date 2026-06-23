@@ -27,7 +27,14 @@ const fakeStore = {
       token: string;
       expiresAt: Date;
     }): Promise<
-      | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+      | {
+          ok: true;
+          id: string;
+          token: string;
+          expiresAt: Date;
+          reused: boolean;
+          taskUrl: string;
+        }
       | { ok: false; reason: "study_full" }
     > => ({
       ok: true,
@@ -35,6 +42,7 @@ const fakeStore = {
       token: input.token,
       expiresAt: input.expiresAt,
       reused: false,
+      taskUrl: "https://decisionlab.click/x",
     }),
   ),
   getAttemptStatus: vi.fn(),
@@ -77,6 +85,7 @@ beforeEach(() => {
       token: input.token,
       expiresAt: input.expiresAt,
       reused: false,
+      taskUrl: "https://decisionlab.click/x",
     }),
   );
   fakeStore.listAvailableStudies.mockResolvedValue([]);

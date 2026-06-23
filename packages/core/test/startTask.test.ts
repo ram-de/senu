@@ -47,7 +47,17 @@ function fakeTaskStore(opts: {
    * finds an existing live attempt and returns it instead of a new slot.
    */
   reserveReuse?: LiveAttempt | null;
+  /**
+   * The task URL the reservation lock reads — simulates a frozen-field edit that
+   * committed AFTER `getStudyForStart`'s pre-lock read but BEFORE the lock, so
+   * the launch URL must reflect THIS, not `study.taskUrl`. Defaults to the
+   * study's URL (no edit raced the start).
+   */
+  lockedTaskUrl?: string;
 }): { store: TaskStore; created: FakeAttempt[] } {
+  const DEFAULT_TASK_URL = "https://decisionlab.click/split-the-loot";
+  const lockedTaskUrl = () =>
+    opts.lockedTaskUrl ?? opts.study?.taskUrl ?? DEFAULT_TASK_URL;
   const created: FakeAttempt[] = [];
   let seq = 0;
   const store: TaskStore = {
@@ -79,6 +89,7 @@ function fakeTaskStore(opts: {
           token: opts.reserveReuse.token,
           expiresAt: opts.reserveReuse.expiresAt,
           reused: true,
+          taskUrl: lockedTaskUrl(),
         };
       }
       // Mirror the real atomic reservation: a capped study is full when
@@ -99,6 +110,7 @@ function fakeTaskStore(opts: {
         token: input.token,
         expiresAt: input.expiresAt,
         reused: false,
+        taskUrl: lockedTaskUrl(),
       };
     },
   };
@@ -134,6 +146,29 @@ describe("startTask — token issuance", () => {
     // Launch URL carries the token + a senulabs.ai/complete redirect.
     expect(res.launchUrl).toContain("participant_id=" + res.token);
     expect(res.launchUrl).toContain("senulabs.ai%2Fcomplete");
+  });
+
+  it("builds the launch URL from the task URL read UNDER the reservation lock", async () => {
+    const now = new Date("2026-06-21T09:00:00Z");
+    // A frozen-field edit changed the task URL AFTER getStudyForStart's pre-lock
+    // read but BEFORE the reservation lock; reserveAttempt reads the NEW url
+    // under the lock, so the launch URL must use it — never the stale pre-lock
+    // `study.taskUrl`.
+    const { store } = fakeTaskStore({
+      study: STUDY, // pre-lock read → old url (split-the-loot)
+      lockedTaskUrl: "https://decisionlab.click/edited-after-prelock",
+    });
+
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1", now: () => now, ttlMs: 7200_000 },
+      store,
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.taskUrl).toBe("https://decisionlab.click/edited-after-prelock");
+    expect(res.launchUrl).toContain("decisionlab.click/edited-after-prelock");
+    expect(res.launchUrl).not.toContain("split-the-loot");
   });
 
   it("refuses to start a study that doesn't exist (404 reason)", async () => {

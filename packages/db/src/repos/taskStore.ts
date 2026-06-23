@@ -102,98 +102,90 @@ export function createTaskStore(
         input.now.getTime() - RESERVATION_GRACE_MS,
       );
 
-      // Uncapped: no budget check — insert unconditionally (pre-cap behaviour).
-      // (Same-participant concurrent double-issue is possible but benign with no
-      // cap — the dup-completion guard still prevents double pay; startTask's
-      // pre-check handles the common sequential re-open.)
-      if (input.targetCompletions === null) {
-        const [row] = await db
-          .insert(attempts)
-          .values({
-            participantId: input.participantId,
-            studyId: input.studyId,
-            token: input.token,
-            arm: input.arm,
-            status: "issued",
-            expiresAt: input.expiresAt,
-          })
-          .returning({ id: attempts.id });
-        if (!row) throw new Error("failed to insert attempt");
-        return {
-          ok: true,
-          id: row.id,
-          token: input.token,
-          expiresAt: input.expiresAt,
-          reused: false,
-        };
-      }
-
-      // Capped: count-and-insert ATOMICALLY. Lock the study row `FOR UPDATE` so
-      // concurrent starts serialize on it — two students at slot N-1 can never
-      // both reserve the Nth+1 slot (race-safe; also closes the #11 reuse race).
-      // FULL when `completed + live-issued >= target`, where live-issued =
-      // `issued` attempts past `graceCutoff` (so a just-expired attempt whose
-      // completion is mid-commit still counts; truly-abandoned tokens free their
-      // slot `grace` after expiry).
-      const target = input.targetCompletions;
+      // ONE `FOR UPDATE` txn over the study row is the whole concurrency story:
+      // the launch URL, the budget cap, and the count-and-insert are all read &
+      // enforced against the study AS IT IS NOW — never a stale pre-lock value.
+      // That same exclusive lock serializes against (a) `updateStudy`'s edit lock
+      // — a frozen-field/cap edit either commits before this read (we see the new
+      // terms) or waits behind it (frozen while in flight) — and (b) concurrent
+      // reservations on this study, so a cap can never be oversold. `input.
+      // targetCompletions` is only the caller's PRE-lock hint; the authoritative
+      // cap is `locked.targetCompletions`, read here. Uncapped studies pay a
+      // small serialization cost for this guarantee — negligible at our scale,
+      // and the price of a race-free edit/issue contract.
       return db.transaction(async (tx) => {
-        // Lock the study row; serializes concurrent reservations on this study.
-        await tx
-          .select({ id: studies.id })
+        const [locked] = await tx
+          .select({
+            taskUrl: studies.taskUrl,
+            targetCompletions: studies.targetCompletions,
+          })
           .from(studies)
           .where(eq(studies.id, input.studyId))
           .for("update");
+        if (!locked) throw new Error("study vanished during reservation");
+        const target = locked.targetCompletions;
 
-        // Same-participant reuse UNDER the lock: if this participant already has
-        // a live (issued + unexpired by strict `now`) attempt for this study,
-        // return it instead of burning a second slot (codex P1).
-        const [existing] = await tx
-          .select({
-            id: attempts.id,
-            token: attempts.token,
-            expiresAt: attempts.expiresAt,
-          })
-          .from(attempts)
-          .where(
-            and(
-              eq(attempts.participantId, input.participantId),
-              eq(attempts.studyId, input.studyId),
-              eq(attempts.status, "issued"),
-              gt(attempts.expiresAt, input.now),
-            ),
-          )
-          .orderBy(desc(attempts.issuedAt))
-          .limit(1);
-        if (existing) {
-          return {
-            ok: true as const,
-            id: existing.id,
-            token: existing.token,
-            expiresAt: existing.expiresAt,
-            reused: true,
-          };
-        }
+        // Capped studies only: same-participant reuse + budget enforcement.
+        // (Uncapped inserts unconditionally — same-participant double-issue is
+        // benign with no cap; the dup-completion guard prevents double pay and
+        // startTask's pre-check handles the common sequential re-open.)
+        if (target !== null) {
+          // Same-participant reuse UNDER the lock: if this participant already
+          // has a live (issued + unexpired by strict `now`) attempt, return it
+          // instead of burning a second slot (codex P1, #11).
+          const [existing] = await tx
+            .select({
+              id: attempts.id,
+              token: attempts.token,
+              expiresAt: attempts.expiresAt,
+            })
+            .from(attempts)
+            .where(
+              and(
+                eq(attempts.participantId, input.participantId),
+                eq(attempts.studyId, input.studyId),
+                eq(attempts.status, "issued"),
+                gt(attempts.expiresAt, input.now),
+              ),
+            )
+            .orderBy(desc(attempts.issuedAt))
+            .limit(1);
+          if (existing) {
+            return {
+              ok: true as const,
+              id: existing.id,
+              token: existing.token,
+              expiresAt: existing.expiresAt,
+              reused: true,
+              taskUrl: locked.taskUrl,
+            };
+          }
 
-        const [completedRow] = await tx
-          .select({ value: sql<number>`count(*)::int` })
-          .from(completions)
-          .where(eq(completions.studyId, input.studyId));
-        const completedCount = completedRow?.value ?? 0;
+          // FULL when `completed + live-issued >= target`, where live-issued =
+          // `issued` attempts past `graceCutoff` (a just-expired attempt whose
+          // completion is mid-commit still holds its slot; truly-abandoned
+          // tokens free their slot `grace` after expiry).
+          const [completedRow] = await tx
+            .select({ value: sql<number>`count(*)::int` })
+            .from(completions)
+            .where(eq(completions.studyId, input.studyId));
+          const completedCount = completedRow?.value ?? 0;
 
-        const [liveRow] = await tx
-          .select({ value: sql<number>`count(*)::int` })
-          .from(attempts)
-          .where(
-            and(
-              eq(attempts.studyId, input.studyId),
-              eq(attempts.status, "issued"),
-              gt(attempts.expiresAt, graceCutoff),
-            ),
-          );
-        const liveIssuedCount = liveRow?.value ?? 0;
+          const [liveRow] = await tx
+            .select({ value: sql<number>`count(*)::int` })
+            .from(attempts)
+            .where(
+              and(
+                eq(attempts.studyId, input.studyId),
+                eq(attempts.status, "issued"),
+                gt(attempts.expiresAt, graceCutoff),
+              ),
+            );
+          const liveIssuedCount = liveRow?.value ?? 0;
 
-        if (completedCount + liveIssuedCount >= target) {
-          return { ok: false, reason: "study_full" as const };
+          if (completedCount + liveIssuedCount >= target) {
+            return { ok: false, reason: "study_full" as const };
+          }
         }
 
         const [row] = await tx
@@ -214,6 +206,7 @@ export function createTaskStore(
           token: input.token,
           expiresAt: input.expiresAt,
           reused: false,
+          taskUrl: locked.taskUrl,
         };
       });
     },
