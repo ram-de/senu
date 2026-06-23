@@ -981,6 +981,54 @@ input.input::placeholder { color: #a39a8d; }
 .tape-row.bonus-row + .tape-row { border-top: 1px solid var(--senu-hairline); }
 .tape-row.bonus-row .meta .t { color: var(--senu-ink-muted); font-weight: 500; }
 
+/* profile (read-only standing record) — quiet ink-on-surface; NO payout-green
+   (no confirmed money here, §9) and no reward marigold (§2). */
+.profile-card {
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-card);
+  padding: 4px 16px;
+}
+.profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--senu-hairline);
+}
+.profile-row:last-child { border-bottom: none; }
+.profile-row .k {
+  font-size: 13px;
+  color: var(--senu-ink-muted);
+  font-weight: 500;
+  flex: 0 0 auto;
+}
+.profile-row .v {
+  font-size: 14px;
+  color: var(--senu-ink);
+  font-weight: 500;
+  text-align: right;
+  line-height: 1.35;
+}
+.profile-row .v.is-empty { color: var(--senu-ink-muted); font-weight: 400; }
+/* a quiet status badge — sunk surface + ink. Never payout-green; the "on"/admitted
+   states use the maroon brand tint, NOT green (money is sacred to green, §9). */
+.profile-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--senu-r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--senu-surface-sunk);
+  color: var(--senu-ink-muted);
+}
+.profile-badge.is-on,
+.profile-badge.is-waitlisted {
+  background: rgba(122, 31, 43, 0.08);
+  color: var(--senu-primary);
+}
+
 /* persistent balance bar — confirmed money only, so payout-green is honest here */
 .balance-bar {
   display: flex;
