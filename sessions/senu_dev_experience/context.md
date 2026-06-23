@@ -192,6 +192,20 @@ preparing in a separate agent terminal.
         real-title + no-fabricated-VPA/UTR, reduced-motion rule); tsc clean. Verified by me
         (refuse-list grep, honesty grep, green-gating audit, no-logic-removed diff). NEXT = PR6
         Passbook + Verified-Human credential (EarningsScreen, mock 05) — the FINAL screen.
+   - **PR6 — Verified-Human Passbook (FINAL screen): SHIPPED (PR #80, codex-clean after 3 rounds).**
+        Enriched `EarningsScreen` to mock 05: a Verified-Human credential card (initials seal + REAL
+        name + verified-blue "Verified Human · since <date>"), a "Total · all paid to your UPI" block,
+        per-row real UTRs on landed rows, and a colour legend. Plumbed `name` into EarningsScreen;
+        fetched `/api/profile` (same `createdAt` ProfileScreen uses) for the REAL member-since — OMITTED
+        if it doesn't load (guarded try/catch + alive flag), never fabricated. §9: pride "earned" figure
+        = totalEarned in INK (earned≠landed); "paid to UPI" = totalConfirmed in payout-green; credential
+        = verified-blue. I CAUGHT a §5 infinite-loop scan sheen → one-shot sweep on open. codex found
+        THREE real honesty bugs in the money UI, all fixed + regression-tested: (1) released base rows
+        (created/processing) were mislabeled "quality review" → now "on its way"; only genuinely-held →
+        "quality review"; (2) confirmed BONUS rows never showed their `utr` (legend promised one) → now
+        surface `e.bonus.utr` (added to the client type); (3) pride sentence rendered dangling "earned ."
+        when /api/earnings unloaded → `?? "₹0"` fallback. 67 pwa tests; tsc clean; tsconfig/next-env
+        untouched. ★ ALL 6 SCREENS SHIPPED — the full "The Seal" redesign is live on main (PRs #75–#80).
    - **LOCAL PREVIEW (2026-06-22):** founder asked to see it; started `pnpm --filter @senu/pwa dev`
         from the MAIN checkout (root has NO `dev` script — must target the package). Port 3000 was
         held by an unknown process → Next auto-picked **:3003**. Serving PR1–PR3 (PR4 lands after

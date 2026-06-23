@@ -208,14 +208,22 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
       expect(screen.getAllByTestId("tape-row").length).toBe(2),
     );
     const rows = screen.getAllByTestId("tape-row");
-    // Paid row: amount NOT muted (payout-green class, no `pending`).
+    // Paid row: amount NOT muted (payout-green class, no `pending`) AND surfaces
+    // its REAL UTR + "landed" tag (PR6 mock 05 row meta, §9 verifiability).
     const paidAmt = rows[0]!.querySelector(".amt")!;
     expect(paidAmt.className).not.toContain("pending");
-    // In-flight row: amount muted + "on its way", seal pending (NOT green, §9).
+    expect(rows[0]!.textContent).toContain("UTR1");
+    expect(rows[0]!.textContent).toContain("landed");
+    // In-flight row: amount muted, seal pending (NOT green, §9), no fabricated
+    // UTR. payoutState "created" = RELEASED + settling → honest "on its way",
+    // NOT "quality review" (that copy is reserved for genuinely held rows).
     const pendingAmt = rows[1]!.querySelector(".amt")!;
     expect(pendingAmt.className).toContain("pending");
     expect(rows[1]!.querySelector(".tape-seal")!.className).toContain("pending");
     expect(rows[1]!.textContent).toContain("on its way");
+    expect(rows[1]!.textContent).not.toContain("quality review");
+    // The in-flight row carries NO UTR (none exists yet) — never invented.
+    expect(rows[1]!.textContent).not.toContain("UTR");
   });
 
   it("renders a HELD bonus honestly: shown as effort bonus, ink (never green), 'pending review' (§9)", async () => {
@@ -228,6 +236,219 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
     expect(bonusRow.textContent).toContain("₹20.00");
     expect(bonusRow.textContent).toContain("Effort bonus");
     expect(bonusRow.textContent).toContain("pending review");
+  });
+});
+
+describe("TaskApp — passbook status honesty (codex P2 regressions)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({ ok: true, tasks: [] });
+        }
+        return jsonResponse({
+          ok: true,
+          totalEarnedFormatted: "₹110.00",
+          totalConfirmedFormatted: "₹75.00",
+          entries: [
+            {
+              // Base PAID with a settled bonus that ALSO carries its own UTR —
+              // the confirmed bonus row must surface that UTR so the legend's
+              // "confirmed rows carry a UTR" promise holds for the bonus leg.
+              completionId: "c1",
+              studyTitle: "Fair-split game",
+              amountFormatted: "₹55.00",
+              verifiedAt: new Date().toISOString(),
+              payoutState: "paid",
+              confirmed: true,
+              utr: "BASE4421",
+              bonus: {
+                amountFormatted: "₹15.00",
+                payoutState: "paid",
+                confirmed: true,
+                held: false,
+                utr: "BONUS8830",
+              },
+            },
+            {
+              // Base genuinely HELD for review → "quality review" (NOT "on its
+              // way"); that copy is reserved for truly-held rows.
+              completionId: "c2",
+              studyTitle: "Open-text",
+              amountFormatted: "₹28.00",
+              verifiedAt: new Date().toISOString(),
+              payoutState: "held",
+              confirmed: false,
+              utr: null,
+              bonus: null,
+            },
+          ],
+        });
+      }),
+    );
+  });
+
+  it("shows the confirmed bonus row's real UTR (legend honesty) and labels a held base row 'quality review' (not 'on its way')", async () => {
+    render(<TaskApp tr={tr} name="" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    // Confirmed bonus row surfaces its OWN UTR (the codex-flagged gap).
+    const bonusRow = await screen.findByTestId("tape-bonus-row");
+    expect(bonusRow.getAttribute("data-confirmed")).toBe("true");
+    expect(bonusRow.textContent).toContain("BONUS8830");
+    // The held base row reads "quality review", never "on its way".
+    const rows = screen.getAllByTestId("tape-row");
+    const heldRow = rows.find((r) => r.textContent?.includes("Open-text"))!;
+    expect(heldRow.textContent).toContain("quality review");
+    expect(heldRow.textContent).not.toContain("on its way");
+  });
+});
+
+describe("TaskApp — credential pride sentence with no earnings yet (codex P2)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({ ok: true, tasks: [] });
+        }
+        // /api/earnings + /api/profile both fail → earnings stays null.
+        return jsonResponse({ ok: false });
+      }),
+    );
+  });
+
+  it("falls back to ₹0 in the pride sentence instead of dangling copy when earnings haven't loaded", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const pride = await screen.findByTestId("cred-pride");
+    // The amount slot resolves to ₹0 — never a sentence ending in "earned ."
+    expect(pride.textContent).toContain("₹0");
+    expect(pride.textContent).not.toMatch(/earned\s*\.\s*$/);
+  });
+});
+
+describe("TaskApp — Verified-Human Passbook credential (PR6 mock 05, §9)", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({ ok: true, tasks: [] });
+        }
+        // The credential card fetches /api/profile for the REAL member-since.
+        if (url.startsWith("/api/profile")) {
+          return jsonResponse({
+            ok: true,
+            profile: {
+              college: null,
+              collegeType: null,
+              year: null,
+              city: null,
+              lang: null,
+              trustTier: null,
+              admissionStatus: "admitted",
+              alertsOptIn: false,
+              createdAt: "2026-03-14T00:00:00.000Z",
+            },
+          });
+        }
+        return jsonResponse({
+          ok: true,
+          // earned (incl. in-flight) ≠ confirmed/landed — the two figures differ,
+          // which is honest (§9). Earned is ink/maroon; paid is payout-green.
+          totalEarnedFormatted: "₹90.00",
+          totalConfirmedFormatted: "₹50.00",
+          entries: [
+            {
+              completionId: "c1",
+              studyTitle: "Mock Checkout",
+              amountFormatted: "₹50.00",
+              verifiedAt: new Date().toISOString(),
+              payoutState: "paid",
+              confirmed: true,
+              utr: "UTR-REAL-1",
+              bonus: null,
+            },
+          ],
+        });
+      }),
+    );
+  });
+
+  it("renders the credential card with the REAL name + initials (no invented identity)", async () => {
+    render(<TaskApp tr={tr} name="Karthik Raja" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const card = await screen.findByTestId("cred-card");
+    // The participant's REAL name, verbatim — never the mock placeholder.
+    expect(screen.getByTestId("cred-name").textContent).toBe("Karthik Raja");
+    expect(card.textContent).not.toContain("Priya Murugan");
+    // Initials derived from the real name (first + last word).
+    expect(card.querySelector(".cred-seal")!.textContent).toBe("KR");
+    // Verified-Human credential line present (verified-blue, the one correct blue).
+    expect(screen.getByTestId("cred-verified").textContent).toContain(
+      "Verified Human",
+    );
+  });
+
+  it("falls back gracefully on an empty name — no initials, no invented name", async () => {
+    render(<TaskApp tr={tr} name="" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const card = await screen.findByTestId("cred-card");
+    // No name node, no seal, and certainly no placeholder identity.
+    expect(card.querySelector(".cred-nm")).toBeNull();
+    expect(card.querySelector(".cred-seal")).toBeNull();
+    expect(card.textContent).not.toContain("Priya Murugan");
+    // Still a valid credential — "Verified Human" stands on its own.
+    expect(screen.getByTestId("cred-verified").textContent).toContain(
+      "Verified Human",
+    );
+  });
+
+  it("shows the REAL member-since date, never the 'Mar 2026' placeholder fabrication", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    // createdAt 2026-03-14 → "Mar 2026" by formatting REAL data (not a guess).
+    await waitFor(() =>
+      expect(screen.getByTestId("cred-verified").textContent).toContain(
+        "since Mar 2026",
+      ),
+    );
+  });
+
+  it("renders the pride EARNED figure in ink/maroon (.cred-earned), NEVER payout-green (§9)", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const earned = await screen.findByTestId("cred-earned");
+    // The EARNED figure = totalEarned (incl. in-flight), in the maroon class.
+    expect(earned.textContent).toBe("₹90.00");
+    expect(earned.className).toContain("cred-earned");
+    // It must NOT carry the payout-green class used for landed money.
+    expect(earned.className).not.toContain("amt");
+    expect(earned.className).not.toContain("payout");
+  });
+
+  it("total-paid block uses totalConfirmed (landed) in payout-green, distinct from earned (§9)", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const paid = await screen.findByTestId("passbook-paid");
+    // Landed money = totalConfirmed (₹50), NOT the earned ₹90 — figures differ.
+    expect(paid.querySelector(".v")!.textContent).toBe("₹50.00");
+    expect(paid.textContent).toContain("all paid to your UPI");
+  });
+
+  it("surfaces the REAL UTR on the confirmed row and shows the colour legend", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
+    const row = (await screen.findAllByTestId("tape-row"))[0]!;
+    // The confirmed row carries its REAL UTR (verifiable), tagged "landed".
+    expect(row.textContent).toContain("UTR-REAL-1");
+    expect(row.textContent).toContain("landed");
+    // The legend explains the colour code truthfully.
+    const legend = screen.getByTestId("passbook-legend");
+    expect(legend.textContent).toContain("Green = landed");
+    expect(legend.textContent).toContain("in review");
+    expect(legend.textContent).toContain("UTR you can check yourself");
   });
 });
 

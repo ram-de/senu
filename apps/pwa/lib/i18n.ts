@@ -191,6 +191,25 @@ const en: Dict = {
   earnings_bonus: "Effort bonus",
   earnings_bonus_held: "pending review",
   earnings_bonus_on_its_way: "bonus on its way",
+  // PR6: Verified-Human Passbook (the pride screen). The credential card +
+  // total block + per-row UTR + the colour legend.
+  earnings_verified_human: "Verified Human",
+  // "since" is appended only when a REAL member-since date is available (§9 honesty).
+  earnings_since: "since",
+  // Pride sentence — the {amt} is the total EARNED (incl. in-flight), shown in
+  // ink/maroon, NOT payout-green (earned ≠ landed, §9). Bilingual on screen.
+  earnings_pride: "Your verified human judgment has earned {amt}.",
+  earnings_pride_ta: "உன் உண்மையான மனித முடிவுகள் {amt} சம்பாதிச்சிருக்கு.",
+  // Total block — ONLY money that actually landed in the bank (payout-green, §9).
+  earnings_total_paid: "Total · all paid to your UPI",
+  // Passbook section header + per-row meta. "landed" tags a confirmed row that
+  // carries a real UTR; "quality review" tags a pending row (no UTR yet).
+  earnings_passbook: "Passbook",
+  earnings_row_landed: "landed",
+  earnings_row_review: "quality review",
+  earnings_row_utr: "UTR",
+  // Colour legend — phrased truthfully: only CONFIRMED rows carry a UTR.
+  earnings_legend: "Green = landed in your bank. Gold = in review. Confirmed rows carry a UTR you can check yourself.",
   // profile (read-only standing record)
   profile_title: "Profile",
   profile_loading: "Loading your profile…",
@@ -382,6 +401,19 @@ const ta: Dict = {
   earnings_bonus: "முயற்சி போனஸ்",
   earnings_bonus_held: "பரிசீலனையில்",
   earnings_bonus_on_its_way: "போனஸ் வந்துகொண்டிருக்கிறது",
+  // PR6: Verified-Human Passbook (pride screen)
+  earnings_verified_human: "சரிபார்க்கப்பட்ட மனிதர்",
+  earnings_since: "முதல்",
+  earnings_pride: "உன் உண்மையான மனித முடிவுகள் {amt} சம்பாதிச்சிருக்கு.",
+  // The pride sentence's secondary line shows the EN copy beneath the TA primary.
+  earnings_pride_ta: "Your verified human judgment has earned {amt}.",
+  earnings_total_paid: "மொத்தம் · உன் UPI-க்கு செலுத்தியது",
+  earnings_passbook: "பாஸ்புக்",
+  earnings_row_landed: "வந்துசேர்ந்தது",
+  earnings_row_review: "தர பரிசீலனை",
+  earnings_row_utr: "UTR",
+  earnings_legend:
+    "பச்சை = உன் வங்கியில் வந்துசேர்ந்தது. தங்கம் = பரிசீலனையில். உறுதிசெய்த வரிசைகளில் நீயே சரிபார்க்கக்கூடிய UTR இருக்கும்.",
   // profile (read-only standing record)
   profile_title: "சுயவிவரம்",
   profile_loading: "உங்கள் சுயவிவரத்தை ஏற்றுகிறோம்…",
