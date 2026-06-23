@@ -452,6 +452,66 @@ describe("TaskApp — Verified-Human Passbook credential (PR6 mock 05, §9)", ()
   });
 });
 
+describe("TaskApp — Profile member-since never renders the epoch", () => {
+  // The memory store can surface a synthetic ordering-clock timestamp (≈ Unix
+  // epoch). The Profile screen must show "Not set", never "31 Dec 1969".
+  function stubProfile(createdAt: string) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({ ok: true, tasks: [] });
+        }
+        if (url.startsWith("/api/profile")) {
+          return jsonResponse({
+            ok: true,
+            profile: {
+              college: "PEC",
+              collegeType: "engineering",
+              year: 2,
+              city: "Chennai",
+              lang: "en",
+              trustTier: null,
+              admissionStatus: "admitted",
+              alertsOptIn: true,
+              createdAt,
+            },
+          });
+        }
+        return jsonResponse({ ok: true, entries: [] });
+      }),
+    );
+  }
+
+  function memberSinceValue(): string {
+    // The "Member since" row: find its label, read the sibling value cell.
+    const row = screen.getByText("Member since").closest(".profile-row")!;
+    return row.querySelector(".v")!.textContent ?? "";
+  }
+
+  it("shows 'Not set' (not 31 Dec 1969) when createdAt is the epoch", async () => {
+    stubProfile(new Date(1).toISOString()); // 1970-01-01T00:00:00.001Z
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /You/ }));
+    await screen.findByText("Member since");
+    const v = memberSinceValue();
+    expect(v).toBe("Not set");
+    expect(v).not.toContain("1969");
+    expect(v).not.toContain("1970");
+  });
+
+  it("shows the real formatted date for a plausible createdAt", async () => {
+    stubProfile("2026-03-14T00:00:00.000Z");
+    render(<TaskApp tr={tr} name="Karthik" />);
+    fireEvent.click(screen.getByRole("button", { name: /You/ }));
+    await screen.findByText("Member since");
+    const v = memberSinceValue();
+    expect(v).toContain("2026");
+    expect(v).toContain("Mar");
+    expect(v).not.toBe("Not set");
+  });
+});
+
 describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
   it("renders the Senu header, the secured iframe, and a calm reward reminder", () => {
     render(
