@@ -755,6 +755,17 @@ input.input::placeholder { color: #a39a8d; }
   letter-spacing: 0.08em;
   color: var(--senu-ink-muted);
 }
+/* Quiet escape hatch — a muted text link, never a CTA. Shown always so a task
+   that refuses to embed (blank viewport) still has a way out. */
+.runner-trouble {
+  display: block;
+  text-align: center;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--senu-ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 /* DEV-ONLY affordance — deliberately plain (dashed, muted), never a primary CTA,
    never payout-green. Only rendered in non-production builds. */
 .runner-dev-complete {
