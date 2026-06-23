@@ -18,7 +18,7 @@ It mirrors an adapter Sidira already ships: `UpworthyAdaptationResult`
 is the same pattern with a different source.
 
 ```
-senu.export.v1 rows  ──(this adapter)──►  { cases: BenchmarkCase[], skipped: SkippedPair[] }
+senu.export.v1 rows  ──(this adapter)──►  { cases: BenchmarkCase[], skipped: SenuSkip[] }
    one row per person                         one case per (study, metric)
 ```
 
@@ -107,6 +107,14 @@ scoredMetric:
 This is the only place a task's metric is defined — same single-source-of-truth
 discipline as the codebook.
 
+> **Two `metric_name` fields, do not conflate them.** `hypothesis.metric_name`
+> is the **closed routing literal** (`conversion | retention | ctr | visit`) that
+> drives Sidira's elicitation — fill it from `sidiraMetric`. `ground_truth.
+> metric_name` is a **free-form label** for the measured outcome (Sidira types it
+> as a plain string, default `"ctr"`) — fill it from `groundTruthName` (e.g.
+> `"accept_rate"`). The routed metric and the measured-outcome label are
+> deliberately different values.
+
 ## 7. The arm dictionary (the open contract item)
 
 To synthesize `capability` + `hypothesis`, Senu (or the data agreement) must
@@ -141,9 +149,24 @@ renderable case.
 
 ## 8. Skip rules (never silently drop)
 
-Mirror Sidira's `SkippedPair` (`control_index`, `treatment_index`, `reason`): a
-study that **can't** form a valid case is recorded as a skip with a reason, never
-omitted from the denominator. Skip reasons:
+A study that **can't** form a valid case is recorded as a skip with a reason,
+never omitted from the denominator — the same honesty discipline as Sidira's
+`SkippedPair`. But Sidira's `SkippedPair` is keyed by `control_index` /
+`treatment_index` because its source (Upworthy) is an already-**paired**
+dataset. This adapter aggregates rows into **one case per (study, metric)**, so
+there is no pair index to populate. The contract therefore defines its own
+**study-keyed** skip record:
+
+```jsonc
+SenuSkip {
+  "studyId": "study_7f3a",
+  "behaviorSchema": "split_the_loot.v1",
+  "metric": "accept_rate",   // omitted when the skip is pre-metric (no_scored_metric)
+  "reason": "no_arm_dictionary"
+}
+```
+
+Skip reasons:
 
 - `no_arm` — data-collection study (a panel, not an experiment).
 - `single_arm_after_suppression` — k-anonymity suppressed one arm's cell.
@@ -151,7 +174,7 @@ omitted from the denominator. Skip reasons:
 - `no_arm_dictionary` — §7 metadata missing for this study.
 - `metric_unroutable` — the scored metric maps to no registered Sidira metric.
 
-The adapter returns `{ cases: BenchmarkCase[], skipped: SkippedPair[] }`.
+The adapter returns `{ cases: BenchmarkCase[], skipped: SenuSkip[] }`.
 
 ## 9. Identity, provenance, versioning
 
@@ -191,6 +214,10 @@ The adapter returns `{ cases: BenchmarkCase[], skipped: SkippedPair[] }`.
   }
 }
 ```
+
+> Note the deliberate split (§6): `hypothesis.metric_name` is the **routed**
+> literal `"conversion"`; `ground_truth.metric_name` is the **measured-outcome
+> label** `"accept_rate"`. Same word, two fields, two values.
 
 Sidira runs `render_state_diff(capability, hypothesis)`, simulates arms A and B,
 predicts a lift, and scores it against `observed_lift = +0.13` — **did the sim
