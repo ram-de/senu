@@ -4,6 +4,7 @@ import { operatorRepo } from "../../../lib/stores";
 import { ConsoleShell } from "../../../components/ConsoleShell";
 import { StatusPill } from "../../../components/StatusPill";
 import { StudyLockActions } from "../../../components/StudyLockActions";
+import { StudyEditActions } from "../../../components/StudyEditActions";
 import { rupees } from "../../../lib/format";
 
 // Per-study detail + stats (build #5): completions count, payouts by state,
@@ -163,33 +164,32 @@ export default async function StudyDetailPage({
       )}
 
       <div className="section-label">Configuration</div>
-      <div className="t-wrap">
+      {/* Edit form + delete-if-empty (#68), integrity-gated on the live
+          completion count. With ≥1 completion the frozen inputs disable and the
+          cap goes raise-only; with 0 the study is fully editable AND deletable.
+          The hmac secret ref is read-only (never edited from the console). */}
+      <StudyEditActions
+        study={{
+          id: study.id,
+          name: study.name,
+          title: study.title,
+          mode: study.mode,
+          taskUrl: study.taskUrl,
+          pricePaise: study.pricePaise.toString(),
+          bonusPaise: study.bonusPaise.toString(),
+          armField: study.armField,
+          armValues: study.armValues,
+          minTimeS: study.minTimeS,
+          targetCompletions: study.targetCompletions,
+        }}
+        completions={stats.completions}
+        liveAttempts={stats.liveIssued}
+      />
+      <div className="t-wrap" style={{ marginTop: 12 }}>
         <table className="t">
           <tbody>
             <tr>
-              <th style={{ width: 180 }}>task URL</th>
-              <td>{study.taskUrl}</td>
-            </tr>
-            <tr>
-              <th>min time-on-task</th>
-              <td className="tnum">{study.minTimeS}s</td>
-            </tr>
-            <tr>
-              <th>target completions</th>
-              <td className="tnum">
-                {study.targetCompletions ?? "— (uncapped)"}
-              </td>
-            </tr>
-            <tr>
-              <th>arm field / values</th>
-              <td>
-                {study.mode === "experiment"
-                  ? `${study.armField ?? "—"} → ${(study.armValues ?? []).join(", ") || "—"}`
-                  : "— (data collection)"}
-              </td>
-            </tr>
-            <tr>
-              <th>hmac secret ref</th>
+              <th style={{ width: 180 }}>hmac secret ref</th>
               <td>{study.hmacSecretRef}</td>
             </tr>
           </tbody>

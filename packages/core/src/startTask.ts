@@ -103,7 +103,17 @@ export interface TaskStore {
      * counting live-issued, and uses `now` strictly for the reuse re-check. */
     now: Date;
   }): Promise<
-    | { ok: true; id: string; token: string; expiresAt: Date; reused: boolean }
+    | {
+        ok: true;
+        id: string;
+        token: string;
+        expiresAt: Date;
+        reused: boolean;
+        /** The study's task URL read UNDER the reservation lock — the launch URL
+         *  MUST be built from this, not a value read before the lock, so a
+         *  concurrent frozen-field edit can't yield a stale launch URL. */
+        taskUrl: string;
+      }
     | { ok: false; reason: "study_full" }
   >;
 }
@@ -249,17 +259,20 @@ export async function startTask(
 
   if (!reserved.ok) return { ok: false, reason: reserved.reason };
 
-  // Use the token/expiry the store actually persisted: on a concurrent
-  // same-participant race it may have returned an EXISTING live attempt
-  // (reused) rather than the freshly-minted token, so the launch URL must carry
-  // the persisted token — not `issued.token`, which was never written.
+  // Use the token/expiry AND task URL the store actually persisted under its
+  // reservation lock: on a concurrent same-participant race it may have returned
+  // an EXISTING live attempt (reused) rather than the freshly-minted token, so
+  // the launch URL must carry the persisted token — not `issued.token`, which
+  // was never written. And `reserved.taskUrl` is read under the lock, so a
+  // frozen-field edit racing this start can't produce a stale launch URL (the
+  // pre-lock `study.taskUrl` could be stale).
   return {
     ok: true,
     attemptId: reserved.id,
     token: reserved.token,
     expiresAt: reserved.expiresAt,
-    taskUrl: study.taskUrl,
-    launchUrl: buildLaunchUrl(study.taskUrl, reserved.token, completeBaseUrl),
+    taskUrl: reserved.taskUrl,
+    launchUrl: buildLaunchUrl(reserved.taskUrl, reserved.token, completeBaseUrl),
     reused: reserved.reused,
   };
 }

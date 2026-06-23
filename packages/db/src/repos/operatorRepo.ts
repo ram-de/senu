@@ -6,8 +6,11 @@ import {
   fraudFlags,
   ledgerAccounts,
   ledgerBalances,
+  notifications,
   payouts,
+  qualityObservations,
   studies,
+  studyTargetingSpecs,
 } from "../schema.js";
 import type {
   FraudKind,
@@ -16,6 +19,7 @@ import type {
   PayoutState,
   StudyMode,
 } from "@senu/core";
+import { RESERVATION_GRACE_MS } from "@senu/core";
 
 /**
  * Read-side repository for the internal operator console (build #5).
@@ -43,6 +47,8 @@ export interface StudyListRow {
   mode: StudyMode;
   taskUrl: string;
   pricePaise: bigint;
+  /** Effort-bonus in paise (build #7); 0 ⇒ base-only study. */
+  bonusPaise: bigint;
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
@@ -69,6 +75,80 @@ export interface CreateStudyInput {
   targetCompletions: number | null;
   hmacSecretRef: string;
 }
+
+// ---------------------------------------------------------------------------
+// Study EDIT / DELETE (#68) — the lifecycle's edit + delete-if-empty legs,
+// integrity-gated on whether ANY completion exists (pairs with the #66 lock).
+// ---------------------------------------------------------------------------
+
+/**
+ * A study EDIT patch (#68). Every field is optional — an edit touches only the
+ * keys present. The integrity gate (enforced SERVER-SIDE in `updateStudy`'s one
+ * transaction, keyed on the live completion count) decides which keys are
+ * allowed:
+ *
+ *  - 0 completions: every field below is editable.
+ *  - ≥1 completion: only `name`/`title` (cosmetic) and a RAISE of
+ *    `targetCompletions` are allowed; the FROZEN fields below would corrupt
+ *    collected data or break the money/consent promise, so a change to any of
+ *    them is REJECTED (`frozen_field`).
+ *
+ * There is no `description` column on `studies`, so the patch carries none.
+ */
+export interface UpdateStudyPatch {
+  // Cosmetic — always editable.
+  name?: string;
+  title?: string;
+  // RAISE-ONLY after ≥1 completion (may go null→N or up; never down, never
+  // below the completed count). Freely settable at 0 completions.
+  targetCompletions?: number | null;
+  // FROZEN after ≥1 completion (a change is rejected). Editable at 0.
+  mode?: StudyMode;
+  taskUrl?: string;
+  pricePaise?: bigint;
+  bonusPaise?: bigint;
+  armField?: string | null;
+  armValues?: string[] | null;
+  minTimeS?: number;
+}
+
+/** Why an `updateStudy` was rejected (a typed refusal, not a thrown error). */
+export type UpdateStudyRefusal =
+  /** A frozen field would change while ≥1 completion exists. */
+  | "frozen_field"
+  /** `targetCompletions` would drop below the current completed count (or be lowered). */
+  | "cap_below_completed"
+  /** The resulting study is an experiment without a valid arm contract
+   *  (non-empty `armField` + ≥2 `armValues`) — `verifyCompletion` would reject
+   *  every completion as `arm_invalid`. Mirrors the create-path requirement. */
+  | "invalid_arms";
+
+export type UpdateStudyResult =
+  | { ok: true; study: StudyListRow }
+  | { ok: false; reason: UpdateStudyRefusal };
+
+/** Why a `deleteStudyIfEmpty` was refused. */
+export type DeleteStudyRefusal = "has_completions";
+
+export type DeleteStudyResult =
+  | { ok: true }
+  | { ok: false; reason: DeleteStudyRefusal };
+
+/**
+ * The frozen study fields (#68): a change to any of these after ≥1 completion is
+ * rejected. They are exactly the fields that define collected data semantics
+ * (mode/arm contract, min-time gate) or a money/consent promise made to paid
+ * participants (price/bonus/task URL).
+ */
+export const FROZEN_STUDY_FIELDS = [
+  "mode",
+  "taskUrl",
+  "pricePaise",
+  "bonusPaise",
+  "armField",
+  "armValues",
+  "minTimeS",
+] as const;
 
 /** Per-state payout counts + summed amount for a scope (study or overall). */
 export interface PayoutsByState {
@@ -209,7 +289,179 @@ export interface OperatorRepo {
    * completion/payout/quality data.
    */
   setStudyLocked(studyId: string, locked: boolean): Promise<StudyListRow | null>;
+  /**
+   * Edit a study (#68), integrity-gated in ONE transaction. Reads the study +
+   * its completion count under the txn; if the study is gone → null. With 0
+   * completions every field is editable; with ≥1 a change to a FROZEN field is
+   * rejected (`frozen_field`) and `targetCompletions` is RAISE-ONLY (a decrease,
+   * or a value below the completed count, is `cap_below_completed`). Applies only
+   * the keys present in `patch`. Never touches completion/payout/quality rows.
+   */
+  updateStudy(
+    studyId: string,
+    patch: UpdateStudyPatch,
+  ): Promise<UpdateStudyResult | null>;
+  /**
+   * Delete a study ONLY when it has zero completions (#68), in one transaction.
+   * A 0-completion study has no completions/payouts but MAY have live-issued
+   * attempts, queued notifications, and a targeting spec — those child rows are
+   * cleaned within the same txn so the FK delete can proceed. With ≥1 completion
+   * the delete is refused (`has_completions`): real data + payout liabilities
+   * exist. Returns null if the study is already gone.
+   */
+  deleteStudyIfEmpty(studyId: string): Promise<DeleteStudyResult | null>;
   getMoneyView(): Promise<MoneyView>;
+}
+
+// ---------------------------------------------------------------------------
+// Integrity gate (#68) — a PURE function so it is unit-testable with no DB and
+// shared identically by the Drizzle repo and the in-memory test fake.
+// ---------------------------------------------------------------------------
+
+/** The subset of a study the gate needs to validate a patch against. */
+export interface StudyGateSnapshot {
+  mode: StudyMode;
+  taskUrl: string;
+  pricePaise: bigint;
+  bonusPaise: bigint;
+  armField: string | null;
+  armValues: string[] | null;
+  minTimeS: number;
+  targetCompletions: number | null;
+}
+
+/** The drizzle/in-memory column update set a validated patch resolves to. */
+export interface StudyUpdateSet {
+  name?: string;
+  title?: string;
+  targetCompletions?: number | null;
+  mode?: StudyMode;
+  taskUrl?: string;
+  pricePaise?: bigint;
+  bonusPaise?: bigint;
+  armField?: string | null;
+  armValues?: string[] | null;
+  minTimeS?: number;
+}
+
+/** True when `a` and `b` are the same string[] | null (order-sensitive). */
+function sameArmValues(
+  a: string[] | null | undefined,
+  b: string[] | null,
+): boolean {
+  if (a === undefined) return true; // not part of the patch
+  if (a === null || b === null) return a === b;
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/**
+ * Validate an edit patch against the current study + its completion count and
+ * resolve the columns to write (#68). PURE — no IO. Returns a typed refusal or
+ * the update set. With `completedCount === 0` every present key is applied
+ * verbatim. With `completedCount >= 1`:
+ *  - any FROZEN field whose value actually CHANGES → `frozen_field` (a no-op
+ *    re-send of the same value is allowed, never a spurious rejection);
+ *  - `targetCompletions` is RAISE-ONLY: it may go null→N or increase, but never
+ *    decrease, never go null when it was set, and never below `completedCount`
+ *    → otherwise `cap_below_completed`;
+ *  - `name`/`title` are always free.
+ */
+export function resolveStudyUpdate(
+  current: StudyGateSnapshot,
+  patch: UpdateStudyPatch,
+  completedCount: number,
+  /**
+   * Count of attempts that could STILL land a completion (status `issued`, not
+   * past `expires_at`). A completion read this study's terms (price/min-time/
+   * arm) at verify time and writes the completion + flips the attempt in ONE
+   * txn (completionRepo), so during that window the attempt is `issued` with no
+   * visible completion. Freezing on it too closes the edit↔completion race
+   * without locking the money path. Defaults to 0 (no in-flight attempts).
+   */
+  liveAttempts = 0,
+): { ok: true; set: StudyUpdateSet } | { ok: false; reason: UpdateStudyRefusal } {
+  const set: StudyUpdateSet = {};
+  if (patch.name !== undefined) set.name = patch.name;
+  if (patch.title !== undefined) set.title = patch.title;
+
+  // Collected data drives the CAP rule; data OR an in-flight attempt drives the
+  // FROZEN-FIELD rule (a live attempt can still produce a completion under the
+  // current terms the instant after this edit commits).
+  const hasData = completedCount >= 1;
+  const frozenLocked = hasData || liveAttempts > 0;
+
+  if (frozenLocked) {
+    // FROZEN fields: a real CHANGE is rejected; an idempotent same-value resend
+    // is silently dropped (not written, not rejected).
+    if (patch.mode !== undefined && patch.mode !== current.mode)
+      return { ok: false, reason: "frozen_field" };
+    if (patch.taskUrl !== undefined && patch.taskUrl !== current.taskUrl)
+      return { ok: false, reason: "frozen_field" };
+    if (patch.pricePaise !== undefined && patch.pricePaise !== current.pricePaise)
+      return { ok: false, reason: "frozen_field" };
+    if (patch.bonusPaise !== undefined && patch.bonusPaise !== current.bonusPaise)
+      return { ok: false, reason: "frozen_field" };
+    if (patch.armField !== undefined && patch.armField !== current.armField)
+      return { ok: false, reason: "frozen_field" };
+    if (!sameArmValues(patch.armValues, current.armValues))
+      return { ok: false, reason: "frozen_field" };
+    if (patch.minTimeS !== undefined && patch.minTimeS !== current.minTimeS)
+      return { ok: false, reason: "frozen_field" };
+  } else {
+    // No data and nothing in flight: frozen fields are fully editable.
+    if (patch.mode !== undefined) set.mode = patch.mode;
+    if (patch.taskUrl !== undefined) set.taskUrl = patch.taskUrl;
+    if (patch.pricePaise !== undefined) set.pricePaise = patch.pricePaise;
+    if (patch.bonusPaise !== undefined) set.bonusPaise = patch.bonusPaise;
+    if (patch.armField !== undefined) set.armField = patch.armField;
+    if (patch.armValues !== undefined) set.armValues = patch.armValues;
+    if (patch.minTimeS !== undefined) set.minTimeS = patch.minTimeS;
+
+    // Mode↔arm integrity (create-path parity): an experiment needs a non-empty
+    // `armField` and ≥2 `armValues`, or `verifyCompletion` rejects every
+    // completion as `arm_invalid`. This branch can change mode/arms, so validate
+    // the RESULTING study, not just the patch.
+    const effMode = patch.mode !== undefined ? patch.mode : current.mode;
+    const effArmField =
+      patch.armField !== undefined ? patch.armField : current.armField;
+    const effArmValues =
+      patch.armValues !== undefined ? patch.armValues : current.armValues;
+    if (
+      effMode === "experiment" &&
+      (!effArmField || !effArmValues || effArmValues.length < 2)
+    ) {
+      return { ok: false, reason: "invalid_arms" };
+    }
+  }
+
+  // targetCompletions cap: a budget target. Both COMPLETED completions and
+  // in-flight LIVE reservations consume budget — reserveAttempt fills a study
+  // when `completed + live-issued >= target` — so the floor for any numeric cap
+  // is their SUM. A cap can never be set below those committed slots; once real
+  // data exists it is also raise-only and cannot be cleared.
+  if (patch.targetCompletions !== undefined) {
+    const next = patch.targetCompletions;
+    const prev = current.targetCompletions;
+    const committed = completedCount + liveAttempts;
+    if (next === null) {
+      // Clearing → uncapped. Refused once real data exists (don't silently
+      // un-cap a study mid-collection); a 0-completion uncap is allowed
+      // (uncapped can't be "exceeded"). A null→null is a true no-op.
+      if (hasData && prev !== null)
+        return { ok: false, reason: "cap_below_completed" };
+      if (prev !== null) set.targetCompletions = null; // persist the un-cap
+    } else {
+      // Never below slots already committed (collected + in-flight reservations).
+      if (next < committed)
+        return { ok: false, reason: "cap_below_completed" };
+      // Once data exists, also never a DECREASE from a previously-set cap.
+      if (hasData && prev !== null && next < prev)
+        return { ok: false, reason: "cap_below_completed" };
+      set.targetCompletions = next;
+    }
+  }
+
+  return { ok: true, set };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,6 +496,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
       mode: r.mode,
       taskUrl: r.taskUrl,
       pricePaise: r.pricePaise,
+      bonusPaise: r.bonusPaise,
       armField: r.armField,
       armValues: r.armValues,
       minTimeS: r.minTimeS,
@@ -318,6 +571,128 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         .where(eq(studies.id, studyId))
         .returning();
       return row ? toStudyRow(row) : null;
+    },
+
+    async updateStudy(studyId, patch): Promise<UpdateStudyResult | null> {
+      return db.transaction(async (tx) => {
+        // Read the study + its completion count UNDER the txn (so the gate sees a
+        // consistent count) — a concurrent verifyCompletion serializes here. The
+        // row is locked FOR UPDATE so the count read + the update are atomic.
+        const [row] = await tx
+          .select()
+          .from(studies)
+          .where(eq(studies.id, studyId))
+          .for("update");
+        if (!row) return null;
+
+        // Count completions AND live-issued attempts in ONE statement so they
+        // share a single READ COMMITTED snapshot. A completion commit flips its
+        // attempt `issued`→`completed` AND inserts the completion in one txn; with
+        // two SEPARATE count statements a commit landing BETWEEN them could be
+        // read as completed=0 (pre-commit) yet issued=0 (post-flip), letting a
+        // frozen-field edit slip through at the exact instant the first
+        // completion lands (codex P1). A single snapshot makes that commit wholly
+        // before this read (→ counted as data) or wholly after (→ counted as a
+        // live attempt) — the gate freezes the per-completion fields either way.
+        //
+        // Live-issued = `issued` within the SAME grace window the cap counter
+        // uses: a webhook can pass verifyCompletion just before expiry and commit
+        // just after, so we count up to `RESERVATION_GRACE_MS` past expiry,
+        // matching reserveAttempt's live-issued definition.
+        const graceCutoff = new Date(Date.now() - RESERVATION_GRACE_MS);
+        const [
+          { completedCount, liveAttempts } = {
+            completedCount: 0,
+            liveAttempts: 0,
+          },
+        ] = await tx
+          .select({
+            completedCount: sql<number>`(select count(*)::int from ${completions} where ${completions.studyId} = ${studyId})`,
+            liveAttempts: sql<number>`(select count(*)::int from ${attempts} where ${attempts.studyId} = ${studyId} and ${attempts.status} = 'issued' and ${attempts.expiresAt} > ${graceCutoff})`,
+          })
+          .from(studies)
+          .where(eq(studies.id, studyId));
+
+        const resolved = resolveStudyUpdate(
+          row,
+          patch,
+          Number(completedCount),
+          Number(liveAttempts),
+        );
+        if (!resolved.ok) return { ok: false, reason: resolved.reason };
+
+        // Nothing to write (empty patch / all no-ops): return the current row.
+        if (Object.keys(resolved.set).length === 0) {
+          return { ok: true, study: toStudyRow(row) };
+        }
+
+        const [updated] = await tx
+          .update(studies)
+          .set(resolved.set)
+          .where(eq(studies.id, studyId))
+          .returning();
+        if (!updated) return null;
+        return { ok: true, study: toStudyRow(updated) };
+      });
+    },
+
+    async deleteStudyIfEmpty(studyId): Promise<DeleteStudyResult | null> {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({ id: studies.id })
+          .from(studies)
+          .where(eq(studies.id, studyId))
+          .for("update");
+        if (!row) return null;
+
+        const [{ value: completedCount } = { value: 0 }] = await tx
+          .select({ value: count() })
+          .from(completions)
+          .where(eq(completions.studyId, studyId));
+        if (Number(completedCount) > 0) {
+          // Real data + payout liabilities exist — never delete.
+          return { ok: false, reason: "has_completions" };
+        }
+
+        // A 0-completion study has NO completions (hence no payouts and no
+        // completion-derived quality observations), but it MAY still hold:
+        //   - live-issued / expired `attempts` (a slot was reserved, never finished),
+        //   - queued `notifications` (the build-#8 "new study" alert outbox),
+        //   - a `study_targeting_specs` row, and
+        //   - onboarding-seed `quality_observations` whose study_id happens to be
+        //     set (defensive; seeds normally carry a null study_id).
+        // All of those FK-reference studies.id, so clear them in dependency order
+        // BEFORE the study delete. None of these carry money: a 0-completion study
+        // posted no cost/payout txns, so nothing in the ledger references it.
+        await tx
+          .delete(notifications)
+          .where(eq(notifications.studyId, studyId));
+        await tx
+          .delete(studyTargetingSpecs)
+          .where(eq(studyTargetingSpecs.studyId, studyId));
+        await tx
+          .update(qualityObservations)
+          .set({ studyId: null })
+          .where(eq(qualityObservations.studyId, studyId));
+        // `fraud_flags.attempt_id` → attempts.id has NO cascade, and a
+        // 0-completion study CAN own fraud flags: a FAILED completion check
+        // writes a flag against the attempt without ever creating a completion.
+        // Clear those first, or the FK blocks the attempts delete (a 500).
+        const studyAttemptIds = (
+          await tx
+            .select({ id: attempts.id })
+            .from(attempts)
+            .where(eq(attempts.studyId, studyId))
+        ).map((a) => a.id);
+        if (studyAttemptIds.length > 0) {
+          await tx
+            .delete(fraudFlags)
+            .where(inArray(fraudFlags.attemptId, studyAttemptIds));
+        }
+        await tx.delete(attempts).where(eq(attempts.studyId, studyId));
+        await tx.delete(studies).where(eq(studies.id, studyId));
+        return { ok: true };
+      });
     },
 
     async getStudyStats(studyId) {

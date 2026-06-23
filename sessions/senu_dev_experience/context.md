@@ -41,23 +41,75 @@ preparing in a separate agent terminal.
       directly into the pwa. `POST /api/auth/signout` clears the cookie. Quiet ink
       styling, NO payout-green/marigold. Alerts opt-in = read-only badge. codex clean.
 
-## In Progress
-- [ ] **Runner UX hardening (this branch `feat/runner-ux-hardening`).** Founder hit
+- [x] **PR #72 (main c8030a9): harden task-runner failure paths.** Founder hit
       "who is the millionaire" (task_url `https://google.com` → X-Frame-Options blocks
-      the iframe → blank viewport; then "I've finished — check my work" polls the real
-      S2S webhook that never lands locally → spins on "Checking your work…" → silent
-      bounce). Neither is a regression, but the failure paths shouldn't be silent. Two
-      fixes: (1) `TaskRunner` always shows a quiet "Task not showing? Open in a new
-      tab ↗" escape hatch (X-Frame blocks can't be detected from JS, so an always-on
-      link is the robust fallback; the launch URL still carries the S2S redirect).
-      (2) `onReturn` surfaces a calm `completion_pending_msg` notice on the list
-      instead of bouncing with no word. en+ta strings; no money/auth logic touched.
+      the iframe → blank viewport; "I've finished — check my work" polls the real S2S
+      webhook that never lands locally → spins → silent bounce). Fixes: `TaskRunner`
+      always shows a quiet "Task not showing? Open in a new tab ↗" escape hatch
+      (X-Frame blocks can't be detected from JS; the launch URL still carries the S2S
+      redirect); `onReturn` surfaces a calm `completion_pending_msg` notice on the list
+      instead of bouncing silently. en+ta; no money/auth logic touched. codex clean.
+- [x] **#68 → PR (this branch `feat/study-edit-v2`): editable study + delete-if-empty.**
+      Completes the study lifecycle (create → edit → lock #66 → delete-if-empty).
+      Integrity gate (pure `resolveStudyUpdate`, shared by the Drizzle repo + the test
+      fake, enforced server-side in one `FOR UPDATE` txn that reads the completion
+      count): 0 completions = fully editable + deletable; ≥1 = `name`/`title` only,
+      `targetCompletions` raise-only (never below completed), FROZEN
+      {mode,taskUrl,pricePaise,bonusPaise,armField,armValues,minTimeS} reject on a real
+      change (idempotent same-value resend dropped), NOT deletable. `PATCH`+`DELETE` at
+      `/api/operator/studies/[studyId]` (operator-gated, UUID-validated, bigint-safe
+      serialization). Delete cleans FKs in-txn (notifications/targeting/attempts deleted,
+      `quality_observations.study_id` NULLED to preserve the append-only DPDP audit).
+      No `description` column on studies (omitted). Console UI mirrors the gate as
+      affordance (frozen inputs disabled w/ hint, cap min=completed, Delete hidden when
+      non-empty). Verified beyond the agent: tsc core+db+console, 374 core + 80 db +
+      90 console tests, build; real-DB RUNTIME PASSes (live study refused frozen edit +
+      delete; throwaway create→full-edit→delete→gone; fraud-flagged 0-comp delete;
+      live-attempt freeze + expiry release; uncapped-issue→freeze; lock-read taskUrl).
+      codex-HARDENED across 6 rounds (each a NEW edge in the edit↔concurrency surface):
+      (1) delete FK-500 on `fraud_flags` (delete flags before attempts in-txn);
+      (2) `invalid_arms` gate — experiment edit needs armField + ≥2 armValues
+      (create-path parity); (3) UI mode-switch reveals arm inputs (live `mode` state);
+      (4) edit↔in-flight-completion freeze — `issued` (within `RESERVATION_GRACE_MS`)
+      attempts freeze the frozen FIELDS (not the cap); (5) uncapped `reserveAttempt`
+      takes `FOR SHARE` so it serializes with the edit's `FOR UPDATE`; (6) malformed
+      PATCH JSON → 400; cap floor = completed + live reservations; and `reserveAttempt`
+      returns the task URL read UNDER its lock so a racing edit can't yield a stale
+      launch URL. DECISION (founder: "consult codex + decide"): closed every codex
+      finding incl. the start-path launch-URL freshness — bounded fix, no payment-math
+      change (price/bonus read at verify time). Round 7 then closed the lock-read
+      CONSISTENTLY: `reserveAttempt` is now ONE `FOR UPDATE` txn reading taskUrl
+      AND the cap from the locked study row (the `FOR SHARE`/uncapped split is
+      gone) — a stale "uncapped" pre-lock hint can no longer bypass a cap set
+      mid-flight (runtime-proven); the in-memory PWA store mirrors this; and the
+      console now mirrors the live-attempt freeze (term fields disabled at 0
+      completions while an attempt is in flight, Delete still offered since it
+      voids the attempt). Round 8 closed a split-snapshot hole in the gate ITSELF:
+      `updateStudy` now counts completions AND live-issued attempts in ONE
+      statement (one READ COMMITTED snapshot), so a completion committing mid-gate
+      can't read completed=0 + issued=0 and let a frozen edit slip through as the
+      first completion lands — the commit is wholly before (→ data) or wholly
+      after (→ live attempt), frozen either way (runtime-proven). Round 9 (FINAL,
+      hard-capped): P3 cap-input floor now = max(current cap, collected) so the
+      browser blocks a raise-only-violating value before submit (fixed inline);
+      P2 = a rare 500 when a study is DELETED between startTask's pre-read and
+      reserveAttempt's lock — deferred to senu#73 (typed study_not_found; ripples
+      across every TaskStore implementor, low-sev graceful-degradation, no
+      data/money loss). LOOP CAPPED at 9 rounds per the pre-stated rule (ship
+      after final review unless a P0 data/money-loss appears; round 9 = P2/P3
+      only). 593 tests (374/80/93/46), all 4 tsc clean. SHIPPED.
 
-## Next Steps
-1. Finish + ship the runner-hardening PR (this branch).
-2. **Study-edit + delete-if-empty (#68)** — founder-approved. Integrity gate: 0
-      completions = fully editable + deletable; ≥1 = name/title only + raise-cap-only,
-      not deletable; frozen fields (mode/taskUrl/price/bonus/arm/minTime). `apps/console`.
+## In Progress
+- [ ] **Task 3 — apply the new design (`design/light-default`).** Founder chose it.
+      It is the "நாணயம் / The Seal" two-council PWA redesign; LOCKED DECISION: default
+      theme = "Daylight" (warm light), dark = "Oxblood Atmosphere" as a Settings option
+      (persist explicit choice; light is the no-signal default). Design lives as MOCKS
+      in `research/redesign/mocks/` (`index.html` light, `index-dark.html` dark,
+      `tokens.css`, `logo.svg`) + spec `research/redesign/DESIGN-REDESIGN.md`. NOT a
+      branch merge — the branch forked before #70/#71/#72 so merging would REVERT them;
+      port the visual system forward onto current main. Big task → plan a tokens/theme
+      foundation first, then screens. Key rules preserved: green ONLY on landed money
+      (§9), restraint ("celebrate the seal/receipt, not the money"), Anek + Martian-Mono.
 3. **Apply the new design** the founder is preparing in another agent terminal.
       DECISION PENDING: which of the 7 `origin/design/*` branches is "the new design"
       (app-no-holds-barred / color-apple / color-glossy / dark-depth / light-default /

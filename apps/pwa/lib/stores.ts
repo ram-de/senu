@@ -596,7 +596,13 @@ function memTaskStore(): MemTaskStore {
       // In-memory mirror of the DB reserveAttempt: the no-DB dev/CI path is
       // single-threaded so the count-and-insert is trivially atomic here.
       const graceCutoff = new Date(input.now.getTime() - RESERVATION_GRACE_MS);
-      if (input.targetCompletions !== null) {
+      // Mirror the DB store's single lock-read: the task URL AND the cap come
+      // from the study AS IT IS NOW (trivially current on this single-threaded
+      // path), NOT from the caller's pre-lock `input.targetCompletions` hint.
+      const study = mem.studies.find((x) => x.id === input.studyId);
+      const studyTaskUrl = study?.taskUrl ?? "";
+      const target = study?.targetCompletions ?? null;
+      if (target !== null) {
         // Same-participant reuse (mirror codex P1): return an existing live
         // (strict-now) attempt instead of burning a second slot.
         const existing = mem.attempts.find(
@@ -613,6 +619,7 @@ function memTaskStore(): MemTaskStore {
             token: existing.token,
             expiresAt: existing.expiresAt,
             reused: true,
+            taskUrl: studyTaskUrl,
           };
         }
         // Full when completed + live-issued >= target, where live-issued counts
@@ -627,7 +634,7 @@ function memTaskStore(): MemTaskStore {
             a.status === "issued" &&
             !isExpired(a.expiresAt, graceCutoff),
         ).length;
-        if (completedCount + liveIssuedCount >= input.targetCompletions) {
+        if (completedCount + liveIssuedCount >= target) {
           return { ok: false, reason: "study_full" };
         }
       }
@@ -647,6 +654,7 @@ function memTaskStore(): MemTaskStore {
         token: input.token,
         expiresAt: input.expiresAt,
         reused: false,
+        taskUrl: studyTaskUrl,
       };
     },
     async getAttemptStatus(
