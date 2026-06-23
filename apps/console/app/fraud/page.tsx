@@ -49,9 +49,9 @@ export default async function FraudPage() {
           </div>
           <div className="note">
             These completions passed the auto-checks but their{" "}
-            <strong>effort-bonus is held</strong> for review (build #7). The base
+            <strong>effort-bonus is held</strong> for review. The base
             already paid; the bonus is amber, <strong>never green</strong>, until
-            you <strong>Approve</strong> it and it settles (§9). Approving releases
+            you <strong>Approve</strong> it and it settles. Approving releases
             the bonus to the payout state machine; nothing is paid twice.
           </div>
           <div className="t-wrap" style={{ marginBottom: 18 }}>
@@ -112,8 +112,8 @@ export default async function FraudPage() {
       </div>
 
       <div className="note">
-        Cash-grade fraud baseline (ARCHITECTURE.md #8). <code>device_dup</code> is
-        the manual-review surface (#11). Read-only.
+        Cash-grade fraud baseline. <code>device_dup</code> is the manual-review
+        surface. Read-only.
       </div>
 
       {flags.length === 0 ? (

@@ -109,10 +109,11 @@ export default function NewStudyPage() {
           {mode === "experiment" && (
             <div className="form-row">
               <div className="field">
-                <label htmlFor="armField">Arm field (Mode A)</label>
+                <label htmlFor="armField">Arm field</label>
                 <input id="armField" name="armField" placeholder="arm" />
                 <div className="hint">
-                  field the task reports back (§7.3)
+                  the field your task reports back to identify which arm a
+                  participant saw
                 </div>
               </div>
               <div className="field">
@@ -147,7 +148,7 @@ export default function NewStudyPage() {
                 required
               />
               <div className="hint">
-                auto-released on every clean completion (DESIGN §7.1).
+                released automatically on every clean completion.
               </div>
             </div>
             <div className="field">
@@ -161,8 +162,8 @@ export default function NewStudyPage() {
                 placeholder="0 = base only"
               />
               <div className="hint">
-                extra leg released only on a clean, quality-passing completion;
-                withheld for operator review on a flagged one (build #7).
+                an extra leg released only on a clean, quality-passing
+                completion; withheld for your review on a flagged one.
               </div>
             </div>
           </div>
@@ -208,8 +209,8 @@ export default function NewStudyPage() {
               required
             />
             <div className="hint">
-              env-var NAME that holds the per-study HMAC secret — the secret
-              itself is never stored (A1).
+              name of the environment variable that holds this study's HMAC
+              secret — the secret itself is never stored in the database.
             </div>
           </div>
 

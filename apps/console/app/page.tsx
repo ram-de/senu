@@ -24,7 +24,7 @@ export default async function OverviewPage() {
   const unresolvedPaise = unresolved.reduce((a, p) => a + p.amountPaise, 0n);
 
   return (
-    <ConsoleShell active="/" title="Overview" sub={`${studies.length} studies · 2026-W25`}>
+    <ConsoleShell active="/" title="Overview" sub={`${studies.length} studies`}>
       <div className="kpi-strip">
         <div className="kpi">
           <div className="k">Studies</div>
@@ -50,7 +50,7 @@ export default async function OverviewPage() {
       <div className="note">
         Business money (cost · spend · outstanding liability) renders in{" "}
         <span className="tag">ink</span>; only confirmed <code>paid</code>{" "}
-        participant money is payout-green (DESIGN §9).
+        participant money is payout-green.
       </div>
 
       <div className="section-label">Ledger books · all studies</div>
