@@ -169,6 +169,12 @@ attackable. (A keyed per-export HMAC is permitted ONLY for duplicate detection
 requires a separate version, legal review, and its own consent/data agreement —
 it is out of scope for `senu.export.v1`.
 
+> **No arbitrary strings.** There is no field type that emits a free-form
+> string. `type: "string"` **requires** an `allow` list (a fixed vocabulary); a
+> value outside it is dropped. So a free-text field can never leak verbatim by
+> being mislabeled — participant prose must be declared `freeText` (excluded) or
+> reduced to a safe derived signal above.
+
 ## 7. Behavior schema registry + codebook
 
 Each task type declares a `BehaviorExportSchema` registered in `@senu/core`

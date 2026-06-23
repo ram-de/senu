@@ -128,6 +128,27 @@ describe("sanitizeBehavior", () => {
     });
   });
 
+  it("drops an unlisted controlled string — no arbitrary string can leak (codex P1)", () => {
+    const schema: BehaviorExportSchema = {
+      id: "controlled.v1",
+      fields: [
+        { name: "verdict", source: "verdict", type: "string", allow: ["yes", "no"] },
+      ],
+    };
+    const ok = sanitizeBehavior({ verdict: "yes" }, schema);
+    expect(ok.values.verdict).toBe("yes");
+    const leak = sanitizeBehavior(
+      { verdict: "my number is 9876543210" },
+      schema,
+    );
+    expect(leak.values).not.toHaveProperty("verdict");
+    expect(JSON.stringify(leak)).not.toContain("9876543210");
+    expect(leak.redactions).toContainEqual({
+      field: "verdict",
+      reason: "invalid_or_missing",
+    });
+  });
+
   it("filters non-allowed enum-array elements without dropping the row", () => {
     const b = sanitizeBehavior(
       payload({ choices: ["fair", "cheat", "selfish", 7] }),

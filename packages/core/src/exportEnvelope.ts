@@ -41,8 +41,12 @@ export const SENU_EXPORT_ENVELOPE_VERSION = "senu.export.v1";
 export type BehaviorFieldSpec =
   | { name: string; source: string; type: "number" }
   | { name: string; source: string; type: "boolean" }
-  /** A controlled string; if `allow` is set, a value outside it is dropped. */
-  | { name: string; source: string; type: "string"; allow?: string[] }
+  /** A controlled (allow-listed) string. `allow` is REQUIRED: an arbitrary
+   * string is NEVER exportable as `type: "string"` — a value outside `allow` is
+   * dropped (→ redaction). Declare participant free text as `freeText` instead;
+   * this closes the bypass where a free-text field mislabeled `string` would
+   * leak verbatim (codex P1). */
+  | { name: string; source: string; type: "string"; allow: string[] }
   /** An array of allow-listed enum strings; non-allowed elements are dropped. */
   | { name: string; source: string; type: "enumArray"; allow: string[] }
   /** A number coarsened into a bucket label (e.g. "1000-1500") from ascending
@@ -167,8 +171,10 @@ function coerceField(
     case "boolean":
       return typeof raw === "boolean" ? raw : undefined;
     case "string":
+      // `allow` is required — an unlisted string is dropped, so a free-text
+      // field can never leak verbatim by being declared as `string`.
       if (typeof raw !== "string") return undefined;
-      if (spec.allow && !spec.allow.includes(raw)) return undefined;
+      if (!spec.allow.includes(raw)) return undefined;
       return raw;
     case "enumArray": {
       if (!Array.isArray(raw)) return undefined;
