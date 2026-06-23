@@ -53,33 +53,21 @@ function cohort(n: number): RawEnvelopeRow[] {
 const qs = (s: string) => new URLSearchParams(s);
 
 describe("parseEnvelopeQuery", () => {
-  it("requires a schema param", () => {
+  it("takes no schema param (schema is bound to the study) and defaults coarsen=date", () => {
+    // The behavior schema is resolved server-side from the study, NOT the query,
+    // so a caller can't pick an arbitrary codebook.
     const r = parseEnvelopeQuery(qs(""));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join(" ")).toMatch(/schema.*required/);
-  });
-
-  it("rejects an unknown behavior schema", () => {
-    const r = parseEnvelopeQuery(qs("schema=ghost_task.v1"));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join(" ")).toMatch(/unknown behavior schema/);
-  });
-
-  it("accepts a registered schema and defaults coarsen=date", () => {
-    const r = parseEnvelopeQuery(qs("schema=split_the_loot.v1"));
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.query.schema).toBe("split_the_loot.v1");
       expect(r.query.coarsen).toBe("date");
       expect(r.query.k).toBeUndefined();
+      expect(r.query).not.toHaveProperty("schema");
     }
   });
 
   it("enforces the k privacy floor (sub-floor rejected, raise allowed)", () => {
-    expect(parseEnvelopeQuery(qs("schema=split_the_loot.v1&k=2")).ok).toBe(
-      false,
-    );
-    const r = parseEnvelopeQuery(qs("schema=split_the_loot.v1&k=8"));
+    expect(parseEnvelopeQuery(qs("k=2")).ok).toBe(false);
+    const r = parseEnvelopeQuery(qs("k=8"));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.query.k).toBe(8);
   });
@@ -88,7 +76,6 @@ describe("parseEnvelopeQuery", () => {
 describe("handleEnvelopeExport", () => {
   it("emits a senu.export.v1 JSON envelope with schema-validated behavior", () => {
     const out = handleEnvelopeExport("study_1", cohort(5), SALT, {
-      schema: "split_the_loot.v1",
       coarsen: "date",
     });
     expect(out.status).toBe(200);
@@ -109,7 +96,7 @@ describe("handleEnvelopeExport", () => {
         rawPayload: payload({ secret_phone: "9876543210" }),
       })),
       SALT,
-      { schema: "split_the_loot.v1", coarsen: "date" },
+      { coarsen: "date" },
     );
     expect(out.body).not.toContain("Priya"); // free text
     expect(out.body).not.toContain("9876543210"); // undeclared key
@@ -119,7 +106,6 @@ describe("handleEnvelopeExport", () => {
 
   it("stamps the route's authoritative studyId (correct even for 0 rows)", () => {
     const out = handleEnvelopeExport("study_xyz", [], SALT, {
-      schema: "split_the_loot.v1",
       coarsen: "date",
     });
     expect(out.envelope.meta.studyId).toBe("study_xyz");

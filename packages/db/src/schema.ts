@@ -254,6 +254,13 @@ export const studies = pgTable("studies", {
   bonusPaise: bigint("bonus_paise", { mode: "bigint" })
     .notNull()
     .default(sql`0`),
+  // The registered behavior export schema id for this study's task type (e.g.
+  // "split_the_loot.v1"), the codebook the senu.export.v1 envelope projects each
+  // completion's rawPayload through. NULLABLE: null = no schema bound, so the
+  // envelope export refuses (the panel CSV export is unaffected). A study is one
+  // task type, so one schema id governs all its completions — the export NEVER
+  // takes a caller-supplied schema (that would silently mislabel the payload).
+  behaviorSchemaId: text("behavior_schema_id"),
   // For experiments: the declared arm field name in the completion payload and
   // the allowed set Senu validates against (DESIGN §7.3 / §8.1). Null for
   // data_collection studies.

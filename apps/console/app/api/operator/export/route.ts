@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { getBehaviorSchema } from "@senu/core";
 import { requireOperatorApi } from "../../../../lib/auth";
 import { panelExportSaltBase } from "../../../../lib/env";
 import { operatorRepo, panelExportRepo } from "../../../../lib/stores";
@@ -78,9 +79,26 @@ export async function GET(request: Request): Promise<Response> {
       return Response.json({ ok: false, reason: "not_found" }, { status: 404 });
     }
 
+    // The behavior schema is a property of the STUDY (its task type), resolved
+    // server-side — never caller-supplied — so the payload can't be projected
+    // through the wrong codebook. Refuse if none is bound (or it's no longer
+    // registered); the panel CSV export stays available regardless.
+    const schemaId = study.behaviorSchemaId;
+    if (!schemaId || !getBehaviorSchema(schemaId)) {
+      return Response.json(
+        {
+          ok: false,
+          reason: "no_behavior_schema",
+          error:
+            "this study has no registered behavior schema bound; set studies.behaviorSchemaId to enable the envelope export",
+        },
+        { status: 409 },
+      );
+    }
+
     const rawRows = await panelExportRepo().listRawEnvelopeRows(
       studyId,
-      parsed.query.schema,
+      schemaId,
     );
     const out = handleEnvelopeExport(
       studyId,

@@ -127,6 +127,9 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
         minTimeS: 60,
         pricePaise: DEMO_PRICE_PAISE,
         bonusPaise: DEMO_BONUS_PAISE,
+        // The demo task's behavior codebook — enables the senu.export.v1 envelope
+        // export for this study out of the box.
+        behaviorSchemaId: "split_the_loot.v1",
         hmacSecretRef: DEMO_HMAC_SECRET_REF,
       })
       .returning({ id: studies.id });

@@ -134,6 +134,7 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
         taskUrl: input.taskUrl,
         pricePaise: input.pricePaise,
         bonusPaise: input.bonusPaise,
+        behaviorSchemaId: input.behaviorSchemaId,
         armField: input.armField,
         armValues: input.armValues,
         minTimeS: input.minTimeS,

@@ -1,7 +1,6 @@
 import {
   buildPanelExport,
   buildSenuExportEnvelope,
-  getBehaviorSchema,
   panelRowsToCsv,
   MINIMUM_SUPPRESSION_K,
   PANEL_EXPORT_VERSION,
@@ -99,17 +98,16 @@ export function parseExportQuery(
 }
 
 export interface EnvelopeQuery {
-  /** The registered behavior schema id to project each payload through. */
-  schema: string;
   coarsen: TimeCoarsening;
   k?: number;
 }
 
 /**
- * Parse + validate the `senu.export.v1` envelope query. `schema` is REQUIRED and
- * must resolve in the core behavior-schema registry (so the operator gets a clean
- * 400 instead of the builder throwing). The envelope is always JSON — no
- * `format` param. Shares `coarsen`/`k` parsing + the k privacy floor with panel.
+ * Parse + validate the `senu.export.v1` envelope query. The envelope is always
+ * JSON (no `format` param), and the behavior schema is NOT a query param — it is
+ * bound to the study (`studies.behaviorSchemaId`) and resolved server-side in the
+ * route, so a caller can never pick an arbitrary codebook and silently mislabel
+ * the payload. This parses only the shared `coarsen`/`k` (k privacy floor).
  */
 export function parseEnvelopeQuery(
   params: URLSearchParams,
@@ -117,19 +115,9 @@ export function parseEnvelopeQuery(
   | { ok: true; query: EnvelopeQuery }
   | { ok: false; errors: string[] } {
   const errors: string[] = [];
-
-  const schema = params.get("schema");
-  if (!schema) {
-    errors.push("?schema=<behavior_schema_id> is required for kind=envelope");
-  } else if (!getBehaviorSchema(schema)) {
-    errors.push(`unknown behavior schema '${schema}'`);
-  }
-
   const { coarsen, k } = parseCoarsenK(params, errors);
-
-  if (errors.length || !schema) return { ok: false, errors };
-  const query: EnvelopeQuery =
-    k === undefined ? { schema, coarsen } : { schema, coarsen, k };
+  if (errors.length) return { ok: false, errors };
+  const query: EnvelopeQuery = k === undefined ? { coarsen } : { coarsen, k };
   return { ok: true, query };
 }
 

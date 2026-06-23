@@ -1,0 +1,1 @@
+ALTER TABLE "studies" ADD COLUMN "behavior_schema_id" text;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rupeesToPaise } from "@senu/core";
+import { getBehaviorSchema, rupeesToPaise } from "@senu/core";
 import type { CreateStudyInput, OperatorRepo, StudyListRow } from "@senu/db";
 
 /**
@@ -28,6 +28,11 @@ export const createStudySchema = z
       .number()
       .nonnegative("bonus must be zero or positive")
       .optional(),
+    // The behavior export schema id (codebook) for this study's task type. Must
+    // be a registered schema; omitted ⇒ no envelope export for the study. Bound
+    // server-side so the export never takes a caller-supplied schema (which would
+    // silently mislabel the payload).
+    behaviorSchemaId: z.string().trim().min(1).optional(),
     armField: z.string().trim().min(1).optional(),
     armValues: z.array(z.string().trim().min(1)).optional(),
     minTimeS: z.number().int().nonnegative().default(0),
@@ -41,6 +46,13 @@ export const createStudySchema = z
     hmacSecretRef: z.string().trim().min(1, "hmacSecretRef is required"),
   })
   .superRefine((v, ctx) => {
+    if (v.behaviorSchemaId && !getBehaviorSchema(v.behaviorSchemaId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["behaviorSchemaId"],
+        message: `unknown behavior schema '${v.behaviorSchemaId}'`,
+      });
+    }
     if (v.mode === "experiment") {
       if (!v.armField) {
         ctx.addIssue({
@@ -73,6 +85,7 @@ export function toCreateStudyInput(body: CreateStudyBody): CreateStudyInput {
     pricePaise: BigInt(rupeesToPaise(body.priceRupees)),
     // Build #7: effort-bonus in paise (0 ⇒ base-only). Same paise discipline (A3).
     bonusPaise: BigInt(rupeesToPaise(body.bonusRupees ?? 0)),
+    behaviorSchemaId: body.behaviorSchemaId ?? null,
     armField: isExperiment ? (body.armField ?? null) : null,
     armValues: isExperiment ? (body.armValues ?? null) : null,
     minTimeS: body.minTimeS,

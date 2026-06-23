@@ -22,6 +22,7 @@ function seed(): FakeState {
     taskUrl: "https://decisionlab.click/split-the-loot",
     pricePaise: 5000n,
     bonusPaise: 0n,
+    behaviorSchemaId: "split_the_loot.v1",
     armField: "arm",
     armValues: ["A", "B"],
     minTimeS: 60,
