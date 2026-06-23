@@ -63,7 +63,20 @@ interface StartedTask {
   launchUrl: string;
 }
 
-type Tab = "tasks" | "earnings";
+type Tab = "tasks" | "earnings" | "profile";
+
+/** The privacy-safe profile shape the /api/profile route returns (no hashes). */
+export interface ProfileData {
+  college: string | null;
+  collegeType: string | null;
+  year: number | null;
+  city: string | null;
+  lang: string | null;
+  trustTier: string | null;
+  admissionStatus: "admitted" | "waitlisted";
+  alertsOptIn: boolean;
+  createdAt: string;
+}
 type Mode =
   | { kind: "list" }
   | { kind: "brief"; task: Task }
@@ -265,7 +278,7 @@ export function TaskApp({
     );
   }
 
-  // mode.kind === "list" → Tasks or Earnings tab
+  // mode.kind === "list" → Tasks, Earnings, or Profile tab
   return (
     <main className="screen" data-screen={tab}>
       {tab === "tasks" ? (
@@ -280,8 +293,10 @@ export function TaskApp({
             else setMode({ kind: "brief", task });
           }}
         />
-      ) : (
+      ) : tab === "earnings" ? (
         <EarningsScreen tr={tr} earnings={earnings} />
+      ) : (
+        <ProfileScreen tr={tr} />
       )}
       <BottomNav tr={tr} tab={tab} onTab={setTab} />
     </main>
@@ -558,6 +573,243 @@ function EarningsScreen({
   );
 }
 
+// ---------------------------------------------------------------------------
+
+/**
+ * The participant Profile screen (read-only standing record). Fetches
+ * /api/profile and renders the privacy-safe fields — college, demographics,
+ * admission status, the WhatsApp-alerts opt-in (a status badge, NOT a toggle —
+ * build #8 owns consent/withdrawal), trust tier, and member-since. NO raw
+ * phone/UPI is ever shown (only hashes exist, A7). Null fields render a neutral
+ * "Not set" placeholder. A "Sign out" button at the bottom clears the session.
+ *
+ * Marigold/payout-green discipline (DESIGN §2/§9): NO payout-green appears here
+ * (no confirmed money on this screen); reward marigold is not used either —
+ * the profile is a quiet ink-on-surface record.
+ */
+function ProfileScreen({ tr }: { tr: (k: StringKey) => string }) {
+  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/profile");
+        const data = await res.json();
+        if (!alive) return;
+        if (data.ok && data.profile) {
+          setProfile(data.profile as ProfileData);
+          setState("ready");
+        } else {
+          setState("error");
+        }
+      } catch {
+        if (alive) setState("error");
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function onSignOut() {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/signout", { method: "POST" });
+    } catch {
+      /* clear client-side regardless — the redirect re-gates the session */
+    }
+    window.location.href = "/";
+  }
+
+  const langLabel = (lang: string | null): string =>
+    lang === "ta"
+      ? tr("profile_lang_ta")
+      : lang === "en"
+        ? tr("profile_lang_en")
+        : tr("profile_not_set");
+
+  const trustLabel = (tier: string | null): string => {
+    switch (tier) {
+      case "new":
+        return tr("trust_new");
+      case "trusted":
+        return tr("trust_trusted");
+      case "verified":
+        return tr("trust_verified");
+      default:
+        // Unknown/null → show the raw tier if present, else "Not set".
+        return tier ?? tr("profile_not_set");
+    }
+  };
+
+  const collegeTypeLabel = (type: string | null): string => {
+    switch (type) {
+      case "engineering":
+        return tr("type_engineering");
+      case "arts":
+        return tr("type_arts");
+      case "other":
+        return tr("type_other");
+      default:
+        return type ?? tr("profile_not_set");
+    }
+  };
+
+  return (
+    <>
+      <div className="app-pad" style={{ paddingBottom: 6 }}>
+        <div className="h-title" style={{ fontSize: 20 }}>
+          {tr("profile_title")}
+        </div>
+      </div>
+      <div className="app-pad scroll grow" style={{ paddingTop: 6 }}>
+        {state === "loading" ? (
+          <div className="empty-card" role="status">
+            {tr("profile_loading")}
+          </div>
+        ) : state === "error" || !profile ? (
+          <div className="empty-card" role="alert">
+            {tr("profile_error")}
+          </div>
+        ) : (
+          <>
+            {/* Admission status — a quiet badge (never payout-green, §9). */}
+            <div className="profile-card" data-testid="profile-card">
+              <div className="profile-row">
+                <span className="k">{tr("profile_admission")}</span>
+                <span className="v">
+                  <span
+                    className={`profile-badge${
+                      profile.admissionStatus === "waitlisted"
+                        ? " is-waitlisted"
+                        : ""
+                    }`}
+                    data-testid="admission-badge"
+                  >
+                    {profile.admissionStatus === "waitlisted"
+                      ? tr("profile_admission_waitlisted")
+                      : tr("profile_admission_admitted")}
+                  </span>
+                </span>
+              </div>
+              <ProfileField
+                label={tr("profile_college")}
+                value={profile.college}
+                fallback={tr("profile_not_set")}
+              />
+              <ProfileField
+                label={tr("profile_college_type")}
+                value={
+                  profile.collegeType
+                    ? collegeTypeLabel(profile.collegeType)
+                    : null
+                }
+                fallback={tr("profile_not_set")}
+              />
+              <ProfileField
+                label={tr("profile_year")}
+                value={
+                  profile.year != null
+                    ? tr("profile_year_value").replace(
+                        "{n}",
+                        String(profile.year),
+                      )
+                    : null
+                }
+                fallback={tr("profile_not_set")}
+              />
+              <ProfileField
+                label={tr("profile_city")}
+                value={profile.city}
+                fallback={tr("profile_not_set")}
+              />
+              <ProfileField
+                label={tr("profile_lang")}
+                value={profile.lang ? langLabel(profile.lang) : null}
+                fallback={tr("profile_not_set")}
+              />
+              {/* Trust tier omitted entirely when null (neutral, no clutter). */}
+              {profile.trustTier && (
+                <ProfileField
+                  label={tr("profile_trust")}
+                  value={trustLabel(profile.trustTier)}
+                  fallback={tr("profile_not_set")}
+                />
+              )}
+            </div>
+
+            {/* Alerts opt-in — READ-ONLY status badge, not a toggle (build #8). */}
+            <div className="profile-card" style={{ marginTop: 12 }}>
+              <div className="profile-row">
+                <span className="k">{tr("profile_alerts")}</span>
+                <span className="v">
+                  <span
+                    className={`profile-badge${
+                      profile.alertsOptIn ? " is-on" : ""
+                    }`}
+                    data-testid="alerts-badge"
+                  >
+                    {profile.alertsOptIn
+                      ? tr("profile_alerts_on")
+                      : tr("profile_alerts_off")}
+                  </span>
+                </span>
+              </div>
+              <ProfileField
+                label={tr("profile_member_since")}
+                value={formatSince(profile.createdAt)}
+                fallback={tr("profile_not_set")}
+              />
+            </div>
+
+            <button
+              className="btn btn-ghost"
+              style={{ marginTop: 20 }}
+              onClick={onSignOut}
+              disabled={signingOut}
+              data-testid="signout-btn"
+            >
+              {signingOut ? tr("loading") : tr("profile_signout")}
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** One label/value row; renders a neutral placeholder when the value is null. */
+function ProfileField({
+  label,
+  value,
+  fallback,
+}: {
+  label: string;
+  value: string | null;
+  fallback: string;
+}) {
+  return (
+    <div className="profile-row">
+      <span className="k">{label}</span>
+      <span className={`v${value ? "" : " is-empty"}`}>{value ?? fallback}</span>
+    </div>
+  );
+}
+
+/** Member-since date — calm, locale-aware, day + month + year. */
+function formatSince(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function BottomNav({
   tr,
   tab,
@@ -585,7 +837,11 @@ function BottomNav({
         <EarningsNavIcon active={tab === "earnings"} />
         {tr("nav_earnings")}
       </button>
-      <button disabled>
+      <button
+        className={tab === "profile" ? "active" : ""}
+        aria-current={tab === "profile" ? "page" : undefined}
+        onClick={() => onTab("profile")}
+      >
         <ProfileNavIcon />
         {tr("nav_profile")}
       </button>

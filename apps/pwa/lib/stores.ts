@@ -57,6 +57,7 @@ import {
   createNotificationStore,
   createOnboardStore,
   createOtpStore,
+  createProfileStore,
   createQualityStore,
   createTaskStore,
   createVerifyDeps,
@@ -1194,6 +1195,76 @@ function requireDevEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set (dev completion simulator)`);
   return v;
+}
+
+// --- Participant profile (read-only, privacy-safe) -----------------------
+//
+// The profile screen reads a SAFE projection of the participant row. NO raw PII
+// ever leaves this seam: phone/UPI live only as one-way hashes (ARCHITECTURE.md
+// A7) and the alert E.164 envelope is reversible — none of the three is ever
+// returned. The alert opt-in is reduced to a plain boolean (`alertsOptIn`)
+// derived from `alertPhoneE164Enc != null`, never the envelope itself.
+
+/**
+ * The privacy-safe shape the /api/profile route returns. It deliberately omits
+ * `phoneHash`, `upiVpaHash`, and `alertPhoneE164Enc` — only `alertsOptIn` (a
+ * boolean) reflects the alert state. Every demographic field may be null (the
+ * UI renders gracefully). `createdAt` is the member-since timestamp.
+ */
+export interface ParticipantProfile {
+  college: string | null;
+  collegeType: string | null;
+  year: number | null;
+  city: string | null;
+  lang: string | null;
+  trustTier: string | null;
+  admissionStatus: "admitted" | "waitlisted";
+  /** Derived boolean — true iff the participant opted into WhatsApp alerts. */
+  alertsOptIn: boolean;
+  /** Member-since (ISO string). */
+  createdAt: string;
+}
+
+/**
+ * Read the signed-in participant's privacy-safe profile (DB-backed or in-memory
+ * dev parity). Returns null when the participant id is unknown. The mapping is
+ * MASKING by construction: it selects only the safe columns, derives
+ * `alertsOptIn` from the envelope's presence, and never reads/returns any hash
+ * or the encrypted alert number.
+ */
+export async function getParticipantProfile(
+  participantId: string,
+): Promise<ParticipantProfile | null> {
+  const database = db();
+  if (database) {
+    // The masking-by-construction read lives in @senu/db (createProfileStore):
+    // it selects only display-safe columns and derives `alertsOptIn` without ever
+    // returning a hash or the alert envelope. Map its Date to the ISO wire string.
+    const row = await createProfileStore(database).getParticipantProfile(
+      participantId,
+    );
+    if (!row) return null;
+    return { ...row, createdAt: row.createdAt.toISOString() };
+  }
+
+  // No-DB dev/CI path: read the same in-memory stores onboarding/admission write
+  // to (mem.participants + mem.admissions + mem.alerts). trustTier isn't tracked
+  // in memory (it's a DB-only column), so it reads null here.
+  const p = mem.participants.get(participantId);
+  if (!p) return null;
+  const adm = mem.admissions.get(participantId);
+  const alert = mem.alerts.get(participantId);
+  return {
+    college: p.college ?? null,
+    collegeType: p.collegeType ?? null,
+    year: p.year ?? null,
+    city: p.city ?? null,
+    lang: p.lang ?? null,
+    trustTier: null,
+    admissionStatus: adm?.status ?? "admitted",
+    alertsOptIn: alert?.alertPhoneE164Enc != null,
+    createdAt: (adm?.createdAt ?? new Date()).toISOString(),
+  };
 }
 
 // --- Public selectors ----------------------------------------------------
