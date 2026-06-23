@@ -6,7 +6,16 @@ import {
   RESERVATION_GRACE_MS,
   decideAdmission,
   isExpired,
+  applyCompletion,
+  verifyCompletion,
+  shouldAutoReleaseBonus,
+  recordCompletionQualitySignals,
+  signPayload,
+  checksumPayload,
+  InMemoryQueue,
   type AdmissionConfig,
+  type ApplyCompletionDeps,
+  type LedgerAccountIds,
   type AdmissionDecisionResult,
   type AdmissionStore,
   type AlertRecheck,
@@ -43,12 +52,14 @@ import {
 } from "@senu/core";
 import {
   createAdmissionStore,
+  createCompletionRepo,
   createDb,
   createNotificationStore,
   createOnboardStore,
   createOtpStore,
   createQualityStore,
   createTaskStore,
+  createVerifyDeps,
 } from "@senu/db";
 
 /**
@@ -1020,6 +1031,169 @@ export function devQualityDeps(): Omit<RecordCompletionQualityDeps, "now"> {
       return { count: 0, mean: 0, stddev: 0 };
     },
   };
+}
+
+/** The shape the dev-complete route returns to the client. */
+export interface DevCompleteResult {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+/**
+ * DB-backed dev completion simulator (non-production). Signs a clean, quality-ok
+ * completion for the caller's OWN live attempt and records it through the REAL
+ * `verifyCompletion` → `applyCompletion` → quality authority — the same path the
+ * console `/api/complete` webhook uses — against Postgres. This closes the
+ * participant loop locally for ANY console-created study, not just the in-memory
+ * demo seed.
+ *
+ * The completion is signed with the study's resolved HMAC secret. The resolver
+ * falls back to a stable per-ref dev secret so a study whose `hmacSecretRef` names
+ * an env var that isn't set locally (the common case for hand-created studies) is
+ * still completable — verify and sign use the SAME resolver, so the signature is
+ * always valid. Reuses the env ledger accounts + per-completion price the real
+ * authority reads; the bonus auto-releases on a clean play exactly as in prod.
+ */
+export async function devCompleteWithDb(
+  token: string,
+  participantId: string,
+): Promise<DevCompleteResult> {
+  const database = db();
+  if (!database) {
+    // Only reached with DATABASE_URL set; defensive.
+    return { status: 500, body: { ok: false, reason: "no_database" } };
+  }
+
+  // Dev resolver: real env secret, else a deterministic per-ref dev fallback.
+  const resolveSecret = (ref: string): string =>
+    process.env[ref] ?? `senu-dev-secret::${ref}`;
+  const verify = createVerifyDeps(database, resolveSecret);
+
+  const attempt = await verify.getAttemptByToken(token);
+  if (
+    !attempt ||
+    attempt.participantId !== participantId ||
+    attempt.status !== "issued" ||
+    isExpired(attempt.expiresAt, new Date())
+  ) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+
+  const study = await verify.getStudyById(attempt.studyId);
+  if (!study) {
+    return { status: 404, body: { ok: false, reason: "study_not_found" } };
+  }
+
+  // A clean, quality-ok play: attention pass + a duration that is never
+  // "borderline-fast". For a study with an established response-time distribution
+  // (#45) a bare `minTimeS + 30` can sit well below the observed mean, so the
+  // z-score gate would flag this simulated play as suspiciously fast and WITHHOLD
+  // the bonus — defeating the dev path. Anchor the duration at/above the study's
+  // mean (+1σ headroom) so the z-score is non-negative; pre-warmup studies report
+  // mean 0, so the floor wins. (Slow is never penalised — only fast is.)
+  const rt = await verify.getStudyResponseTimeStats(attempt.studyId);
+  const aboveMean = rt.count > 0 ? Math.ceil(rt.mean + rt.stddev) : 0;
+  const durationS = Math.max(study.minTimeS + 30, aboveMean, 60);
+
+  // Declare an arm ONLY for experiments (validated against the study's
+  // armValues); data-collection studies carry no arm.
+  const arm =
+    study.mode === "experiment" ? (study.armValues?.[0] ?? null) : null;
+  const payload = { simulated: true } as const;
+  const body = {
+    attempt_id: attempt.id,
+    token: attempt.token,
+    arm,
+    attention: true,
+    duration_s: durationS,
+    payload_checksum: checksumPayload(payload),
+    payload,
+    nonce: randomUUID(),
+  };
+  const signature = signPayload(study.hmacSecret, body);
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    verify,
+  );
+  if (!verified.ok) {
+    // Persist a fraud flag if the verifier asked for one (mirrors the authority).
+    if (verified.flag) {
+      await createCompletionRepo(database).flagFraud(
+        verified.flag.attemptId,
+        verified.flag.kind,
+      );
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  const apply: ApplyCompletionDeps = {
+    completion: createCompletionRepo(database),
+    queue: new InMemoryQueue(),
+  };
+  const accounts: LedgerAccountIds = {
+    cost: requireDevEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
+    payout: requireDevEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
+  };
+  const basePaise =
+    verified.normalized.basePaise ??
+    BigInt(process.env.SENU_COMPLETION_PRICE_PAISE ?? "0");
+  const bonusPaise =
+    verified.normalized.bonusPaise ??
+    BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0");
+
+  const result = await applyCompletion(
+    {
+      normalized: verified.normalized,
+      basePaise,
+      bonusPaise,
+      bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
+      accounts,
+    },
+    apply,
+  );
+  if (result.duplicate) {
+    return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  // BEST-EFFORT, POST-COMMIT respondent-quality emission (#46) — like the real
+  // authority, wrapped so a quality error never fails the recorded completion.
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      {
+        quality: createQualityStore(database),
+        getStudyResponseTimeStats: (studyId: string) =>
+          verify.getStudyResponseTimeStats(studyId),
+        now: () => new Date(),
+      },
+    );
+  } catch (err) {
+    console.error("[dev/complete:db] quality emission failed (ignored):", err);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      amountPaise: Number(basePaise),
+      bonusPaise: Number(bonusPaise),
+      bonusReleased: result.bonusReleased,
+      simulated: true,
+    },
+  };
+}
+
+function requireDevEnv(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} is not set (dev completion simulator)`);
+  return v;
 }
 
 // --- Public selectors ----------------------------------------------------

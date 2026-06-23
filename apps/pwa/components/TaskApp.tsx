@@ -177,19 +177,36 @@ export function TaskApp({
     }
   }
 
-  // DEV-ONLY: stand in for the task-host completion webhook on the no-DB local
-  // path (the external task blocks framing and has no local backend). POST the
+  // DEV-ONLY: stand in for the task-host completion webhook on the local path
+  // (the external task blocks framing and has no local backend). POST the
   // simulated signed completion, then run the normal return/poll so the loop
-  // closes exactly as it would in production. The route 404s in prod / with a DB.
+  // closes exactly as it would in production. Works against the DB-backed or the
+  // in-memory store; the route 404s only in prod. We DON'T swallow a failure —
+  // a silent bounce back to the list (the old behaviour) is exactly what made a
+  // misconfigured simulator impossible to diagnose.
   async function onDevComplete(started: StartedTask) {
     try {
-      await fetch("/api/dev/complete", {
+      const res = await fetch("/api/dev/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: started.token }),
       });
-    } catch {
-      // best-effort; the poll below still reflects whatever state resolved
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          reason?: string;
+        };
+        const reason = data.reason ?? String(res.status);
+        console.error("[dev/complete] failed:", reason);
+        // Dev-only diagnostic — surface it so the simulator never fails silently.
+        window.alert(`Dev completion failed: ${reason}`);
+        setMode({ kind: "list" });
+        return;
+      }
+    } catch (err) {
+      console.error("[dev/complete] request error:", err);
+      window.alert("Dev completion request failed (see console).");
+      setMode({ kind: "list" });
+      return;
     }
     await onReturn(started);
   }
