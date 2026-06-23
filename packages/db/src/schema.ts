@@ -269,6 +269,12 @@ export const studies = pgTable("studies", {
   targetCompletions: integer("target_completions"),
   // Reference (e.g. a secret-manager key id), never the secret itself.
   hmacSecretRef: text("hmac_secret_ref").notNull(),
+  // Lock (operator "close to new participants"). NULL = open; a timestamp = the
+  // moment an operator locked it. A locked study is hidden from the participant
+  // task feed and startTask refuses to issue an attempt (study_locked); existing
+  // completions/payouts are untouched. Reversible: unlock clears it back to NULL.
+  // Composes with the budget cap — a study is closed when locked OR full.
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

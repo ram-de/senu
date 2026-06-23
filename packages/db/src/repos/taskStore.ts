@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
   RESERVATION_GRACE_MS,
   type AttemptStatusView,
@@ -38,6 +38,7 @@ export function createTaskStore(
           id: studies.id,
           taskUrl: studies.taskUrl,
           targetCompletions: studies.targetCompletions,
+          lockedAt: studies.lockedAt,
         })
         .from(studies)
         .where(eq(studies.id, studyId));
@@ -46,6 +47,7 @@ export function createTaskStore(
             id: row.id,
             taskUrl: row.taskUrl,
             targetCompletions: row.targetCompletions,
+            lockedAt: row.lockedAt,
           }
         : null;
     },
@@ -286,9 +288,14 @@ export function createTaskStore(
         })
         .from(studies)
         .where(
-          completedIds.length
-            ? notInArray(studies.id, completedIds)
-            : sql`true`,
+          // Operator-locked studies are hidden from the feed (mirrors the
+          // startTask write gate). Composed with the completed-exclusion filter.
+          and(
+            isNull(studies.lockedAt),
+            completedIds.length
+              ? notInArray(studies.id, completedIds)
+              : sql`true`,
+          ),
         )
         .orderBy(desc(studies.createdAt));
 

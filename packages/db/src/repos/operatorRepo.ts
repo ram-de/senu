@@ -49,6 +49,8 @@ export interface StudyListRow {
   /** Budget cap: target verified completions (null = uncapped). */
   targetCompletions: number | null;
   hmacSecretRef: string;
+  /** Operator lock: null = open; a timestamp = the moment it was locked. */
+  lockedAt: Date | null;
   createdAt: Date;
 }
 
@@ -200,6 +202,13 @@ export interface OperatorRepo {
   listFraudFlags(limit?: number): Promise<FraudFlagRow[]>;
   /** Withheld (`held`) effort-bonuses awaiting operator action (build #7). */
   listWithheldBonuses(limit?: number): Promise<WithheldBonusRow[]>;
+  /**
+   * Operator "close to new participants" toggle (reversible). `locked=true` stamps
+   * `locked_at` = now; `locked=false` clears it back to NULL. Returns the updated
+   * study row, or null if no study matches. Touches ONLY `locked_at` — never the
+   * completion/payout/quality data.
+   */
+  setStudyLocked(studyId: string, locked: boolean): Promise<StudyListRow | null>;
   getMoneyView(): Promise<MoneyView>;
 }
 
@@ -240,6 +249,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
       minTimeS: r.minTimeS,
       targetCompletions: r.targetCompletions,
       hmacSecretRef: r.hmacSecretRef,
+      lockedAt: r.lockedAt,
       createdAt: r.createdAt,
     };
   }
@@ -299,6 +309,15 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         .returning();
       if (!row) throw new Error("failed to insert study");
       return toStudyRow(row);
+    },
+
+    async setStudyLocked(studyId, locked) {
+      const [row] = await db
+        .update(studies)
+        .set({ lockedAt: locked ? new Date() : null })
+        .where(eq(studies.id, studyId))
+        .returning();
+      return row ? toStudyRow(row) : null;
     },
 
     async getStudyStats(studyId) {

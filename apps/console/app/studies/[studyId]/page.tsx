@@ -3,6 +3,7 @@ import { requireOperator } from "../../../lib/auth";
 import { operatorRepo } from "../../../lib/stores";
 import { ConsoleShell } from "../../../components/ConsoleShell";
 import { StatusPill } from "../../../components/StatusPill";
+import { StudyLockActions } from "../../../components/StudyLockActions";
 import { rupees } from "../../../lib/format";
 
 // Per-study detail + stats (build #5): completions count, payouts by state,
@@ -44,6 +45,16 @@ export default async function StudyDetailPage({
       sub={`${study.mode === "experiment" ? "experiment" : "data collection"} · ${rupees(study.pricePaise)}/completion`}
       actions={
         <>
+          {/* Operator lock state + toggle (close/re-open to new participants). A
+              locked study is hidden from the feed + startTask refuses new attempts;
+              existing completions/payouts are untouched. Reversible. */}
+          <span className="chip" data-testid="study-lock-state">
+            {study.lockedAt ? "🔒 Locked" : "Open"}
+          </span>
+          <StudyLockActions
+            studyId={study.id}
+            locked={Boolean(study.lockedAt)}
+          />
           {/* Panel-export hand-off (build #9). Anonymized CSV download —
               operator-gated by the same session as this page. Plain INK button;
               NEVER payout-green (§9: green is confirmed participant money only). */}

@@ -134,11 +134,19 @@ export function createFakeOperatorRepo(state: FakeState): OperatorRepo {
         minTimeS: input.minTimeS,
         targetCompletions: input.targetCompletions,
         hmacSecretRef: input.hmacSecretRef,
+        // A freshly-created study is OPEN (not locked).
+        lockedAt: null,
         // Monotonic createdAt so list ordering is deterministic in tests even
         // when two studies are created in the same millisecond.
         createdAt: new Date(Date.now() + state.seq),
       };
       state.studies.push(study);
+      return study;
+    },
+    async setStudyLocked(studyId, locked) {
+      const study = state.studies.find((s) => s.id === studyId);
+      if (!study) return null;
+      study.lockedAt = locked ? new Date() : null;
       return study;
     },
     async getStudyStats(studyId): Promise<StudyStats> {

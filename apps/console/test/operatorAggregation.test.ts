@@ -26,6 +26,7 @@ function seed(): FakeState {
     minTimeS: 60,
     targetCompletions: null,
     hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
+    lockedAt: null,
     createdAt: now,
   });
   // 3 completions: one paid, one processing, one failed.
@@ -165,5 +166,33 @@ describe("money / ledger view", () => {
     expect(s.totalCostPaise).toBe(15000n);
     expect(s.totalPaidPaise).toBe(5000n);
     expect(s.outstandingLiabilityPaise).toBe(10000n);
+  });
+});
+
+describe("study lock (reversible operator close-to-new-participants)", () => {
+  it("setStudyLocked(true) stamps lockedAt; setStudyLocked(false) clears it", async () => {
+    const state = seed();
+    const repo = createFakeOperatorRepo(state);
+
+    // Seeded study starts OPEN.
+    expect((await repo.getStudy("study_1"))?.lockedAt).toBeNull();
+
+    // Lock → a timestamp is stamped; getStudy reflects it.
+    const locked = await repo.setStudyLocked("study_1", true);
+    expect(locked).not.toBeNull();
+    expect(locked!.lockedAt).toBeInstanceOf(Date);
+    expect((await repo.getStudy("study_1"))?.lockedAt).toBeInstanceOf(Date);
+
+    // Unlock → back to null (reversible). Money/completion state untouched.
+    const unlocked = await repo.setStudyLocked("study_1", false);
+    expect(unlocked!.lockedAt).toBeNull();
+    expect((await repo.getStudy("study_1"))?.lockedAt).toBeNull();
+    expect(state.completions).toHaveLength(3);
+    expect(state.payouts).toHaveLength(3);
+  });
+
+  it("setStudyLocked on an unknown study returns null", async () => {
+    const repo = createFakeOperatorRepo(seed());
+    expect(await repo.setStudyLocked("nope", true)).toBeNull();
   });
 });

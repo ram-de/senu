@@ -57,6 +57,15 @@ export default async function StudiesPage() {
                         · {s.title}
                       </span>
                     )}
+                    {s.lockedAt && (
+                      <span
+                        className="chip"
+                        data-testid="study-locked-badge"
+                        style={{ marginLeft: 8 }}
+                      >
+                        🔒 locked
+                      </span>
+                    )}
                   </td>
                   <td>{s.mode === "experiment" ? "experiment" : "data collection"}</td>
                   <td>

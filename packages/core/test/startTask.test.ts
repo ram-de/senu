@@ -58,6 +58,7 @@ function fakeTaskStore(opts: {
               id,
               taskUrl: "https://decisionlab.click/split-the-loot",
               targetCompletions: null,
+              lockedAt: null,
             }
           : opts.study;
       return s && s.id === id ? s : null;
@@ -108,6 +109,7 @@ const STUDY: StartTaskStudy = {
   id: "study_1",
   taskUrl: "https://decisionlab.click/split-the-loot",
   targetCompletions: null,
+  lockedAt: null,
 };
 
 describe("startTask — token issuance", () => {
@@ -154,6 +156,25 @@ describe("startTask — token issuance", () => {
     expect(created).toHaveLength(0);
   });
 
+  it("refuses to start an operator-LOCKED study (study_locked), writing nothing", async () => {
+    const LOCKED: StartTaskStudy = {
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/split-the-loot",
+      targetCompletions: null,
+      lockedAt: new Date("2026-06-21T08:00:00Z"),
+    };
+    const { store, created } = fakeTaskStore({ study: LOCKED });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("study_locked");
+    // The write gate refuses BEFORE reserving — no attempt minted.
+    expect(created).toHaveLength(0);
+  });
+
   it("reuses a live unexpired attempt instead of minting a second token", async () => {
     const live: LiveAttempt = {
       id: "attempt_live",
@@ -177,6 +198,7 @@ describe("startTask — budget cap reservation (build: study budget cap)", () =>
     id: "study_1",
     taskUrl: "https://decisionlab.click/split-the-loot",
     targetCompletions: 2,
+    lockedAt: null,
   };
 
   it("issues normally while the study is under its target (reservation taken)", async () => {
