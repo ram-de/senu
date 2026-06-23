@@ -5,20 +5,69 @@
  * onboarding), Anek + Martian Mono, hairline/inset depth (no drop-shadows on
  * chrome/inputs), 44px+ taps, frequency-gated motion, NO lime anywhere. */
 
-:root {
-  --senu-bg: #FBF9F4;
-  --senu-surface: #FFFFFF;
-  --senu-surface-sunk: #F1EEE6;
-  --senu-ink: #1A1714;
-  --senu-ink-muted: #6B6358;
-  --senu-hairline: rgba(26, 23, 20, 0.10);
-  --senu-primary: #7A1F2B;
-  --senu-primary-press: #5E1620;
-  --senu-accent: #F2A516;          /* marigold — <=12% of screen, never payout */
-  --senu-payout: #1B7A4B;          /* SACRED — confirmed money only (not onboarding) */
-  --senu-error: #C8362A;
-  --senu-warn: #C77A12;
+/* ============================================================
+   SEAL THEME FOUNDATION — "நாணயம் / The Seal"
+   Two themes share one token contract. Component CSS reads ONLY
+   the --senu-* names below; theme switching swaps their VALUES.
 
+   • Daylight  (light, DEFAULT)  → :root            — warm rice-paper banking
+   • Oxblood   (dark, opt-in)    → :root[data-theme="dark"] — plum-void velvet
+
+   §9 SACRED COLOR CONTRACT (do not violate — this is a trust app):
+   • --senu-payout  = naanayam GREEN (#16A34A fam). ONLY on LANDED/confirmed
+     money. NEVER on onboarding, buttons, brand, or pending states.
+   • --senu-accent  = MARIGOLD (#FFB000 fam) "you're winning" reward accent.
+     Rationed to <=12% of any screen; NEVER used as money-green.
+   • --senu-primary = MAROON. Brand/structure color.
+   • --senu-blue    = VERIFIED BLUE (#2F7DF6) digital-trust CREDENTIAL only.
+   • NO lime anywhere (lime is quarantined to the sibling product Sidira).
+   Theme palette extracted verbatim from research/redesign/mocks/{index,
+   index-dark,tokens}.css.
+   ============================================================ */
+
+/* ── DAYLIGHT · warm porcelain light theme (DEFAULT, no-signal) ── */
+:root {
+  color-scheme: light;
+
+  /* surfaces — rice paper: banking surfaces are LIGHT (tokens.css) */
+  --senu-bg: #FBF6EC;              /* daylight stage / banking field */
+  --senu-rice: #FFF7EA;            /* rice paper (warm card) */
+  --senu-rice-sunk: #F3E9D8;       /* sunk rice (wells, sunk surfaces) */
+  --senu-surface: #FFFDF8;         /* warm card top (index.html .card) */
+  --senu-surface-sunk: #F3E9D8;    /* sunk well → rice-sunk */
+  --senu-velvet: #FFF7EA;          /* "velvet" reads as warm paper in light */
+
+  /* ink — warm, no pure black (index.html --ink/--ink-2/--ink-3) */
+  --senu-ink: #2A2420;
+  --senu-ink-muted: #857A6E;
+  --senu-ink-faint: #A89A8A;
+  --senu-hairline: rgba(0, 0, 0, 0.08);
+
+  /* maroon brand/structure — used as TEXT/accents (lifted on velvet in dark) */
+  --senu-primary: #8E2C3A;         /* index.html --acc */
+  --senu-primary-press: #7A1F2B;   /* index.html --acc-deep */
+  /* maroon CTA FILL — white text sits on this, so it must stay deep enough for
+     WCAG AA in BOTH themes (never the lifted text-maroon). Decoupled from
+     --senu-primary because that one lifts on dark velvet for text legibility. */
+  --senu-cta: #8E2C3A;             /* white on this = ~8:1 */
+  --senu-cta-press: #7A1F2B;
+
+  /* marigold reward accent (§9: <=12%, never payout) */
+  --senu-accent: #FFB000;          /* tokens.css --gold-core */
+  --senu-accent-ink: #B07A12;      /* readable marigold ink on light (index.html --gold) */
+  --senu-gold-strike: #FFF1C2;     /* specular gold highlight (tokens.css) */
+
+  /* naanayam green — SACRED, confirmed money only (§9) */
+  --senu-payout: #177045;          /* readable money-ink on light (index.html --money-ink) */
+  --senu-payout-seal: #0E5235;     /* deep seal-green for confirmed status text */
+
+  /* verified blue — digital-trust CREDENTIAL only (§9) */
+  --senu-blue: #2F7DF6;            /* tokens.css --blue */
+
+  --senu-error: #C8362A;
+  --senu-warn: #B07A12;
+
+  /* type, radius, motion — shared, theme-invariant */
   --senu-font-display: "Anek Latin", "Anek Tamil", system-ui, sans-serif;
   --senu-font-body: "Anek Latin", "Anek Tamil", "Mukta Malar", system-ui, sans-serif;
   --senu-font-mono: "Martian Mono", ui-monospace, "SFMono-Regular", monospace;
@@ -33,6 +82,55 @@
   --senu-dur-instant: 120ms;
   --senu-ease-quint: cubic-bezier(.22, 1, .36, 1);
 }
+
+/* ── OXBLOOD ATMOSPHERE · dark + depth theme (opt-in) ──
+   Plum-void velvet surfaces, light ink. Extracted from
+   index-dark.html + tokens.css velvet ramp. Only VALUES change;
+   every --senu-* name is preserved so all components keep working. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces — deep matte velvet (tokens.css --plum-void/--plum-deep) */
+  --senu-bg: #160810;              /* oxblood atmosphere field (index-dark .oxa) */
+  --senu-rice: #3A0A20;            /* card velvet stands in for "paper" card */
+  --senu-rice-sunk: #2A0717;       /* deepest sunk velvet */
+  --senu-surface: #3A0A20;         /* velvet card */
+  --senu-surface-sunk: #2A0717;    /* sunk velvet well */
+  --senu-velvet: #3A0A20;
+
+  /* ink — warm light, no pure white (index-dark --ink/--ink-2/--ink-3) */
+  --senu-ink: #F4EEF0;
+  --senu-ink-muted: #9A8A8F;
+  --senu-ink-faint: #7A6A6F;
+  --senu-hairline: rgba(255, 235, 238, 0.10);
+
+  /* maroon brand/structure — lifted for TEXT contrast on velvet */
+  --senu-primary: #C75B66;         /* index-dark --acc */
+  --senu-primary-press: #9A3343;
+  /* CTA fill stays DEEP maroon (white-text-safe ~8:1, still reads as a raised
+     button on the darker velvet) — NOT the lifted text-maroon above (~4.1:1). */
+  --senu-cta: #8E2C3A;
+  --senu-cta-press: #7A1F2B;
+
+  /* marigold reward accent (§9) */
+  --senu-accent: #E8B45C;          /* index-dark --gold (legible on velvet) */
+  --senu-accent-ink: #F8D98E;      /* index-dark --gold-lt */
+  --senu-gold-strike: #FFF1C2;
+
+  /* naanayam green — SACRED, confirmed money only (§9) */
+  --senu-payout: #34C759;          /* index-dark --money */
+  --senu-payout-seal: #7BF0A0;     /* index-dark --money-lt */
+
+  /* verified blue — digital-trust CREDENTIAL only (§9) */
+  --senu-blue: #2F7DF6;
+
+  --senu-error: #E5786E;
+  --senu-warn: #E8B45C;
+}
+
+/* No-FOUC: html may carry data-theme before paint (set by the inline init
+   script in layout.tsx). The default :root above is Daylight, so an unset
+   document renders light immediately — matching the no-signal default. */
 
 * { box-sizing: border-box; }
 
@@ -70,7 +168,7 @@ html, body {
 
 /* maroon header band (OTP, can be reused) */
 .maroon-head {
-  background: var(--senu-primary);
+  background: var(--senu-cta);
   color: #fff;
   padding: 24px 20px 22px;
   border-radius: 0 0 16px 16px;
@@ -126,7 +224,7 @@ html, body {
   appearance: none;
   outline: none;
 }
-input.input::placeholder { color: #a39a8d; }
+input.input::placeholder { color: var(--senu-ink-faint); }
 .input:focus, input.input:focus, select.input:focus {
   border-color: var(--senu-primary);
   box-shadow: inset 0 1px 2px rgba(26, 23, 20, 0.04), 0 0 0 3px rgba(122, 31, 43, 0.12);
@@ -178,8 +276,8 @@ input.input::placeholder { color: #a39a8d; }
   text-decoration: none;
   transition: background var(--senu-dur-instant) var(--senu-ease-quint);
 }
-.btn-primary { background: var(--senu-primary); color: #fff; }
-.btn-primary:active { background: var(--senu-primary-press); }
+.btn-primary { background: var(--senu-cta); color: #fff; }
+.btn-primary:active { background: var(--senu-cta-press); }
 .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-ghost {
   background: transparent;
@@ -307,7 +405,7 @@ input.input::placeholder { color: #a39a8d; }
   justify-content: center;
   transition: background var(--senu-dur-instant);
 }
-.cbox.on { background: var(--senu-primary); }
+.cbox.on { background: var(--senu-cta); }
 .consent-row .txt {
   font-size: 13px;
   color: var(--senu-ink);
@@ -336,7 +434,7 @@ input.input::placeholder { color: #a39a8d; }
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--senu-primary);
+  background: var(--senu-cta);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -392,7 +490,7 @@ input.input::placeholder { color: #a39a8d; }
   color: var(--senu-ink-muted);
   cursor: pointer;
 }
-.splash-lang button.on { background: var(--senu-primary); color: #fff; }
+.splash-lang button.on { background: var(--senu-cta); color: #fff; }
 .splash-foot {
   padding: 18px;
   text-align: center;
@@ -516,7 +614,7 @@ input.input::placeholder { color: #a39a8d; }
 /* reward chip — marigold ink on a faint marigold wash (≤12%, never payout-green) */
 .pill-pay {
   background: rgba(242, 165, 22, 0.14);
-  color: #9a6a06;
+  color: var(--senu-accent-ink);
   font-feature-settings: var(--senu-tnum);
 }
 .pill-time {
@@ -529,7 +627,7 @@ input.input::placeholder { color: #a39a8d; }
    extra (not the base reward); marigold ink only, never payout-green (§9). */
 .pill-bonus {
   background: rgba(242, 165, 22, 0.08);
-  color: #9a6a06;
+  color: var(--senu-accent-ink);
   border: 1px solid rgba(242, 165, 22, 0.45);
   font-feature-settings: var(--senu-tnum);
 }
@@ -538,7 +636,12 @@ input.input::placeholder { color: #a39a8d; }
   height: 92px;
   border-radius: var(--senu-r-card);
   margin-bottom: 12px;
-  background: linear-gradient(90deg, #efeae0, #f6f2ea, #efeae0);
+  background: linear-gradient(
+    90deg,
+    var(--senu-surface-sunk),
+    var(--senu-surface),
+    var(--senu-surface-sunk)
+  );
 }
 
 /* ============================================================
@@ -579,7 +682,7 @@ input.input::placeholder { color: #a39a8d; }
   font-feature-settings: var(--senu-tnum);
   font-weight: 600;
   font-size: 18px;
-  color: #9a6a06;
+  color: var(--senu-accent-ink);
 }
 /* PROMINENT effort-bonus block (founder ask) — a marigold-accented card the
    student can't miss: what the bonus is + how to earn it, BEFORE playing. Marigold
@@ -603,7 +706,7 @@ input.input::placeholder { color: #a39a8d; }
   font-family: var(--senu-font-display);
   font-weight: 700;
   font-size: 15px;
-  color: #8a5e05;
+  color: var(--senu-accent-ink);
   letter-spacing: 0.01em;
 }
 .brief-bonus-amt {
@@ -611,7 +714,7 @@ input.input::placeholder { color: #a39a8d; }
   font-feature-settings: var(--senu-tnum);
   font-weight: 700;
   font-size: 20px;
-  color: #9a6a06;
+  color: var(--senu-accent-ink);
 }
 .brief-bonus-what {
   margin: 8px 0 0;
@@ -690,7 +793,7 @@ input.input::placeholder { color: #a39a8d; }
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--senu-primary);
+  background: var(--senu-cta);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -744,7 +847,7 @@ input.input::placeholder { color: #a39a8d; }
   font-family: var(--senu-font-mono);
   font-feature-settings: var(--senu-tnum);
   font-weight: 600;
-  color: #9a6a06;
+  color: var(--senu-accent-ink);
 }
 .runner-reminder .lab { font-size: 13px; color: var(--senu-ink-muted); font-weight: 500; }
 .runner-secured-foot {
@@ -1036,8 +1139,52 @@ input.input::placeholder { color: #a39a8d; }
 }
 .profile-badge.is-on,
 .profile-badge.is-waitlisted {
-  background: rgba(122, 31, 43, 0.08);
+  background: color-mix(in srgb, var(--senu-primary) 12%, transparent);
   color: var(--senu-primary);
+}
+
+/* Theme toggle (Seal foundation, PR1) — segmented Daylight/Oxblood control on
+   the Profile screen. Mirrors the splash-lang pill: hairline pill, maroon
+   brand tint on the active segment. Never payout-green, never reward marigold
+   (§9). Bilingual: English primary, Tamil secondary. */
+.theme-toggle-k-ta {
+  font-family: var(--senu-font-display);
+  font-weight: 500;
+  color: var(--senu-ink-faint);
+}
+.theme-toggle {
+  display: inline-flex;
+  border: 1px solid var(--senu-hairline);
+  border-radius: var(--senu-r-pill);
+  overflow: hidden;
+  background: var(--senu-surface);
+}
+.theme-toggle-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  border: none;
+  background: transparent;
+  padding: 7px 14px;
+  min-height: var(--senu-tap-min);
+  min-width: 64px;
+  cursor: pointer;
+  color: var(--senu-ink-muted);
+  font-family: var(--senu-font-display);
+  transition: background var(--senu-dur-instant) var(--senu-ease-quint),
+    color var(--senu-dur-instant) var(--senu-ease-quint);
+}
+.theme-toggle-opt.on {
+  background: var(--senu-cta);
+  color: #fff;
+}
+.theme-toggle-en { font-weight: 600; font-size: 13px; line-height: 1.1; }
+.theme-toggle-ta {
+  font-weight: 500;
+  font-size: 10px;
+  line-height: 1.1;
+  opacity: 0.78;
 }
 
 /* persistent balance bar — confirmed money only, so payout-green is honest here */
