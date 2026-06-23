@@ -112,6 +112,8 @@ interface MemStudy {
   minTimeS: number;
   /** Budget cap (null = uncapped). The demo study is uncapped. */
   targetCompletions: number | null;
+  /** Operator lock (null = open). The demo study is open. Mirrors the DB gate. */
+  lockedAt: Date | null;
 }
 interface MemAttempt {
   id: string;
@@ -217,6 +219,7 @@ const mem: MemState = (g.__senuMemState ??= {
       bonusPaise: 2000n,
       minTimeS: 60,
       targetCompletions: null,
+      lockedAt: null,
     },
   ],
   attempts: [],
@@ -552,6 +555,7 @@ function memTaskStore(): MemTaskStore {
             id: s.id,
             taskUrl: s.taskUrl,
             targetCompletions: s.targetCompletions,
+            lockedAt: s.lockedAt,
           }
         : null;
     },
@@ -660,7 +664,8 @@ function memTaskStore(): MemTaskStore {
       // with what reserveAttempt would do (codex P0 grace) — mirror the DB feed.
       const graceCutoff = new Date(Date.now() - RESERVATION_GRACE_MS);
       return mem.studies
-        .filter((s) => !done.has(s.id))
+        // Hide operator-locked studies from the feed (mirror the DB gate).
+        .filter((s) => s.lockedAt === null && !done.has(s.id))
         .map((s) => {
           let full = false;
           if (s.targetCompletions !== null) {

@@ -102,6 +102,7 @@ describe("POST /api/tasks/[studyId]/start", () => {
       id: "study_1",
       taskUrl: "https://decisionlab.click/x",
       targetCompletions: null,
+      lockedAt: null,
     });
     const res = await startPost(new Request("http://x"), startCtx("study_1"));
     const body = await res.json();
@@ -125,6 +126,7 @@ describe("POST /api/tasks/[studyId]/start", () => {
       id: "study_1",
       taskUrl: "https://decisionlab.click/x",
       targetCompletions: null,
+      lockedAt: null,
     });
     fakeStore.hasCompletedStudy.mockResolvedValue(true);
     const res = await startPost(new Request("http://x"), startCtx("study_1"));
@@ -140,6 +142,7 @@ describe("POST /api/tasks/[studyId]/start", () => {
       id: "study_1",
       taskUrl: "https://decisionlab.click/x",
       targetCompletions: 2,
+      lockedAt: null,
     });
     // The atomic reservation refuses — the study is full.
     fakeStore.reserveAttempt.mockResolvedValue({

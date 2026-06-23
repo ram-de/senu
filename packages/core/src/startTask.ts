@@ -38,6 +38,13 @@ export interface StartTaskStudy {
    * told "full" BEFORE doing any work, never after.
    */
   targetCompletions: number | null;
+  /**
+   * Operator lock: `null` = open; a timestamp = the moment an operator closed the
+   * study to new participants. When set, `startTask` refuses (`study_locked`) — a
+   * defense-in-depth write gate behind the feed's hide. Existing completions /
+   * payouts are untouched; clearing it back to `null` re-opens the study.
+   */
+  lockedAt: Date | null;
 }
 
 export interface LiveAttempt {
@@ -124,7 +131,8 @@ export interface StartTaskInput {
 export type StartTaskReason =
   | "study_not_found"
   | "already_completed"
-  | "study_full";
+  | "study_full"
+  | "study_locked";
 
 export interface StartTaskFailure {
   ok: false;
@@ -176,6 +184,11 @@ export async function startTask(
 
   const study = await store.getStudyForStart(input.studyId);
   if (!study) return { ok: false, reason: "study_not_found" };
+
+  // Operator-locked study: closed to new participants. The feed already hides it;
+  // this is the defense-in-depth write gate so a stale/direct link can't still
+  // mint an attempt. Existing completions/payouts are untouched.
+  if (study.lockedAt) return { ok: false, reason: "study_locked" };
 
   // Refuse a re-start of an already-completed study (one-per-task, §8.1).
   if (await store.hasCompletedStudy(input.participantId, input.studyId)) {
