@@ -149,6 +149,22 @@ describe("sanitizeBehavior", () => {
     });
   });
 
+  it("redacts a numberBucket with an empty bucket list — never emits the raw number (codex P2)", () => {
+    const schema: BehaviorExportSchema = {
+      id: "bad_bucket.v1",
+      fields: [
+        { name: "latency", source: "rt_ms", type: "numberBucket", buckets: [] },
+      ],
+    };
+    const b = sanitizeBehavior({ rt_ms: 1234 }, schema);
+    expect(b.values).not.toHaveProperty("latency");
+    expect(JSON.stringify(b)).not.toContain("1234");
+    expect(b.redactions).toContainEqual({
+      field: "latency",
+      reason: "invalid_or_missing",
+    });
+  });
+
   it("filters non-allowed enum-array elements without dropping the row", () => {
     const b = sanitizeBehavior(
       payload({ choices: ["fair", "cheat", "selfish", 7] }),

@@ -184,6 +184,9 @@ function coerceField(
       );
     }
     case "numberBucket":
+      // An empty bucket list would make bucketLabel fall back to the raw number
+      // — redact instead, so a misconfigured schema can never emit it (codex P2).
+      if (spec.buckets.length === 0) return undefined;
       return typeof raw === "number" && Number.isFinite(raw)
         ? bucketLabel(raw, spec.buckets)
         : undefined;
