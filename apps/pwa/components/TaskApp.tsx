@@ -184,8 +184,14 @@ export function TaskApp({
         confirmed: Boolean(resolved.confirmed),
       });
     } else {
-      // No completion yet (closed early / webhook pending) — back to the list,
-      // resumable (the attempt is still live).
+      // No completion resolved within the poll window (closed early, or the task
+      // host's signed webhook hasn't landed — e.g. a task that can't embed, or no
+      // backend locally). The attempt is still LIVE, so the spot is saved: surface
+      // a calm notice instead of a silent bounce, and return to the list,
+      // resumable. (Pre-hardening this dropped to the list with no word, which
+      // read as a dead-end.)
+      setNotice("completion_pending_msg");
+      setTab("tasks");
       setMode({ kind: "list" });
     }
   }

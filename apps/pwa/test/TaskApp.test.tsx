@@ -221,6 +221,28 @@ describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
     // Calm "₹X when you finish" reminder.
     expect(screen.getByText(/when you finish/)).toBeTruthy();
   });
+
+  it("always offers an 'open in a new tab' escape hatch pointing at the launch URL (frame-block fallback)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    const link = screen.getByTestId("runner-open-newtab") as HTMLAnchorElement;
+    // Same launch URL the iframe uses (carries the S2S redirect) — opens in a new
+    // tab so a task that refuses to embed still has a way through.
+    expect(link.getAttribute("href")).toBe(
+      "https://decisionlab.click/x?participant_id=TOK",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    // Security: no opener handle back to Senu.
+    expect(link.getAttribute("rel")).toContain("noopener");
+  });
 });
 
 describe("PayoutSeal — earned vs paid (DESIGN §5 #1 / §9)", () => {

@@ -93,6 +93,20 @@ export function TaskRunner({
         <button className="btn btn-primary" onClick={onFinished}>
           {tr("runner_done_cta")}
         </button>
+        {/* Escape hatch: a task host can block iframe embedding (X-Frame-Options /
+            frame-ancestors), which JS can't reliably detect, leaving a blank
+            viewport. An always-present "open in a new tab" link is the robust
+            fallback — the task runs in its own tab and still reports completion
+            server-side (the launch URL carries the S2S redirect). */}
+        <a
+          className="runner-trouble"
+          href={launchUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="runner-open-newtab"
+        >
+          {tr("runner_trouble_loading")}
+        </a>
         {/* DEV-ONLY: the external task host blocks framing / has no local backend,
             so this simulates the signed completion to close the loop on localhost.
             `process.env.NODE_ENV` is inlined at build → absent from the prod bundle. */}

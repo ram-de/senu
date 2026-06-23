@@ -124,8 +124,11 @@ const en: Dict = {
   runner_progress_saved: "PROGRESS SAVED BY SENU",
   runner_close: "Close task",
   runner_done_cta: "I've finished — check my work",
+  runner_trouble_loading: "Task not showing? Open it in a new tab ↗",
   checking_title: "Checking your work…",
   checking_sub: "Confirming with Senu. This takes a moment.",
+  completion_pending_msg:
+    "We haven't heard back from this task yet. Your spot is saved — start it again, or check back in a moment.",
   earned_title: "earned!",
   earned_on_its_way: "Money on its way to",
   earned_paid: "Paid to your UPI",
@@ -272,8 +275,11 @@ const ta: Dict = {
   runner_progress_saved: "முன்னேற்றம் SENU-வால் சேமிக்கப்பட்டது",
   runner_close: "பணியை மூடு",
   runner_done_cta: "முடித்துவிட்டேன் — என் வேலையைச் சரிபார்",
+  runner_trouble_loading: "பணி தெரியவில்லையா? புதிய தாவலில் திற ↗",
   checking_title: "உங்கள் வேலையைச் சரிபார்க்கிறோம்…",
   checking_sub: "Senu உடன் உறுதிசெய்கிறோம். சிறிது நேரம் ஆகும்.",
+  completion_pending_msg:
+    "இந்தப் பணியிலிருந்து இன்னும் பதில் வரவில்லை. உங்கள் இடம் சேமிக்கப்பட்டுள்ளது — மீண்டும் தொடங்குங்கள், அல்லது சிறிது நேரம் கழித்துப் பாருங்கள்.",
   earned_title: "சம்பாதித்தீர்கள்!",
   earned_on_its_way: "பணம் இங்கே வந்துகொண்டிருக்கிறது",
   earned_paid: "உங்கள் UPI-க்கு செலுத்தப்பட்டது",
