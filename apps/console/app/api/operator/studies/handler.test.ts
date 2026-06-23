@@ -30,7 +30,44 @@ describe("study-create handler (build #5)", () => {
     expect(res.body.study.pricePaise).toBe(3000n); // ₹30 → 3000 paise
     expect(res.body.study.title).toBe("Reaction Baseline"); // defaults to name
     expect(res.body.study.armField).toBeNull();
+    expect(res.body.study.behaviorSchemaId).toBeNull(); // none bound by default
     expect(state.studies).toHaveLength(1);
+  });
+
+  it("binds a registered behavior schema and rejects an unknown one", async () => {
+    const repo = createFakeOperatorRepo(emptyState());
+    const ok = await handleCreateStudy(
+      {
+        name: "Split the Loot",
+        mode: "experiment",
+        taskUrl: "https://decisionlab.click/split-the-loot",
+        priceRupees: 30,
+        minTimeS: 60,
+        hmacSecretRef: "SPLIT_THE_LOOT_HMAC",
+        armField: "arm",
+        armValues: ["A", "B"],
+        behaviorSchemaId: "split_the_loot.v1",
+      },
+      repo,
+    );
+    expect(ok.status).toBe(200);
+    if (ok.status === 200) {
+      expect(ok.body.study.behaviorSchemaId).toBe("split_the_loot.v1");
+    }
+
+    const bad = await handleCreateStudy(
+      {
+        name: "Ghost",
+        mode: "data_collection",
+        taskUrl: "https://decisionlab.click/ghost",
+        priceRupees: 30,
+        minTimeS: 10,
+        hmacSecretRef: "GHOST_HMAC",
+        behaviorSchemaId: "ghost_task.v1",
+      },
+      repo,
+    );
+    expect(bad.status).toBe(400);
   });
 
   it("maps the effort-bonus ₹ → bonusPaise, defaulting to 0 when omitted (build #7)", () => {

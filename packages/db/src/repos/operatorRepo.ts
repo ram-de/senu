@@ -49,6 +49,9 @@ export interface StudyListRow {
   pricePaise: bigint;
   /** Effort-bonus in paise (build #7); 0 ⇒ base-only study. */
   bonusPaise: bigint;
+  /** Behavior export schema id (e.g. "split_the_loot.v1"); null = none bound, so
+   * the senu.export.v1 envelope export refuses for this study. */
+  behaviorSchemaId: string | null;
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
@@ -68,6 +71,8 @@ export interface CreateStudyInput {
   pricePaise: bigint;
   /** Effort-bonus in paise (build #7); 0 ⇒ base-only study. */
   bonusPaise: bigint;
+  /** Behavior export schema id; null = no envelope export for this study. */
+  behaviorSchemaId: string | null;
   armField: string | null;
   armValues: string[] | null;
   minTimeS: number;
@@ -497,6 +502,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
       taskUrl: r.taskUrl,
       pricePaise: r.pricePaise,
       bonusPaise: r.bonusPaise,
+      behaviorSchemaId: r.behaviorSchemaId,
       armField: r.armField,
       armValues: r.armValues,
       minTimeS: r.minTimeS,
@@ -553,6 +559,7 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
           taskUrl: input.taskUrl,
           pricePaise: input.pricePaise,
           bonusPaise: input.bonusPaise,
+          behaviorSchemaId: input.behaviorSchemaId,
           armField: input.armField,
           armValues: input.armValues,
           minTimeS: input.minTimeS,

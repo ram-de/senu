@@ -171,3 +171,70 @@ describe("panelExportRepo.listRawPanelRows — PII minimization (A7)", () => {
     expect(row.fraudKinds).toContain("too_fast");
   });
 });
+
+describe("panelExportRepo.listRawEnvelopeRows — payload for senu.export.v1", () => {
+  // The envelope read is the ONE read allowed to project rawPayload (it feeds the
+  // core sanitizer). Every OTHER PII/secret column is still forbidden.
+  const ENVELOPE_ALLOWED_COLUMNS = [...ALLOWED_COLUMNS, "rawPayload"].sort();
+  const ENVELOPE_ALLOWED_DB_COLUMNS = [
+    ...ALLOWED_DB_COLUMN_NAMES,
+    "raw_payload",
+  ].sort();
+  const ENVELOPE_FORBIDDEN = FORBIDDEN.filter((c) => c !== "rawPayload");
+  const ENVELOPE_FORBIDDEN_DB = FORBIDDEN_DB_COLUMN_NAMES.filter(
+    (c) => c !== "raw_payload",
+  );
+
+  it("projects rawPayload + the minimized set, stamps the schema id, leaks no other PII", async () => {
+    const envSrc = [
+      {
+        participantId: "participant_1",
+        studyId: "study_1",
+        attemptId: "attempt_1",
+        collegeType: "tier1",
+        region: "chennai",
+        arm: "A",
+        attentionPass: true,
+        durationS: 52,
+        verifiedAt: new Date("2026-06-01T00:00:00Z"),
+        rawPayload: { offer_amount: 40, accepted: true },
+        // PII the SELECT must never request, even on the envelope read:
+        phoneHash: "HASH_phone_should_not_be_here",
+        token: "senu_tok_secret",
+      },
+    ];
+    const fraudSrc = [{ attemptId: "attempt_1", kind: "too_fast" }];
+
+    const { db, projections } = fakeDb(envSrc, fraudSrc);
+    const repo = createPanelExportRepo(db);
+    const out = await repo.listRawEnvelopeRows("study_1", "split_the_loot.v1");
+
+    // (1a) projection = minimized set + rawPayload, nothing else forbidden.
+    expect(Object.keys(projections[0]!).sort()).toEqual(
+      ENVELOPE_ALLOWED_COLUMNS,
+    );
+    for (const forbidden of ENVELOPE_FORBIDDEN) {
+      expect(Object.keys(projections[0]!)).not.toContain(forbidden);
+    }
+    // (1b) each value maps to an allowed source column (raw_payload included).
+    const sourceNames = Object.values(projections[0]!).map(
+      (col) => (col as { name?: string }).name,
+    );
+    expect(sourceNames.filter(Boolean).sort()).toEqual(
+      ENVELOPE_ALLOWED_DB_COLUMNS,
+    );
+    for (const name of sourceNames) {
+      expect(ENVELOPE_FORBIDDEN_DB).not.toContain(name);
+    }
+
+    // (2) the mapped row carries rawPayload + the stamped schema id + no PII.
+    const row = out[0]!;
+    for (const forbidden of ENVELOPE_FORBIDDEN) {
+      expect(row).not.toHaveProperty(forbidden);
+    }
+    expect(row.behaviorSchemaId).toBe("split_the_loot.v1");
+    expect(row.rawPayload).toEqual({ offer_amount: 40, accepted: true });
+    expect(row.region).toBe("chennai");
+    expect(row.tooFast).toBe(true);
+  });
+});

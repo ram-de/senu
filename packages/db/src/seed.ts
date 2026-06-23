@@ -105,12 +105,16 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
   let studyCreated = false;
   if (existingStudy) {
     studyId = existingStudy.id;
-    // Idempotently ensure the demo study carries the effort-bonus (build #7) even
-    // when it was seeded before this build — a no-op once set. Safe on the live
-    // demo study (the migration defaulted `bonus_paise` to 0).
+    // Idempotently ensure the demo study carries the effort-bonus (build #7) AND
+    // the behavior export schema, even when it was seeded before these builds — a
+    // no-op once set. Without the schema backfill a pre-existing demo study would
+    // stay unbound and `kind=envelope` would 409 after the migration (codex P2).
     await db
       .update(studies)
-      .set({ bonusPaise: DEMO_BONUS_PAISE })
+      .set({
+        bonusPaise: DEMO_BONUS_PAISE,
+        behaviorSchemaId: "split_the_loot.v1",
+      })
       .where(eq(studies.id, studyId));
   } else {
     const [row] = await db
@@ -127,6 +131,9 @@ export async function seedDemo(db: SenuDatabase): Promise<SeedResult> {
         minTimeS: 60,
         pricePaise: DEMO_PRICE_PAISE,
         bonusPaise: DEMO_BONUS_PAISE,
+        // The demo task's behavior codebook — enables the senu.export.v1 envelope
+        // export for this study out of the box.
+        behaviorSchemaId: "split_the_loot.v1",
         hmacSecretRef: DEMO_HMAC_SECRET_REF,
       })
       .returning({ id: studies.id });

@@ -25,12 +25,16 @@ export default function NewStudyPage() {
     const armValuesRaw = String(fd.get("armValues") ?? "").trim();
     const targetRaw = String(fd.get("targetCompletions") ?? "").trim();
     const bonusRaw = String(fd.get("bonusRupees") ?? "").trim();
+    const behaviorSchemaRaw = String(fd.get("behaviorSchemaId") ?? "").trim();
     const body = {
       name: String(fd.get("name") ?? ""),
       title: String(fd.get("title") ?? ""),
       mode,
       taskUrl: String(fd.get("taskUrl") ?? ""),
       priceRupees: Number(fd.get("priceRupees") ?? 0),
+      // Optional behavior schema (codebook) — omit when blank so the study has
+      // no envelope export bound; the API rejects an unregistered id.
+      ...(behaviorSchemaRaw ? { behaviorSchemaId: behaviorSchemaRaw } : {}),
       // Optional effort-bonus (build #7) — omit when blank so the API defaults
       // it to 0 (a base-only study), same discipline as the budget cap below.
       ...(bonusRaw ? { bonusRupees: Number(bonusRaw) } : {}),
@@ -211,6 +215,20 @@ export default function NewStudyPage() {
             <div className="hint">
               name of the environment variable that holds this study's HMAC
               secret — the secret itself is never stored in the database.
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="behaviorSchemaId">Behavior schema id</label>
+            <input
+              id="behaviorSchemaId"
+              name="behaviorSchemaId"
+              placeholder="split_the_loot.v1"
+            />
+            <div className="hint">
+              the registered export codebook for this task type — enables the
+              senu.export.v1 behavior export. Blank means panel (CSV) export
+              only. Must be a registered schema id.
             </div>
           </div>
 
