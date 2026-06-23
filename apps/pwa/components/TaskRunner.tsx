@@ -66,6 +66,22 @@ export function TaskRunner({
           <div className="t">{title}</div>
           <div className="sub">{tr("runner_secured")}</div>
         </div>
+        {/* Locked reward pill (mock 03 "🔒 ₹40"): a trust cue, but the money is
+            PENDING — rendered ink/maroon with a lock glyph, NEVER payout-green
+            (§9: no money has landed mid-task; the lock reinforces "not yet yours"). */}
+        <span
+          className="runner-reward-locked tnum"
+          // a11y: the visible child is the bare amount; the aria-label REPLACES
+          // it, so it must carry the amount too — else SR users hear "locked
+          // until you finish" without the ₹ figure (codex P2).
+          aria-label={`${reward} — ${tr("runner_reward_locked")}`}
+          data-testid="runner-reward-locked"
+        >
+          <span className="lock" aria-hidden>
+            🔒
+          </span>
+          <span className="amt">{reward}</span>
+        </span>
         <span className="runner-timer tnum" aria-label="elapsed">
           {formatClock(elapsed)}
         </span>
@@ -86,6 +102,11 @@ export function TaskRunner({
 
       {/* Senu footer — calm reward reminder + a return CTA (no payout here) */}
       <div className="runner-foot">
+        {/* §8.1 honesty note (mock 03 .review): completion-quality, payout only
+            AFTER acceptance, no right answer. The runner itself never pays. */}
+        <p className="runner-quality-note" data-testid="runner-quality-note">
+          {tr("runner_quality_note")}
+        </p>
         <div className="runner-reminder">
           <span className="amt">{reward}</span>{" "}
           <span className="lab">{tr("runner_reward_reminder")}</span>

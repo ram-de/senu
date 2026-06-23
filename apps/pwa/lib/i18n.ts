@@ -157,10 +157,15 @@ const en: Dict = {
   brief_bonus_how_3: "Take your time. Don't rush to finish.",
   runner_secured: "A SENU TASK · SECURED",
   runner_reward_reminder: "when you finish",
+  runner_reward_locked: "Reward, locked until you finish",
   runner_progress_saved: "PROGRESS SAVED BY SENU",
   runner_close: "Close task",
   runner_done_cta: "I've finished — check my work",
   runner_trouble_loading: "Task not showing? Open it in a new tab ↗",
+  // §8.1 honesty note (mock 03 .review): payout starts only AFTER acceptance —
+  // the runner never pays, and there is no "right" answer.
+  runner_quality_note:
+    "Your answer is checked for completion quality. If accepted, payout starts instantly — there's no right answer.",
   checking_title: "Checking your work…",
   checking_sub: "Confirming with Senu. This takes a moment.",
   completion_pending_msg:
@@ -338,10 +343,13 @@ const ta: Dict = {
   brief_bonus_how_3: "அவசரப்படாதீர்கள். நேரம் எடுத்துக் கொள்ளுங்கள்.",
   runner_secured: "ஒரு SENU பணி · பாதுகாப்பானது",
   runner_reward_reminder: "முடித்ததும்",
+  runner_reward_locked: "வெகுமதி — முடிக்கும் வரை பூட்டப்பட்டுள்ளது",
   runner_progress_saved: "முன்னேற்றம் SENU-வால் சேமிக்கப்பட்டது",
   runner_close: "பணியை மூடு",
   runner_done_cta: "முடித்துவிட்டேன் — என் வேலையைச் சரிபார்",
   runner_trouble_loading: "பணி தெரியவில்லையா? புதிய தாவலில் திற ↗",
+  runner_quality_note:
+    "உங்கள் பதில் முழுமை தரத்திற்காகச் சரிபார்க்கப்படும். ஏற்கப்பட்டால், பணம் உடனடியாகத் தொடங்கும் — சரியான பதில் என்று எதுவும் இல்லை.",
   checking_title: "உங்கள் வேலையைச் சரிபார்க்கிறோம்…",
   checking_sub: "Senu உடன் உறுதிசெய்கிறோம். சிறிது நேரம் ஆகும்.",
   completion_pending_msg:

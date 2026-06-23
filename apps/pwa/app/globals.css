@@ -1158,6 +1158,26 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   border-radius: 99px;
   padding: 4px 10px;
 }
+/* Locked/pending reward pill (mock 03 "🔒 ₹40"). §9: NOT landed money, so it is
+   NEVER payout-green — maroon-brand ink on a faint maroon wash, with a lock glyph
+   that reinforces "not yet yours". Mono tabular numerals for the amount. */
+.runner-reward-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--senu-primary);
+  background: rgba(142, 44, 58, 0.09);
+  box-shadow: 0 0 0 1px rgba(142, 44, 58, 0.22) inset;
+  border-radius: var(--senu-r-pill);
+  padding: 4px 10px;
+}
+.runner-reward-locked .lock { font-size: 10px; line-height: 1; }
+.runner-reward-locked .amt { letter-spacing: -0.01em; }
 .runner-close {
   background: none;
   border: none;
@@ -1182,6 +1202,17 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   color: var(--senu-accent-ink);
 }
 .runner-reminder .lab { font-size: 13px; color: var(--senu-ink-muted); font-weight: 500; }
+/* §8.1 honesty note (mock 03 .review) — quiet centered ink, never a CTA, never
+   payout-green. Sets the expectation BEFORE the finish CTA that payout follows
+   acceptance, not the act of finishing, and that there's no "right" answer. */
+.runner-quality-note {
+  margin: 0 0 12px;
+  text-align: center;
+  font-family: var(--senu-font-body);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--senu-ink-muted);
+}
 .runner-secured-foot {
   text-align: center;
   margin-top: 8px;
