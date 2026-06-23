@@ -86,7 +86,8 @@ type Mode =
   | { kind: "checking"; started: StartedTask }
   | {
       kind: "seal";
-      title: string;
+      /** The REAL task title — shown as an honest receipt row on the seal (§8.1). */
+      taskTitle: string;
       amountFormatted: string;
       confirmed: boolean;
     };
@@ -181,7 +182,9 @@ export function TaskApp({
       await loadEarnings();
       setMode({
         kind: "seal",
-        title: started.task.rewardFormatted,
+        // The participant's REAL task title — the one receipt row we can fill
+        // honestly besides the amount (the VPA / UTR are not in scope, §8.1).
+        taskTitle: started.task.title,
         amountFormatted: resolved.amountFormatted ?? started.task.rewardFormatted,
         confirmed: Boolean(resolved.confirmed),
       });
@@ -264,6 +267,7 @@ export function TaskApp({
     return (
       <PayoutSeal
         tr={tr}
+        taskTitle={mode.taskTitle}
         amountFormatted={mode.amountFormatted}
         confirmed={mode.confirmed}
         onContinue={() => {

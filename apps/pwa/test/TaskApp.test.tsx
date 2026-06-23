@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskApp } from "../components/TaskApp.js";
@@ -333,31 +335,94 @@ describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
   });
 });
 
-describe("PayoutSeal — earned vs paid (DESIGN §5 #1 / §9)", () => {
-  it("confirms EARNED + 'money on its way' when the payout is NOT yet paid (no green status)", () => {
+describe("PayoutSeal — The Seal, earned vs paid (DESIGN §5 #1 / §9, redesign mock 04)", () => {
+  it("confirms EARNED + 'sending…' (MAROON, no payout-green) when the payout is NOT yet paid", () => {
     render(
-      <PayoutSeal tr={tr} amountFormatted="₹50.00" confirmed={false} onContinue={() => {}} />,
+      <PayoutSeal
+        tr={tr}
+        taskTitle="Fair-split judgment"
+        amountFormatted="₹50.00"
+        confirmed={false}
+        onContinue={() => {}}
+      />,
     );
     expect(screen.getByTestId("payout-seal")).toBeTruthy();
     expect(screen.getByTestId("seal-amount").textContent).toContain("₹50");
-    const status = screen.getByText(/Money on its way to/);
-    // Not confirmed → status line is NOT payout-green (data-confirmed=false).
-    expect(status.getAttribute("data-confirmed")).toBe("false");
-    // The SEAL visual itself (border/check/VERIFIED) is gated too (codex P1):
-    // its wrapper is data-confirmed=false, so CSS keeps it MAROON, not green (§9).
-    const sealWrap = screen.getByTestId("payout-seal").closest("[data-confirmed]");
+    // §8.1 HONEST status: "Human verified · sending…" while unconfirmed —
+    // and it must NEVER read "Paid" before the rupees land (§9).
+    const status = screen.getByTestId("seal-row-status");
+    expect(status.textContent).toContain("sending");
+    expect(screen.getByTestId("seal-amount").textContent).not.toContain("Paid");
+    expect(document.body.textContent).not.toContain("Paid");
+    // The SEAL visual (rings/check/amount/status) is gated MAROON, not green (§9):
+    // its wrapper carries data-confirmed=false.
+    const sealWrap = screen
+      .getByTestId("payout-seal")
+      .closest("[data-confirmed]");
     expect(sealWrap?.getAttribute("data-confirmed")).toBe("false");
+    // The status value row is NOT payout-green while sending.
+    expect(status.querySelector(".seal-row-v")!.getAttribute("data-confirmed")).toBe(
+      "false",
+    );
   });
 
-  it("reads 'Paid to your UPI' and earns payout-green only when confirmed (§9)", () => {
+  it("reads 'Landed · your bank will confirm' and earns payout-green only when confirmed (§9)", () => {
     render(
-      <PayoutSeal tr={tr} amountFormatted="₹50.00" confirmed={true} onContinue={() => {}} />,
+      <PayoutSeal
+        tr={tr}
+        taskTitle="Fair-split judgment"
+        amountFormatted="₹50.00"
+        confirmed={true}
+        onContinue={() => {}}
+      />,
     );
-    const status = screen.getByText("Paid to your UPI");
-    expect(status.getAttribute("data-confirmed")).toBe("true");
+    const status = screen.getByTestId("seal-row-status");
+    expect(status.textContent).toContain("Landed");
     // Only now does the seal visual earn payout-green.
-    const sealWrap = screen.getByTestId("payout-seal").closest("[data-confirmed]");
+    const sealWrap = screen
+      .getByTestId("payout-seal")
+      .closest("[data-confirmed]");
     expect(sealWrap?.getAttribute("data-confirmed")).toBe("true");
+    expect(status.querySelector(".seal-row-v")!.getAttribute("data-confirmed")).toBe(
+      "true",
+    );
+  });
+
+  it("shows the REAL task title as an honest receipt row, and fabricates NO 'Paid to' VPA / UTR row (§8.1)", () => {
+    render(
+      <PayoutSeal
+        tr={tr}
+        taskTitle="Fair-split judgment"
+        amountFormatted="₹40.00"
+        confirmed={true}
+        onContinue={() => {}}
+      />,
+    );
+    // The real task title row is present.
+    const taskRow = screen.getByTestId("seal-row-task");
+    expect(taskRow.textContent).toContain("Fair-split judgment");
+    // The mock's PLACEHOLDER proof rows must NOT appear — the participant's VPA
+    // and the UPI reference are not in scope, so we OMIT, never invent.
+    expect(document.body.textContent).not.toContain("Paid to");
+    expect(document.body.textContent).not.toContain("priya@oksbi");
+    expect(document.body.textContent!.toUpperCase()).not.toContain("UTR");
+    expect(document.body.textContent).not.toContain("4421");
+    // No copy/share buttons (no real UTR to copy) — only "View passbook".
+    expect(screen.getByTestId("seal-passbook").textContent).toContain(
+      "View passbook",
+    );
+  });
+
+  it("the seal motion (ring-press + gold foil) collapses under prefers-reduced-motion (§5)", () => {
+    // The whole seal celebration must degrade to a crossfade for reduced-motion
+    // users — assert globals.css carries the @media rule that zeroes the
+    // press/foil and shows the static end-state.
+    // vitest runs with cwd = apps/pwa (the package root).
+    const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
+    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toContain("animation: none");
+    expect(block).toContain(".seal-press");
+    expect(block).toContain(".seal-foil");
   });
 });
 
