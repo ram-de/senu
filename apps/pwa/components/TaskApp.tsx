@@ -56,6 +56,10 @@ export interface EarningEntry {
     payoutState: string | null;
     confirmed: boolean;
     held: boolean;
+    // The bonus leg's own UPI reference — present once the bonus settles. Shown
+    // on the confirmed bonus row so the passbook legend's "confirmed rows carry a
+    // UTR" promise holds for the bonus leg too (it carries one, like the base).
+    utr: string | null;
   } | null;
 }
 
@@ -307,7 +311,7 @@ export function TaskApp({
           }}
         />
       ) : tab === "earnings" ? (
-        <EarningsScreen tr={tr} earnings={earnings} />
+        <EarningsScreen tr={tr} name={name} earnings={earnings} />
       ) : (
         <ProfileScreen tr={tr} />
       )}
@@ -526,11 +530,30 @@ function TaskBrief({
   );
 }
 
+/**
+ * PR6 "Verified-Human Passbook" (mock 05, the pride screen). Enriches the §9-
+ * disciplined passbook with a Verified-Human credential card, a total-paid
+ * block, per-row UTRs, and a colour legend — ABOVE the existing tape.
+ *
+ * DATA HONESTY (money/identity surface — never fabricate, §9):
+ *   • Name + initials come from the REAL `name` prop; empty → no name, no
+ *     initials, no invented "Priya Murugan".
+ *   • "since <date>" only appears when the REAL member-since date loads from
+ *     /api/profile (the same `createdAt` ProfileScreen reads). It is OMITTED
+ *     rather than guessed — no "Mar 2026" placeholder.
+ *   • Pride "earned" figure = totalEarned (incl. in-flight) in INK/maroon —
+ *     earned ≠ landed, so NEVER payout-green.
+ *   • "Total · all paid to your UPI" = totalConfirmed (only money that landed)
+ *     in payout-green. The two figures MAY differ — that is honest.
+ *   • Row UTRs are the REAL `utr`; pending rows have none → "quality review".
+ */
 function EarningsScreen({
   tr,
+  name,
   earnings,
 }: {
   tr: (k: StringKey) => string;
+  name: string;
   earnings: {
     totalEarnedFormatted: string;
     totalConfirmedFormatted: string;
@@ -542,6 +565,32 @@ function EarningsScreen({
   // before its base. The confirmed-money bar reflects EITHER leg being paid, so
   // it never hides real confirmed money (which `totalConfirmedFormatted` counts).
   const hasConfirmed = entries.some((e) => e.confirmed || e.bonus?.confirmed);
+
+  // The REAL member-since date for the credential card. We fetch the same
+  // /api/profile `createdAt` ProfileScreen uses; if it never lands we render the
+  // credential WITHOUT a "since" clause rather than fabricate one (§9 honesty).
+  const [since, setSince] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/profile");
+        const data = await res.json();
+        if (alive && data.ok && data.profile?.createdAt) {
+          setSince(formatSinceShort(data.profile.createdAt as string));
+        }
+      } catch {
+        /* leave `since` null → omit the clause, never guess */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const trimmedName = name.trim();
+  const initials = deriveInitials(trimmedName);
+
   return (
     <>
       <div className="app-pad" style={{ paddingBottom: 6 }}>
@@ -550,11 +599,60 @@ function EarningsScreen({
         </div>
       </div>
       <div className="app-pad scroll grow" style={{ paddingTop: 6 }}>
-        <div className="passbook-total">
-          <div className="lab">{tr("earnings_total_earned")}</div>
-          {/* Total EARNED in ink — payout-green is for confirmed `paid` only (§9). */}
-          <div className="big">{earnings?.totalEarnedFormatted ?? "₹0"}</div>
+        {/* ---- Verified-Human credential card (mock .card.cred) -------------
+            A subtle verified-blue scan sheen (subtle + reduced-motion-safe),
+            an initials seal, the participant's REAL name, the Verified-Human
+            credential line (verified-blue, the one correct blue, §9), and the
+            pride sentence with the EARNED figure in INK/maroon (never green). */}
+        <div className="cred" data-testid="cred-card">
+          <span className="cred-scan" aria-hidden />
+          <div className="cred-top">
+            {initials && (
+              <span className="cred-seal" aria-hidden>
+                {initials}
+              </span>
+            )}
+            <div>
+              {trimmedName && (
+                <div className="cred-nm" data-testid="cred-name">
+                  {trimmedName}
+                </div>
+              )}
+              <div className="cred-vf" data-testid="cred-verified">
+                <VerifiedHumanIcon />
+                {tr("earnings_verified_human")}
+                {since ? ` · ${tr("earnings_since")} ${since}` : ""}
+              </div>
+            </div>
+          </div>
+          {/* Pride sentence (bilingual). The earned amount is rendered in INK/
+              maroon via <b className="cred-earned"> — earned ≠ landed (§9). */}
+          <div className="cred-pride" data-testid="cred-pride">
+            {/* ?? "₹0" so a still-loading / failed /api/earnings never renders the
+                pride sentence with a dangling empty amount (matches the prior
+                total block's ₹0 fallback). */}
+            {renderPride(
+              tr("earnings_pride"),
+              earnings?.totalEarnedFormatted ?? "₹0",
+              "cred-earned",
+            )}
+            <span className="cred-pride-ta">
+              {renderPride(
+                tr("earnings_pride_ta"),
+                earnings?.totalEarnedFormatted ?? "₹0",
+              )}
+            </span>
+          </div>
         </div>
+
+        {/* ---- Total · all paid to your UPI (mock .total) ------------------
+            ONLY confirmed/landed money → payout-green is honest here (§9). */}
+        <div className="passbook-paid" data-testid="passbook-paid">
+          <div className="k">{tr("earnings_total_paid")}</div>
+          <div className="v">{earnings?.totalConfirmedFormatted ?? "₹0"}</div>
+        </div>
+
+        <div className="h-sec">{tr("earnings_passbook")}</div>
 
         {entries.length === 0 ? (
           <div className="empty-card" style={{ marginLeft: 0, marginRight: 0 }}>
@@ -574,10 +672,22 @@ function EarningsScreen({
                   </span>
                   <div className="meta">
                     <div className="t">{e.studyTitle}</div>
+                    {/* Meta line (mock .rm): date · UTR · landed for CONFIRMED
+                        rows (the real `utr` the data carries — verifiable); for
+                        in-flight rows, HONEST status by state — "quality review"
+                        ONLY when genuinely held for review, "on its way" for a
+                        released payout still settling (never mislabel en-route
+                        money as under-review). No UTR until it lands (§9). */}
                     <div className="d">
                       {e.confirmed
-                        ? formatWhen(e.verifiedAt)
-                        : `${formatWhen(e.verifiedAt)} · ${tr("earnings_on_its_way")}`}
+                        ? `${formatWhen(e.verifiedAt)}${
+                            e.utr
+                              ? ` · ${tr("earnings_row_utr")} ${e.utr}`
+                              : ""
+                          } · ${tr("earnings_row_landed")}`
+                        : e.payoutState === "held"
+                          ? `${formatWhen(e.verifiedAt)} · ${tr("earnings_row_review")}`
+                          : `${formatWhen(e.verifiedAt)} · ${tr("earnings_on_its_way")}`}
                     </div>
                   </div>
                   {/* Amount: payout-green only when confirmed; muted ink otherwise. */}
@@ -611,7 +721,11 @@ function EarningsScreen({
                       <div className="t">{tr("earnings_bonus")}</div>
                       <div className="d">
                         {e.bonus.confirmed
-                          ? tr("earnings_available")
+                          ? `${tr("earnings_available")}${
+                              e.bonus.utr
+                                ? ` · ${tr("earnings_row_utr")} ${e.bonus.utr}`
+                                : ""
+                            }`
                           : e.bonus.held
                             ? tr("earnings_bonus_held")
                             : tr("earnings_bonus_on_its_way")}
@@ -625,6 +739,15 @@ function EarningsScreen({
               </div>
             ))}
           </div>
+        )}
+
+        {/* Colour legend (mock 05 foot) — phrased truthfully: green = landed,
+            gold = in review, and ONLY confirmed rows carry a verifiable UTR
+            (pending rows don't, so we never imply every row has one). */}
+        {entries.length > 0 && (
+          <p className="passbook-legend" data-testid="passbook-legend">
+            {tr("earnings_legend")}
+          </p>
         )}
       </div>
       {hasConfirmed && earnings && (
@@ -869,6 +992,51 @@ function ProfileField({
       <span className="k">{label}</span>
       <span className={`v${value ? "" : " is-empty"}`}>{value ?? fallback}</span>
     </div>
+  );
+}
+
+/**
+ * Initials for the credential seal, derived ONLY from the real `name` (§9: no
+ * invented identity). Up to two letters from the first + last word; empty name
+ * → empty string (the seal is then omitted, no placeholder shown).
+ */
+function deriveInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = words[0]![0] ?? "";
+  const last = words.length > 1 ? (words[words.length - 1]![0] ?? "") : "";
+  return (first + last).toUpperCase();
+}
+
+/** Short member-since label for the credential ("Mar 2026"-shaped, but REAL). */
+function formatSinceShort(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+}
+
+/**
+ * Render the pride sentence, splitting on the `{amt}` placeholder so the EARNED
+ * figure can be emphasised in INK/maroon (`.cred-earned`), NOT payout-green
+ * (earned ≠ landed, §9). When the amount isn't loaded yet the placeholder is
+ * dropped rather than left as literal "{amt}".
+ */
+function renderPride(
+  template: string,
+  amount: string | undefined,
+  testid?: string,
+) {
+  const parts = template.split("{amt}");
+  return (
+    <>
+      {parts[0]}
+      {amount !== undefined && (
+        <b className="cred-earned" data-testid={testid}>
+          {amount}
+        </b>
+      )}
+      {parts[1] ?? ""}
+    </>
   );
 }
 
