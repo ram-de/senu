@@ -42,24 +42,37 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
     );
   });
 
-  it("renders a task card with the title and a marigold reward chip", async () => {
+  it("renders a feed header (confirmed paid total + verified-human chip), a 'N ready' section, and a task card with a marigold reward amount", async () => {
     render(<TaskApp tr={tr} name="Karthik" />);
     await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
     expect(screen.getByText("Split the Loot")).toBeTruthy();
-    const chip = screen.getByTestId("reward-chip");
-    expect(chip.textContent).toContain("₹50");
-    // The reward chip uses the marigold pay-pill class — never payout-green.
-    expect(chip.className).toContain("pill-pay");
+
+    // Feed header: confirmed/paid total is the screen's one legit payout-green (§9).
+    expect(screen.getByTestId("feed-paid-total").textContent).toContain("₹0");
+    // Verified-Human credential chip present (verified-blue, the one correct blue).
+    expect(screen.getByTestId("verified-human-chip").textContent).toContain(
+      "Verified Human",
+    );
+    // "Paid opportunities · 1 ready" — one non-full task in the stub.
+    const section = screen.getByTestId("feed-section");
+    expect(section.textContent).toContain("1");
+    expect(section.textContent).toContain("ready");
+
+    // Reward amount — marigold ink (.task-pay-amt), never payout-green.
+    const amt = screen.getByTestId("reward-chip");
+    expect(amt.textContent).toContain("₹50");
+    expect(amt.className).toContain("task-pay-amt");
+    expect(amt.className).not.toContain("payout");
   });
 
-  it("surfaces the effort-bonus up front: a marigold chip on the card + a prominent how-to-earn block on the brief (founder ask)", async () => {
+  it("surfaces the effort-bonus up front: a marigold bonus sub-line on the card + a prominent how-to-earn block on the brief (founder ask)", async () => {
     render(<TaskApp tr={tr} name="Karthik" />);
     await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
 
-    // (1) Card chip — bonus is visible BEFORE opening, marigold-outline, never green.
+    // (1) Card bonus — visible BEFORE opening, in the marigold payout block, never green.
     const bonusChip = screen.getByTestId("bonus-chip");
     expect(bonusChip.textContent).toContain("₹20.00");
-    expect(bonusChip.className).toContain("pill-bonus");
+    expect(bonusChip.textContent!.toLowerCase()).toContain("bonus");
     expect(bonusChip.className).not.toContain("payout");
 
     // (2) Open the brief → prominent bonus block with amount + what + how-to-earn.
@@ -73,6 +86,22 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
     expect(block.textContent).toContain("Take your time");
     // ...and must NEVER reveal the covert attention checks (naming them defeats them).
     expect(block.textContent!.toLowerCase()).not.toContain("attention");
+  });
+
+  it("renders the mock-02 tab bar (Earn / Passbook / You) and switches tabs", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+    // All three tabs present with the mock's labels.
+    const earn = screen.getByRole("button", { name: /Earn/ });
+    expect(earn.className).toContain("on"); // active tab on the feed
+    expect(screen.getByRole("button", { name: /Passbook/ })).toBeTruthy();
+    const you = screen.getByRole("button", { name: /You/ });
+    // Switching to "You" leaves the feed (task card no longer rendered).
+    fireEvent.click(you);
+    await waitFor(() => expect(screen.queryByTestId("task-card")).toBeNull());
+    // Back to "Earn" re-renders the feed.
+    fireEvent.click(screen.getByRole("button", { name: /Earn/ }));
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
   });
 });
 
@@ -172,7 +201,7 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
   it("shows the green seal only on confirmed paid rows; in-flight rows render muted", async () => {
     render(<TaskApp tr={tr} name="" />);
     // Switch to the Earnings tab.
-    fireEvent.click(screen.getByRole("button", { name: /Earnings/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
     await waitFor(() =>
       expect(screen.getAllByTestId("tape-row").length).toBe(2),
     );
@@ -189,7 +218,7 @@ describe("TaskApp — earnings tab payout-green rule (DESIGN §9)", () => {
 
   it("renders a HELD bonus honestly: shown as effort bonus, ink (never green), 'pending review' (§9)", async () => {
     render(<TaskApp tr={tr} name="" />);
-    fireEvent.click(screen.getByRole("button", { name: /Earnings/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Passbook/ }));
     const bonusRow = await screen.findByTestId("tape-bonus-row");
     // It is NOT confirmed → its amount is muted ink, not payout-green.
     expect(bonusRow.getAttribute("data-confirmed")).toBe("false");

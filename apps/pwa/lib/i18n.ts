@@ -117,10 +117,26 @@ const en: Dict = {
   nav_tasks: "Tasks",
   nav_earnings: "Earnings",
   nav_profile: "Profile",
+  // mock-02 tab bar labels (same tab contract, friendlier copy)
+  nav_earn: "Earn",
+  nav_passbook: "Passbook",
+  nav_you: "You",
   // tasks / play loop
   tasks_title: "Tasks for you",
   tasks_empty: "No tasks right now — we'll notify you on WhatsApp when one's ready.",
   tasks_balance_today: "Today's balance",
+  // feed header (mock 02) — paid money in payout-green (§9), earned in ink, a
+  // verified-human credential chip in blue, and a section header that counts the
+  // ready (non-full) opportunities.
+  feed_paid_label: "Paid to you",
+  feed_earned_label: "Earned",
+  feed_upi_ready: "UPI ready · instant",
+  feed_verified_human: "Verified Human",
+  feed_section_paid: "Paid opportunities",
+  feed_section_ready: "ready",
+  feed_pays_instantly: "Pays instantly",
+  feed_pay_bonus: "bonus",
+  feed_pay_base: "base",
   task_time_min: "min",
   task_full: "Full",
   task_full_msg:
@@ -285,9 +301,23 @@ const ta: Dict = {
   nav_tasks: "பணிகள்",
   nav_earnings: "வருமானம்",
   nav_profile: "சுயவிவரம்",
+  // mock-02 tab bar labels
+  nav_earn: "சம்பாதி",
+  nav_passbook: "பாஸ்புக்",
+  nav_you: "நீங்கள்",
   tasks_title: "உங்களுக்கான பணிகள்",
   tasks_empty: "இப்போது பணிகள் இல்லை — தயாராகும்போது WhatsApp-இல் தெரிவிப்போம்.",
   tasks_balance_today: "இன்றைய இருப்பு",
+  // feed header (mock 02)
+  feed_paid_label: "உங்களுக்கு வழங்கப்பட்டது",
+  feed_earned_label: "சம்பாதித்தது",
+  feed_upi_ready: "UPI தயார் · உடனடி",
+  feed_verified_human: "சரிபார்க்கப்பட்ட மனிதர்",
+  feed_section_paid: "பணம் தரும் வாய்ப்புகள்",
+  feed_section_ready: "தயார்",
+  feed_pays_instantly: "உடனடியாகப் பணம்",
+  feed_pay_bonus: "போனஸ்",
+  feed_pay_base: "அடிப்படை",
   task_time_min: "நிமிடம்",
   task_full: "நிரம்பியது",
   task_full_msg:

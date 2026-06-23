@@ -143,7 +143,24 @@ preparing in a separate agent terminal.
         + -1.5deg paper tilt, no drop-shadow (§4). 53 pwa tests (OnboardingFlow 3→6, incl. a
         §9 "frames receipt as example" assertion); tsc clean; tsconfig/next-env untouched.
         Verified by me (hex audit, payout-green confinement grep, §9 test) not the agent's word.
-        NEXT = PR3 Home / Opportunity board.
+   - **PR3 — Home / Opportunity board: SHIPPED (PR #77, codex-clean).** Restyled `TasksList`
+        (the "tasks" tab) in `TaskApp.tsx` to mock screen 02: a feed header (confirmed-money
+        figure + Verified-Human chip), a "Paid opportunities · N ready" section header, richer
+        task cards (icon chip · title · meta row · payout block), and a restyled bottom tab bar
+        (Earn/Passbook/You, new icons). Threaded the existing `earnings` object into TasksList
+        (no new API). All behaviors kept: skeleton-first, empty, notice banner, full-study
+        greyed+disabled, every data-testid, onOpen→brief. §9 (this codebase is STRICT — even
+        `totalEarned` renders in INK; green = confirmed `paid` only): header money figure =
+        `totalConfirmedFormatted` in payout-green ("Paid to you"), the screen's ONE legit green;
+        `totalEarned` beside it in INK; task payouts + bonus MARIGOLD never green; "Pays
+        instantly" = ink (a promise, not money). I CAUGHT + TIGHTENED a §9 slip the agent left:
+        it had greened the "UPI ready · instant" status line + dot (payment-rail status ≠ landed
+        money) — changed to ink-muted text + a trust-blue ready-dot, so green stays sacred to the
+        one figure. Verified-Human chip = verified-blue (the one correct blue). Mock's "Earned
+        today ₹126" NOT copied (no today-field; would've violated §9). Task type has NO Tamil
+        field → `.ta` subtitle omitted (slot ready for a future `titleTa`). 54 pwa tests
+        (TaskApp 9→10, +bottom-nav + marigold-amount + feed-header assertions); tsc clean;
+        tsconfig/next-env untouched. NEXT = PR4 In-task (TaskRunner + brief).
 
 ## Key decisions / gotchas
 - **STALE-CHECKOUT TRAP:** the founder runs `pnpm dev` from the MAIN checkout

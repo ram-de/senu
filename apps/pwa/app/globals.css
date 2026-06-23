@@ -753,33 +753,185 @@ input.input::placeholder { color: var(--senu-ink-faint); }
    ============================================================ */
 .scroll { overflow-y: auto; }
 
-/* task card — one soft warm shadow permitted on task cards only (§4) */
-.task-card {
+/* ---- feed header (mock 02 .fhead) -----------------------------------------
+   Earnings standing: confirmed/paid ₹ in payout-green (§9 — the screen's one
+   legit green, it IS landed money), earned total beside it in ink, a UPI-ready
+   line, and a Verified-Human credential chip in blue. */
+.fhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+}
+.fhead .halo {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 160px;
+  height: 100px;
+  border-radius: 50%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(176, 122, 18, 0.12), transparent 68%);
+  filter: blur(8px);
+}
+.fhead-money { position: relative; }
+.fhead .cap {
+  font-family: var(--senu-font-display);
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--senu-ink-muted);
+}
+/* Confirmed/paid total — payout-green ONLY (§9). */
+.fhead .big {
+  font-family: var(--senu-font-mono);
+  font-weight: 700;
+  font-size: 34px;
+  letter-spacing: -1px;
+  color: var(--senu-payout);
+  font-feature-settings: var(--senu-tnum);
+  line-height: 1.05;
+  margin-top: 2px;
+}
+/* "UPI ready · instant" is payment-rail STATUS, not landed money — so it is
+   NOT payout-green (§9: green is sacred to confirmed ₹, the .big figure above).
+   Calm ink-muted text with a small ready-dot in the trust-blue family (the same
+   verified/ready family as the .vchip), keeping the screen's one green sacred. */
+.fhead .upi {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-family: var(--senu-font-display);
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+  margin-top: 5px;
+}
+.fhead .upi .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--senu-blue);
+}
+/* Earned (≠ confirmed paid) → INK, never green (§9). */
+.fhead-earned {
+  margin-top: 6px;
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+}
+.fhead-name {
+  margin-top: 3px;
+  font-family: var(--senu-font-display);
+  font-size: 12px;
+  color: var(--senu-ink-faint);
+}
+/* Verified-Human credential chip — verified-blue, the one correct blue use (§9). */
+.vchip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex: 0 0 auto;
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 10.5px;
+  color: var(--senu-blue);
+  padding: 6px 11px;
+  border-radius: var(--senu-r-pill);
+  background: rgba(47, 125, 246, 0.10);
+  box-shadow: 0 0 0 1px rgba(47, 125, 246, 0.28) inset;
+}
+
+/* section header (mock 02 h-sec) — mono eyebrow over the opportunity list */
+.h-sec {
   display: block;
+  font-family: var(--senu-font-mono);
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--senu-ink-faint);
+  margin: 18px 0 12px;
+  font-feature-settings: var(--senu-tnum);
+}
+
+/* task card — one soft warm shadow permitted on task cards only (§4).
+   Mock 02 richer layout: icon chip · body (title + meta row) · payout block. */
+.task-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
   width: 100%;
   text-align: left;
   background: var(--senu-surface);
   border-radius: var(--senu-r-card);
   border: 1px solid rgba(26, 23, 20, 0.05);
   box-shadow: 0 2px 8px rgba(26, 23, 20, 0.06); /* the ONE permitted soft shadow */
-  padding: 16px;
+  padding: 15px;
   margin-bottom: 12px;
   cursor: pointer;
+  position: relative;
+  overflow: hidden;
   transition: transform var(--senu-dur-instant) var(--senu-ease-quint);
 }
 .task-card:active { transform: scale(0.99); }
+/* high-value marigold left edge (mock .task.hi — a card carrying a bonus) */
+.task-card.hi::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--senu-accent);
+}
+/* icon chip — maroon glyph on a faint maroon wash (mock .chip-ico) */
+.task-card .chip-ico {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  flex: 0 0 auto;
+  color: var(--senu-primary);
+  background: rgba(142, 44, 58, 0.09);
+  box-shadow: 0 0 0 1px rgba(142, 44, 58, 0.22) inset;
+}
+.task-card .task-body { flex: 1; min-width: 0; }
 .task-card .task-title {
   font-family: var(--senu-font-display);
   font-weight: 700;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--senu-ink);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 .task-card .task-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+/* payout block (mock .pay) — amount + bonus/base sub-line, MARIGOLD ink (§9:
+   future/potential earnings, never payout-green). */
+.task-card .task-pay {
+  flex: 0 0 auto;
+  text-align: right;
+}
+.task-card .task-pay-amt {
+  font-family: var(--senu-font-mono);
+  font-feature-settings: var(--senu-tnum);
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--senu-accent-ink);
+}
+.task-card .task-pay small {
+  display: block;
+  font-family: var(--senu-font-display);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--senu-accent-ink);
+  margin-top: 2px;
 }
 .pill {
   display: inline-flex;
@@ -1404,6 +1556,37 @@ input.input::placeholder { color: var(--senu-ink-faint); }
 }
 .bottom-nav button.active { color: var(--senu-primary); }
 .bottom-nav button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- mock-02 tab bar (.tabs / .tab) ---------------------------------------
+   A floating, rounded, translucent bar with a hairline ring; active tab maroon.
+   Keeps the existing .bottom-nav button layout/contract. */
+.bottom-nav.tabs {
+  height: auto;
+  flex: 0 0 auto;
+  border-top: none;
+  background: transparent;
+  margin: 0 12px 12px;
+  padding: 6px;
+}
+.bottom-nav.tabs .tab {
+  border-radius: 14px;
+  padding: 10px 8px 8px;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.bottom-nav.tabs {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 1px 2px rgba(58, 40, 30, 0.06),
+    0 12px 26px -14px rgba(58, 40, 30, 0.18),
+    0 0 0 1px var(--senu-hairline) inset;
+}
+.bottom-nav.tabs .tab.on { color: var(--senu-primary); }
+:root[data-theme="dark"] .bottom-nav.tabs {
+  background: rgba(58, 10, 32, 0.78);
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

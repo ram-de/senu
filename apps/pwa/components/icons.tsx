@@ -80,6 +80,53 @@ export function SealCheckIcon({ size = 13 }: { size?: number }) {
   );
 }
 
+/** Verified-Human credential dot — a small filled disc in verified-blue (§9, the
+ *  one correct blue use). Pairs with the "Verified Human" chip in the feed header. */
+export function VerifiedHumanIcon({ size = 13 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 13 13" aria-hidden style={{ verticalAlign: -1 }}>
+      <circle cx="6.5" cy="6.5" r="5.5" fill="var(--senu-blue)" />
+      <path
+        d="M4 6.6l2 2 3.3-3.8"
+        stroke="#fff"
+        strokeWidth="1.4"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Mock-02 bottom-nav icons (Earn / Passbook / You). */
+export function EarnNavIcon({ active = false }: { active?: boolean }) {
+  const c = "currentColor";
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="12" r="8" fill={active ? c : "none"} stroke={c} strokeWidth="2" />
+    </svg>
+  );
+}
+
+export function PassbookNavIcon() {
+  const c = "currentColor";
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" aria-hidden>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+    </svg>
+  );
+}
+
+export function YouNavIcon() {
+  const c = "currentColor";
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" aria-hidden>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
 export function TasksNavIcon({ active = false }: { active?: boolean }) {
   const c = "currentColor";
   return (
