@@ -185,4 +185,20 @@ describe("dev completion simulator — faithful in-memory completion", () => {
     expect(() => devVerifyDeps()).toThrow(/in-memory only/);
     expect(() => devFindLiveAttempt("t", "p")).toThrow(/in-memory only/);
   });
+
+  it("reserveAttempt on a non-existent study returns study_not_found, not a dead attempt (#73)", async () => {
+    const res = await taskStore().reserveAttempt({
+      participantId: `participant_${randomUUID()}`,
+      studyId: `study_${randomUUID()}`, // never seeded → vanished/never-existed
+      token: `tok_${randomUUID()}`,
+      arm: null,
+      expiresAt: new Date(Date.now() + 3_600_000),
+      now: new Date(),
+      targetCompletions: null,
+    });
+    // Typed miss — NOT an ok:true attempt carrying an empty taskUrl (the old bug).
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("study_not_found");
+  });
 });

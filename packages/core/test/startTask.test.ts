@@ -48,6 +48,12 @@ function fakeTaskStore(opts: {
    */
   reserveReuse?: LiveAttempt | null;
   /**
+   * Simulate the study being DELETED in the window between `getStudyForStart`'s
+   * pre-read and the reservation's `FOR UPDATE` lock: `reserveAttempt`'s locked
+   * read finds no row and returns a typed `study_not_found` miss.
+   */
+  reserveMiss?: boolean;
+  /**
    * The task URL the reservation lock reads — simulates a frozen-field edit that
    * committed AFTER `getStudyForStart`'s pre-lock read but BEFORE the lock, so
    * the launch URL must reflect THIS, not `study.taskUrl`. Defaults to the
@@ -80,6 +86,10 @@ function fakeTaskStore(opts: {
       return opts.live ?? null;
     },
     async reserveAttempt(input) {
+      // Study deleted between the pre-read and the lock → typed miss, not a throw.
+      if (opts.reserveMiss) {
+        return { ok: false, reason: "study_not_found" };
+      }
       // Same-participant reuse UNDER the lock (codex P1): the pre-check missed but
       // a live attempt exists — return it, write nothing, consume no slot.
       if (opts.reserveReuse) {
@@ -177,6 +187,22 @@ describe("startTask — token issuance", () => {
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.reason).toBe("study_not_found");
+  });
+
+  it("maps a reservation-time study miss to study_not_found, not a throw (#73)", async () => {
+    // The study passes the pre-read (getStudyForStart) but is DELETED before the
+    // reservation lock — reserveAttempt returns the typed miss. startTask must
+    // surface `study_not_found` (the graceful 404), never let the throw escape.
+    const { store, created } = fakeTaskStore({ study: STUDY, reserveMiss: true });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("study_not_found");
+    // Nothing minted — the reservation failed cleanly.
+    expect(created).toHaveLength(0);
   });
 
   it("refuses to start an already-completed study (no double-earn)", async () => {

@@ -115,6 +115,11 @@ export interface TaskStore {
         taskUrl: string;
       }
     | { ok: false; reason: "study_full" }
+    // The study was deleted in the window between startTask's pre-read and this
+    // reservation's `FOR UPDATE` lock (operator delete of a 0-completion study).
+    // Surfaced as a typed miss — mapped to the same `study_not_found` the pre-read
+    // returns — never an unhandled throw / 500.
+    | { ok: false; reason: "study_not_found" }
   >;
 }
 

@@ -615,8 +615,12 @@ function memTaskStore(): MemTaskStore {
       // from the study AS IT IS NOW (trivially current on this single-threaded
       // path), NOT from the caller's pre-lock `input.targetCompletions` hint.
       const study = mem.studies.find((x) => x.id === input.studyId);
-      const studyTaskUrl = study?.taskUrl ?? "";
-      const target = study?.targetCompletions ?? null;
+      // Mirror the DB store's locked-read miss: a study deleted between the
+      // pre-read and here yields a typed `study_not_found`, NOT a fabricated
+      // attempt with an empty taskUrl (which would mint a dead launch URL).
+      if (!study) return { ok: false, reason: "study_not_found" as const };
+      const studyTaskUrl = study.taskUrl;
+      const target = study.targetCompletions ?? null;
       if (target !== null) {
         // Same-participant reuse (mirror codex P1): return an existing live
         // (strict-now) attempt instead of burning a second slot.

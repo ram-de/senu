@@ -122,7 +122,11 @@ export function createTaskStore(
           .from(studies)
           .where(eq(studies.id, input.studyId))
           .for("update");
-        if (!locked) throw new Error("study vanished during reservation");
+        // The study was deleted between startTask's pre-read and this FOR UPDATE
+        // lock (operator delete of a 0-completion study). Return the typed miss
+        // so startTask maps it to `study_not_found` — the same graceful failure
+        // as a pre-read miss — instead of throwing a 500 at the participant.
+        if (!locked) return { ok: false, reason: "study_not_found" as const };
         const target = locked.targetCompletions;
 
         // Capped studies only: same-participant reuse + budget enforcement.
