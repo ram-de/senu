@@ -160,7 +160,27 @@ preparing in a separate agent terminal.
         today ₹126" NOT copied (no today-field; would've violated §9). Task type has NO Tamil
         field → `.ta` subtitle omitted (slot ready for a future `titleTa`). 54 pwa tests
         (TaskApp 9→10, +bottom-nav + marigold-amount + feed-header assertions); tsc clean;
-        tsconfig/next-env untouched. NEXT = PR4 In-task (TaskRunner + brief).
+        tsconfig/next-env untouched.
+   - **PR4 — In-task runner chrome: SHIPPED (PR #78, codex-clean after 1 fix).** KEY REALITY:
+        `TaskRunner` is an IFRAME HOST — the partner's task (question/options/Next) loads in a
+        full-screen iframe, so mock 03's native question UI is NOT something Senu renders. Ported
+        only the Senu CHROME: a LOCKED-reward pill in the head (🔒 + amount, maroon/ink — NEVER
+        payout-green, §9: nothing landed mid-task; lock = "not yet yours") + the §8.1 honesty note
+        in the foot (mock 03's `.review`: "checked for completion quality · payout starts on
+        acceptance · no right answer"). PURE JSX ADDITIONS — zero logic lines removed (verified by
+        diff): postMessage/task_completed return-signal, elapsed-timer, onClose/onFinished, iframe
+        src+sandbox, new-tab escape hatch, dev-complete gate — all byte-identical. Did NOT fabricate
+        a "3/5" step counter (app can't know partner's internal steps). TaskBrief left untouched
+        (already Seal-styled + §9-clean). codex P2 (a11y): the locked pill's aria-label was
+        REPLACING its visible ₹ child → SR users missed the amount; fixed by composing
+        `${reward} — ${locked-label}` + a test asserting the amount is in the accessible name.
+        57 pwa tests (TaskApp 9→13: head title+timer+close, locked-not-green, honesty note, CTA +
+        escape hatch); tsc clean; tsconfig/next-env untouched. NEXT = PR5 The Seal (PayoutSeal).
+   - **LOCAL PREVIEW (2026-06-22):** founder asked to see it; started `pnpm --filter @senu/pwa dev`
+        from the MAIN checkout (root has NO `dev` script — must target the package). Port 3000 was
+        held by an unknown process → Next auto-picked **:3003**. Serving PR1–PR3 (PR4 lands after
+        merge; restart to pick it up). Main-checkout tsconfig/next-env get clobbered by next dev as
+        usual — that's the founder's dev state, not committed.
 
 ## Key decisions / gotchas
 - **STALE-CHECKOUT TRAP:** the founder runs `pnpm dev` from the MAIN checkout

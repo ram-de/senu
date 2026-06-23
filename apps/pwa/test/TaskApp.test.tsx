@@ -249,6 +249,65 @@ describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
     expect(frame.getAttribute("sandbox")).toContain("allow-scripts");
     // Calm "₹X when you finish" reminder.
     expect(screen.getByText(/when you finish/)).toBeTruthy();
+    // Head: title, calm count-up timer, and close are all present.
+    expect(screen.getByLabelText("elapsed")).toBeTruthy();
+    expect(screen.getByLabelText("Close task")).toBeTruthy();
+  });
+
+  it("surfaces the reward as a LOCKED pill in the head — pending, never payout-green (§9)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹40.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    const locked = screen.getByTestId("runner-reward-locked");
+    // The pill shows the amount + a lock glyph (reinforcing "not yet yours").
+    expect(locked.textContent).toContain("₹40");
+    expect(locked.textContent).toContain("🔒");
+    // a11y (codex P2): aria-label REPLACES the visible child for SR users, so it
+    // must carry the ₹ amount too — not just "locked until you finish".
+    expect(locked.getAttribute("aria-label")).toContain("₹40");
+    // §9: locked/pending reward must NOT be rendered with payout-green —
+    // the class carries maroon-brand ink, never the .runner-reminder green-free
+    // styling collides; assert it does NOT use a payout-green class hook.
+    expect(locked.className).toContain("runner-reward-locked");
+    expect(locked.className).not.toContain("payout");
+  });
+
+  it("renders the §8.1 completion-quality honesty note (payout only AFTER acceptance, no right answer)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹40.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    const note = screen.getByTestId("runner-quality-note");
+    expect(note.textContent).toContain("completion quality");
+    expect(note.textContent).toContain("there's no right answer");
+  });
+
+  it("keeps the finish CTA and the new-tab escape hatch present together", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹40.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    expect(screen.getByText(/I've finished — check my work/)).toBeTruthy();
+    expect(screen.getByTestId("runner-open-newtab")).toBeTruthy();
   });
 
   it("always offers an 'open in a new tab' escape hatch pointing at the launch URL (frame-block fallback)", () => {
