@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { type Lang, type StringKey, translator } from "../lib/i18n";
-import { Wordmark } from "./Wordmark";
 import { OtpInput } from "./OtpInput";
 import { TaskApp } from "./TaskApp";
 import { CheckIcon, LockIcon, ShieldIcon, WalletIcon } from "./icons";
@@ -219,11 +218,8 @@ export function OnboardingFlow() {
   if (step === "splash") {
     return (
       <main className="screen" data-screen="splash">
-        <div className="splash">
-          <Wordmark />
-          <div className="word-ta">செ•நு</div>
-          <div className="tag">{tr("splash_tag")}</div>
-          <div className="sub">{tr("splash_sub")}</div>
+        <div className="splash splash-trust">
+          {/* 1 · language pill */}
           <div className="splash-lang" role="group" aria-label="Language">
             <button
               className={lang === "en" ? "on" : ""}
@@ -240,14 +236,80 @@ export function OnboardingFlow() {
               {tr("lang_tamil")}
             </button>
           </div>
-        </div>
-        <div className="app-pad">
-          <button className="btn btn-primary" onClick={() => setStep("phone")}>
-            {tr("splash_cta")}
+
+          {/* 2 · struck-coin mark + Se•nu wordhero (the • is the coin atom) */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="splash-mark"
+            src="/brand/mark.svg"
+            alt="Senu"
+            width={88}
+            height={88}
+          />
+          <div className="wordhero" aria-hidden>
+            Se<span className="d" />nu
+          </div>
+
+          {/* 3 · headline (human judgment in marigold) + Tamil secondary line */}
+          <h1 className="splash-hero">
+            {tr("splash_headline_lead")}
+            <span className="hero-accent">{tr("splash_headline_accent")}</span>
+          </h1>
+          <p className="splash-hero-ta">{tr("splash_headline_ta")}</p>
+
+          {/* 4 · three proof cards */}
+          <div className="proofgrid">
+            <div className="card pb">
+              <div className="ic" aria-hidden>
+                ⚡
+              </div>
+              <div className="tx">{tr("splash_proof_payout")}</div>
+            </div>
+            <div className="card pb">
+              <div className="ic" aria-hidden>
+                🚫
+              </div>
+              <div className="tx">{tr("splash_proof_nofee")}</div>
+            </div>
+            <div className="card pb">
+              <div className="ic" aria-hidden>
+                📒
+              </div>
+              <div className="tx">{tr("splash_proof_passbook")}</div>
+            </div>
+          </div>
+
+          {/* 5 · sample receipt — proof-first trust device. §9: payout-green is
+              allowed here ONLY because it is unmistakably an EXAMPLE of another
+              student's past payout (priya@oksbi), never a claim about the
+              viewer's money. The "e.g." badge + caption keep that framing crisp. */}
+          <figure className="card rcpt" aria-label={tr("splash_receipt_caption")}>
+            <div className="perf" aria-hidden />
+            <span className="rcpt-eg" aria-hidden>
+              {tr("splash_receipt_example")}
+            </span>
+            <div className="tag">{tr("splash_receipt_tag")}</div>
+            <div className="amt">+₹12</div>
+            <div className="ln">{tr("splash_receipt_to")}</div>
+            <div className="ln">{tr("splash_receipt_utr")}</div>
+            <figcaption className="rcpt-cap">
+              {tr("splash_receipt_caption")}
+            </figcaption>
+          </figure>
+
+          {/* 6 · PIN safety warning */}
+          <div className="pinwarn">🛡 {tr("splash_pin_warning")}</div>
+
+          {/* 7 · primary CTA */}
+          <button
+            className="btn btn-primary splash-verify"
+            onClick={() => setStep("phone")}
+          >
+            {tr("splash_verify_cta")}
           </button>
-        </div>
-        <div className="splash-foot">
-          <span className="ta">ஒரு Sidira தயாரிப்பு</span> · A Sidira product
+
+          {/* 8 · footer */}
+          <p className="splash-brand">{tr("splash_brand_footer")}</p>
         </div>
       </main>
     );

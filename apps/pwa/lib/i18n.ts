@@ -26,6 +26,26 @@ const en: Dict = {
   lang_tamil: "தமிழ்",
   sidira_lockup: "ஒரு Sidira தயாரிப்பு · A Sidira product",
   splash_cta: "Get started",
+  // splash — "The Seal" redesign (mock screen 01: proof before the ask).
+  // The headline splits so "human judgment" can be marigold-accented inline.
+  splash_headline_lead: "Real money for real ",
+  splash_headline_accent: "human judgment.",
+  splash_headline_ta: "உண்மையான மனித முடிவுகளுக்கு பணம்",
+  // three proof cards
+  splash_proof_payout: "Instant UPI payout",
+  splash_proof_nofee: "No joining fee",
+  splash_proof_passbook: "Every ₹ in passbook",
+  // sample receipt — labeled as an EXAMPLE of someone else's past payout (§9),
+  // never a claim about the viewer's money.
+  splash_receipt_example: "e.g.",
+  splash_receipt_caption: "Example — a past payout to another student",
+  splash_receipt_tag: "✓ Senu verified · paid",
+  splash_receipt_to: "to priya@oksbi · 7 sec",
+  splash_receipt_utr: "UTR 4421 8830 · 22 Jun",
+  // PIN safety warning
+  splash_pin_warning: "Senu will never ask for your UPI PIN.",
+  splash_verify_cta: "Verify & earn",
+  splash_brand_footer: "A SIDIRA PRODUCT",
   // phone
   phone_eyebrow: "Step 1 of 4 · Phone",
   phone_title: "Your phone number",
@@ -182,6 +202,22 @@ const ta: Dict = {
   lang_tamil: "தமிழ்",
   sidira_lockup: "ஒரு Sidira தயாரிப்பு · A Sidira product",
   splash_cta: "தொடங்கு",
+  // splash — "The Seal" redesign (mock screen 01)
+  splash_headline_lead: "உண்மையான ",
+  splash_headline_accent: "மனித முடிவுகளுக்கு",
+  splash_headline_ta: "உண்மையான மனித முடிவுகளுக்குப் பணம்",
+  splash_proof_payout: "உடனடி UPI பணம்",
+  splash_proof_nofee: "சேர கட்டணம் இல்லை",
+  splash_proof_passbook: "ஒவ்வொரு ₹-ம் பாஸ்புக்கில்",
+  // sample receipt — labeled as an உதாரணம் (example) of another student's payout (§9)
+  splash_receipt_example: "உதா.",
+  splash_receipt_caption: "உதாரணம் — மற்றொரு மாணவருக்கு முன்பு வழங்கப்பட்ட பணம்",
+  splash_receipt_tag: "✓ Senu சரிபார்க்கப்பட்டது · செலுத்தப்பட்டது",
+  splash_receipt_to: "priya@oksbi-க்கு · 7 வினாடி",
+  splash_receipt_utr: "UTR 4421 8830 · 22 ஜூன்",
+  splash_pin_warning: "Senu உங்கள் UPI PIN-ஐ ஒருபோதும் கேட்காது.",
+  splash_verify_cta: "சரிபார்த்து சம்பாதி",
+  splash_brand_footer: "ஒரு SIDIRA தயாரிப்பு",
   phone_eyebrow: "படி 1 / 4 · தொலைபேசி",
   phone_title: "உங்கள் தொலைபேசி எண்",
   phone_sub: "நீங்கள்தான் என்பதை உறுதிசெய்ய WhatsApp-இல் குறியீடு அனுப்புவோம்.",
