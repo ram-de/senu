@@ -100,20 +100,34 @@ preparing in a separate agent terminal.
       only). 593 tests (374/80/93/46), all 4 tsc clean. SHIPPED.
 
 ## In Progress
-- [ ] **Task 3 — apply the new design (`design/light-default`).** Founder chose it.
-      It is the "நாணயம் / The Seal" two-council PWA redesign; LOCKED DECISION: default
-      theme = "Daylight" (warm light), dark = "Oxblood Atmosphere" as a Settings option
-      (persist explicit choice; light is the no-signal default). Design lives as MOCKS
-      in `research/redesign/mocks/` (`index.html` light, `index-dark.html` dark,
-      `tokens.css`, `logo.svg`) + spec `research/redesign/DESIGN-REDESIGN.md`. NOT a
-      branch merge — the branch forked before #70/#71/#72 so merging would REVERT them;
-      port the visual system forward onto current main. Big task → plan a tokens/theme
-      foundation first, then screens. Key rules preserved: green ONLY on landed money
-      (§9), restraint ("celebrate the seal/receipt, not the money"), Anek + Martian-Mono.
-3. **Apply the new design** the founder is preparing in another agent terminal.
-      DECISION PENDING: which of the 7 `origin/design/*` branches is "the new design"
-      (app-no-holds-barred / color-apple / color-glossy / dark-depth / light-default /
-      light-mode / oxblood-flow). Ask the founder before applying.
+- [~] **Task 3 — apply the new design ("நாணயம் / The Seal").** Founder chose branch
+      `design/light-default`. LOCKED: default = "Daylight" (warm light), dark = "Oxblood
+      Atmosphere" as a Settings option (persist explicit choice; light is the no-signal
+      default). NOTE: `design/light-default` only makes the MOCKS light-default — and
+      `main` ALREADY has those (index-dark.html exists, index.html is light); nothing to
+      ratify. The real work = porting the visual system into the live PWA. Design source:
+      `research/redesign/mocks/{index.html (light), index-dark.html (dark), tokens.css,
+      logo.svg}` + spec `research/redesign/DESIGN-REDESIGN.md`. Key rules preserved: green
+      ONLY on landed money (§9), marigold reward ≤12%, NO lime, restraint ("celebrate the
+      seal/receipt, not the money"), Anek + Martian-Mono, verified-blue = credential only.
+      **ROLLOUT DECISION (founder, 2026-06-22): in-place, foundation-first, incremental**
+      — no feature flag (pre-launch, zero users); PR1 = theme foundation, then ONE PR per
+      screen (Onboarding → Home → In-task → Seal payout → Passbook).
+   - **PR1 — theme foundation: BUILT + codex-clean (3 rounds), worktree `senu-wt-redesign`,
+        branch `feat/redesign-foundation`.** Restructured `apps/pwa/app/globals.css` into a
+        two-theme token system: Daylight on `:root` (default), Oxblood on
+        `:root[data-theme="dark"]`; every existing `--senu-*` name preserved (values
+        remapped to the Seal palette), new Seal tokens added (`--senu-rice`, `--senu-velvet`,
+        `--senu-gold-strike`, `--senu-blue`, `--senu-accent-ink`, `--senu-cta`/`-press`).
+        No-FOUC blocking init in `layout.tsx` (explicit choice wins; light default; honors
+        prefers-color-scheme only with no stored choice; try/catch → light). Daylight/Oxblood
+        toggle (`ThemeToggle.tsx`) on the Profile screen — persists + applies live. codex
+        round1: rethemed hard-coded reward INK → theme-aware tokens (dark readable). round2:
+        decoupled CTA fill from brand text — `--senu-cta` stays DEEP maroon (white-safe ~8:1
+        both themes) while `--senu-primary` lifts on velvet for TEXT (the lifted #C75B66
+        failed white-text CTAs at 4.1:1). round3 CLEAN. 50 pwa tests; tsc clean; tsconfig/
+        next-env untouched. Built by a general-purpose agent in the worktree, verified by me
+        (tokens vs mocks, §9 audit, SSR-safety) not its word. NEXT = PR2 Onboarding/First-60s.
 
 ## Key decisions / gotchas
 - **STALE-CHECKOUT TRAP:** the founder runs `pnpm dev` from the MAIN checkout

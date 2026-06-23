@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { StringKey } from "../lib/i18n";
 import { TaskRunner } from "./TaskRunner";
 import { PayoutSeal } from "./PayoutSeal";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   BackIcon,
   ClockIcon,
@@ -770,6 +771,10 @@ function ProfileScreen({ tr }: { tr: (k: StringKey) => string }) {
                 fallback={tr("profile_not_set")}
               />
             </div>
+
+            {/* Theme — Daylight / Oxblood (Seal foundation, PR1). A quiet
+                settings affordance; no payout-green, no rationed marigold (§9). */}
+            <ThemeToggle />
 
             <button
               className="btn btn-ghost"
