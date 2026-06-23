@@ -5,6 +5,8 @@ import { ConsoleShell } from "../../../components/ConsoleShell";
 import { StatusPill } from "../../../components/StatusPill";
 import { StudyLockActions } from "../../../components/StudyLockActions";
 import { StudyEditActions } from "../../../components/StudyEditActions";
+import { ExportControls } from "../../../components/ExportControls";
+import { getBehaviorSchema } from "@senu/core";
 import { rupees } from "../../../lib/format";
 
 // Per-study detail + stats (build #5): completions count, payouts by state,
@@ -56,16 +58,17 @@ export default async function StudyDetailPage({
             studyId={study.id}
             locked={Boolean(study.lockedAt)}
           />
-          {/* Panel-export hand-off (build #9). Anonymized CSV download —
-              operator-gated by the same session as this page. Plain INK button;
-              NEVER payout-green (§9: green is confirmed participant money only). */}
-          <a
-            href={`/api/operator/export?study=${study.id}&format=csv`}
-            className="btn"
-            data-testid="export-panel-csv"
-          >
-            ↓ Export panel (CSV)
-          </a>
+          {/* Export hand-off (build #9 panel CSV + senu.export.v1 envelope).
+              One button + a format picker; operator-gated by the same session as
+              this page. JSON envelope is offered only when a behavior schema is
+              bound to the study (else the endpoint 409s). */}
+          <ExportControls
+            studyId={study.id}
+            hasBehaviorSchema={Boolean(
+              study.behaviorSchemaId &&
+                getBehaviorSchema(study.behaviorSchemaId),
+            )}
+          />
           <a href="/studies" className="btn">
             ← Studies
           </a>
