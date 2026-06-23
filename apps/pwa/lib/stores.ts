@@ -190,6 +190,13 @@ interface MemState {
   alerts: Map<string, MemAlertState>;
   /** Issue #42: participantId → admission state (parallel to participants). */
   admissions: Map<string, MemAdmission>;
+  /**
+   * participantId → REAL signup wall-clock (parallel to participants). This is
+   * the member-since the profile surfaces. It is deliberately SEPARATE from the
+   * admission `createdAt`, which in memory is the synthetic FIFO ordering clock
+   * (`new Date(++admissionClock)`, ~epoch) and must never be shown as a date.
+   */
+  participantSince: Map<string, Date>;
   /** Issue #42: the live operator settings (cap + auto-admit). */
   settings: { participantCap: number; autoAdmitEnabled: boolean };
   /**
@@ -215,6 +222,7 @@ const mem: MemState = (g.__senuMemState ??= {
   participants: new Map(),
   alerts: new Map(),
   admissions: new Map(),
+  participantSince: new Map(),
   settings: { participantCap: 200, autoAdmitEnabled: false },
   admissionClock: 0,
   notifications: [],
@@ -238,6 +246,11 @@ const mem: MemState = (g.__senuMemState ??= {
   completions: [],
   seq: 0,
 });
+// Backfill fields added after a process first pinned `mem` on globalThis: under
+// Next dev HMR (or any long-lived dev/test process) the `??=` above is skipped,
+// so a mem object created before `participantSince` existed would lack it and the
+// set()/read below would throw. Initialize it if missing.
+mem.participantSince ??= new Map();
 const memOtp = mem.otp;
 const memOtpRequests = mem.otpRequests;
 
@@ -293,6 +306,7 @@ function memOnboardStore(): OnboardStore {
       mem.vpa.add(participant.upiVpaHash);
       const id = `participant_${++mem.seq}`;
       mem.participants.set(id, participant);
+      mem.participantSince.set(id, new Date());
       // Issue #42: the legacy single-shot onboard creates a fully-admitted, UPI'd
       // participant (the new split flow uses admission + finalizeUpi instead).
       mem.admissions.set(id, {
@@ -433,6 +447,7 @@ function memAdmissionStore(): AdmissionStore {
         city: input.city,
         lang: input.lang,
       });
+      mem.participantSince.set(id, new Date());
       // FIFO parity: stamp createdAt from a strictly-increasing per-insert clock
       // (mirrors clock_timestamp() under the DB settings lock), so serialized
       // inserts are monotonic regardless of the supplied `now`.
@@ -1271,7 +1286,13 @@ export async function getParticipantProfile(
     trustTier: null,
     admissionStatus: adm?.status ?? "admitted",
     alertsOptIn: alert?.alertPhoneE164Enc != null,
-    createdAt: (adm?.createdAt ?? new Date()).toISOString(),
+    // Member-since = the REAL signup wall-clock, NOT adm.createdAt (which in
+    // memory is the synthetic FIFO ordering clock ≈ epoch — it would render as
+    // "31 Dec 1969"). Fall back to now only if the since map somehow lacks it.
+    createdAt: (
+      mem.participantSince.get(participantId) ??
+      new Date()
+    ).toISOString(),
   };
 }
 

@@ -1009,9 +1009,18 @@ function deriveInitials(name: string): string {
 }
 
 /** Short member-since label for the credential ("Mar 2026"-shaped, but REAL). */
+// Senu did not exist before this; anything older (notably the Unix epoch, which
+// a synthetic ordering clock can surface) is not a real signup date, so we treat
+// it as absent rather than render "Dec 1969".
+const MIN_PLAUSIBLE_SINCE_YEAR = 2015;
+
+function isPlausibleSince(d: Date): boolean {
+  return !Number.isNaN(d.getTime()) && d.getFullYear() >= MIN_PLAUSIBLE_SINCE_YEAR;
+}
+
 function formatSinceShort(iso: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+  if (!isPlausibleSince(d)) return "";
   return d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 }
 
@@ -1040,10 +1049,14 @@ function renderPride(
   );
 }
 
-/** Member-since date — calm, locale-aware, day + month + year. */
-function formatSince(iso: string): string {
+/**
+ * Member-since date — calm, locale-aware, day + month + year. Returns null for
+ * an absent / implausible date so ProfileField shows its "Not set" fallback
+ * (which only triggers on null), never a bogus epoch "31 Dec 1969".
+ */
+function formatSince(iso: string): string | null {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+  if (!isPlausibleSince(d)) return null;
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
