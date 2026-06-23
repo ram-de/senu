@@ -7,10 +7,11 @@ import { ThemeToggle } from "./ThemeToggle";
 import {
   BackIcon,
   ClockIcon,
-  EarningsNavIcon,
-  ProfileNavIcon,
+  EarnNavIcon,
+  PassbookNavIcon,
   SealCheckIcon,
-  TasksNavIcon,
+  VerifiedHumanIcon,
+  YouNavIcon,
 } from "./icons";
 
 /**
@@ -293,6 +294,7 @@ export function TaskApp({
           tr={tr}
           name={name}
           tasks={tasks}
+          earnings={earnings}
           notice={notice}
           onOpen={(task) => {
             setNotice(null);
@@ -316,27 +318,64 @@ function TasksList({
   tr,
   name,
   tasks,
+  earnings,
   notice,
   onOpen,
 }: {
   tr: (k: StringKey) => string;
   name: string;
   tasks: Task[] | null;
+  earnings: {
+    totalEarnedFormatted: string;
+    totalConfirmedFormatted: string;
+    entries: EarningEntry[];
+  } | null;
   notice: StringKey | null;
   onOpen: (t: Task) => void;
 }) {
+  // "N ready" counts the startable (non-full) opportunities — once data lands.
+  const readyCount =
+    tasks === null ? null : tasks.filter((t) => !t.full).length;
   return (
     <>
-      <div className="app-pad" style={{ paddingBottom: 8 }}>
-        <div className="h-title" style={{ fontSize: 20 }}>
-          {tr("tasks_title")}
+      {/* Feed header (mock 02): the participant's standing — confirmed/paid money
+          in payout-green (the screen's ONE legit green, §9: it IS landed ₹), an
+          honest "earned" total beside it in ink, a UPI-ready line, and the
+          Verified-Human credential chip in verified-blue. */}
+      <div className="app-pad fhead" style={{ paddingBottom: 8 }}>
+        <div className="halo" aria-hidden />
+        <div className="fhead-money">
+          <div className="cap">{tr("feed_paid_label")}</div>
+          {/* Payout-green ONLY — this is confirmed, landed money (§9). */}
+          <div className="big" data-testid="feed-paid-total">
+            {earnings?.totalConfirmedFormatted ?? "₹0"}
+          </div>
+          <div className="upi">
+            <span className="dot" aria-hidden />
+            {tr("feed_upi_ready")}
+          </div>
+          {/* Total EARNED beside it in INK (earned ≠ confirmed paid, §9). */}
+          {earnings && (
+            <div className="fhead-earned">
+              {tr("feed_earned_label")} {earnings.totalEarnedFormatted}
+            </div>
+          )}
+          {name && <div className="fhead-name">{name}</div>}
         </div>
-        {name && <div className="h-sub" style={{ fontSize: 13 }}>{name}</div>}
+        <span className="vchip" data-testid="verified-human-chip">
+          <VerifiedHumanIcon /> {tr("feed_verified_human")}
+        </span>
       </div>
+
       <div className="scroll app-pad grow" style={{ paddingTop: 4 }}>
         {notice && (
           <div className="empty-card" role="status" data-testid="task-notice">
             {tr(notice)}
+          </div>
+        )}
+        {readyCount !== null && tasks && tasks.length > 0 && (
+          <div className="h-sec" data-testid="feed-section">
+            {tr("feed_section_paid")} · {readyCount} {tr("feed_section_ready")}
           </div>
         )}
         {tasks === null ? (
@@ -353,8 +392,11 @@ function TasksList({
               key={t.studyId}
               // A full study is greyed + non-interactive — disabled so a student
               // can't start it (build: study budget cap). Reward chip stays
-              // marigold; no payout-green on these chips (§9).
-              className={`task-card${t.full ? " is-full" : ""}`}
+              // marigold; no payout-green on these chips (§9). `.hi` marigold edge
+              // marks a high-value card (one carrying a bonus), per mock 02.
+              className={`task-card task${t.bonusFormatted && !t.full ? " hi" : ""}${
+                t.full ? " is-full" : ""
+              }`}
               onClick={() => onOpen(t)}
               disabled={t.full}
               aria-disabled={t.full}
@@ -362,31 +404,47 @@ function TasksList({
               data-full={t.full ? "true" : undefined}
               style={t.full ? { opacity: 0.55 } : undefined}
             >
-              <div className="task-title">{t.title}</div>
-              <div className="task-meta">
-                {t.full ? (
-                  <span className="pill pill-time" data-testid="full-chip">
-                    {tr("task_full")}
-                  </span>
-                ) : (
-                  <>
-                    {/* Reward chip in marigold (§2, ≤12%) — never payout-green. */}
-                    <span className="pill pill-pay" data-testid="reward-chip">
-                      {t.rewardFormatted}
+              {/* Icon chip — maroon-on-wash square, mock's .chip-ico. */}
+              <span className="chip-ico" aria-hidden>
+                <ClockIcon color="var(--senu-primary)" size={18} />
+              </span>
+              <div className="task-body">
+                <div className="task-title ttl">{t.title}</div>
+                {/* The Task type carries no Tamil subtitle field, so we omit the
+                    `.ta` line rather than invent one (mock shows a Tamil gloss). */}
+                <div className="task-meta trow">
+                  {t.full ? (
+                    <span className="pill pill-time" data-testid="full-chip">
+                      {tr("task_full")}
                     </span>
-                    {/* Effort-bonus chip, surfaced up front (founder ask) — marigold
-                        outline so a student sees the bonus exists before opening. */}
-                    {t.bonusFormatted && (
-                      <span className="pill pill-bonus" data-testid="bonus-chip">
-                        +{t.bonusFormatted} {tr("task_bonus_chip")}
+                  ) : (
+                    <>
+                      {/* "Pays instantly" is a PROMISE, not landed money — ink/muted,
+                          NEVER payout-green (§9). Keeps the ⚡ glyph from the mock. */}
+                      <span className="pill pill-time">
+                        ⚡ {tr("feed_pays_instantly")}
                       </span>
-                    )}
-                    <span className="pill pill-time">
-                      <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
-                    </span>
-                  </>
-                )}
+                      <span className="pill pill-time">
+                        <ClockIcon /> ~{t.approxMinutes} {tr("task_time_min")}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
+              {/* Payout block — marigold ink (future/potential, never §9-green).
+                  Base reward big; bonus as the small marigold sub-line. */}
+              {!t.full && (
+                <div className="task-pay pay">
+                  <span className="task-pay-amt" data-testid="reward-chip">
+                    {t.rewardFormatted}
+                  </span>
+                  <small data-testid={t.bonusFormatted ? "bonus-chip" : undefined}>
+                    {t.bonusFormatted
+                      ? `+${t.bonusFormatted} ${tr("feed_pay_bonus")}`
+                      : tr("feed_pay_base")}
+                  </small>
+                </div>
+              )}
             </button>
           ))
         )}
@@ -830,31 +888,33 @@ function BottomNav({
   tab: Tab;
   onTab: (t: Tab) => void;
 }) {
+  // Mock 02 tab bar: Earn / Passbook / You. Labels read as the mock; the tab
+  // CONTRACT (tasks/earnings/profile) is unchanged so all three still switch.
   return (
-    <nav className="bottom-nav" aria-label="Primary">
+    <nav className="bottom-nav tabs" aria-label="Primary">
       <button
-        className={tab === "tasks" ? "active" : ""}
+        className={`tab${tab === "tasks" ? " on active" : ""}`}
         aria-current={tab === "tasks" ? "page" : undefined}
         onClick={() => onTab("tasks")}
       >
-        <TasksNavIcon active={tab === "tasks"} />
-        {tr("nav_tasks")}
+        <EarnNavIcon active={tab === "tasks"} />
+        {tr("nav_earn")}
       </button>
       <button
-        className={tab === "earnings" ? "active" : ""}
+        className={`tab${tab === "earnings" ? " on active" : ""}`}
         aria-current={tab === "earnings" ? "page" : undefined}
         onClick={() => onTab("earnings")}
       >
-        <EarningsNavIcon active={tab === "earnings"} />
-        {tr("nav_earnings")}
+        <PassbookNavIcon />
+        {tr("nav_passbook")}
       </button>
       <button
-        className={tab === "profile" ? "active" : ""}
+        className={`tab${tab === "profile" ? " on active" : ""}`}
         aria-current={tab === "profile" ? "page" : undefined}
         onClick={() => onTab("profile")}
       >
-        <ProfileNavIcon />
-        {tr("nav_profile")}
+        <YouNavIcon />
+        {tr("nav_you")}
       </button>
     </nav>
   );
