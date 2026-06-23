@@ -15,10 +15,13 @@ import {
 } from "../lib/stores";
 
 /**
- * The dev-only completion simulator (apps/pwa/app/api/dev/complete) lets the no-DB
- * local participant loop reach "earned" without a task-host backend. It must:
+ * The dev-only completion simulator (apps/pwa/app/api/dev/complete) lets the local
+ * participant loop reach "earned" without a task-host backend (the external task
+ * can't POST a completion to a laptop). It must:
  *   1. run the REAL verifyCompletion (genuine HMAC signature + hard gates), and
- *   2. be UNREACHABLE in production / with a DB attached (the real S2S authority).
+ *   2. be UNREACHABLE in production (the only hard gate — the prod money authority
+ *      is the console `/api/complete`). With a DB it records through the real
+ *      DB authority (`devCompleteWithDb`); the in-memory helpers stay no-DB only.
  */
 
 const STUDY_ID = "study_split_the_loot";
@@ -154,17 +157,27 @@ describe("dev completion simulator — faithful in-memory completion", () => {
     expect(earnings).toHaveLength(0);
   });
 
-  it("the dev route 404s when a DATABASE_URL is attached (real S2S authority only)", async () => {
-    process.env.DATABASE_URL = "postgres://localhost:5432/senu";
-    const { POST } = await import("../app/api/dev/complete/route");
-    const res = await POST(
-      new Request("http://localhost/api/dev/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: "anything" }),
-      }),
-    );
-    expect(res.status).toBe(404);
+  it("the dev route 404s in production — the only hard gate (no DB clause)", async () => {
+    // The DATABASE_URL clause was removed: with a DB the route records through the
+    // real DB authority (devCompleteWithDb), so a DB no longer disables it. The
+    // sole kill switch is NODE_ENV === "production" (checked BEFORE session/DB, so
+    // no request scope is needed). The prod money authority stays the console route.
+    const env = process.env as Record<string, string | undefined>;
+    const prevNodeEnv = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      const { POST } = await import("../app/api/dev/complete/route");
+      const res = await POST(
+        new Request("http://localhost/api/dev/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: "anything" }),
+        }),
+      );
+      expect(res.status).toBe(404);
+    } finally {
+      env.NODE_ENV = prevNodeEnv;
+    }
   });
 
   it("the in-memory dev helpers refuse to run with a DB attached", async () => {

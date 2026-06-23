@@ -9,6 +9,7 @@ import {
 import { getSession } from "../../../../lib/session";
 import {
   DuplicateSimulatedCompletionError,
+  devCompleteWithDb,
   devFindLiveAttempt,
   devQualityDeps,
   devRecordSimulatedCompletion,
@@ -22,21 +23,29 @@ export const dynamic = "force-dynamic";
 /**
  * DEV-ONLY completion simulator (NOT a production route).
  *
- * On the no-DB local path there is no task-host backend to POST the signed S2S
- * completion that the real `/api/complete` authority (in the console) verifies, so
- * a participant can play but never reach "earned". This route stands in for that
- * backend: it builds + HMAC-SIGNS a completion for the caller's OWN live attempt
- * and runs the REAL `verifyCompletion` (genuine signature + every hard gate)
- * against the in-memory store, then records an honest, on-its-way completion.
+ * Locally the external task host (decisionlab.click) can't POST the signed S2S
+ * completion to a laptop, so a participant can play but never reach "earned".
+ * This route stands in for that task-host backend: it builds + HMAC-SIGNS a clean
+ * completion for the caller's OWN live attempt and records it through the REAL
+ * `verifyCompletion` path (genuine signature + every hard gate), then an honest
+ * "on its way" (created) completion — exactly the loop the real authority runs.
  *
- * Double-gated so it can NEVER run in production or against a real DB:
- *   • 404 when NODE_ENV === "production"   (inlined at build — gone from prod bundle)
- *   • 404 when DATABASE_URL is set         (a DB ⇒ the real S2S authority must be used)
- * It also requires the participant session and only completes THAT participant's
- * own attempt, so it can never fabricate a completion for someone else.
+ * Two storage backends, ONE behaviour:
+ *   • DATABASE_URL set  → record against the real DB via the same verify→apply→
+ *     quality authority the console `/api/complete` uses (`devCompleteWithDb`), so
+ *     console-created studies are completable locally and earnings/ledger/quality
+ *     all populate. The completion is signed with the study's resolved HMAC secret
+ *     (a dev fallback covers refs whose env var is unset).
+ *   • no DATABASE_URL   → the in-memory demo path below.
+ *
+ * Gated to non-production ONLY: 404 when NODE_ENV === "production" (the check is
+ * inlined at build, so the route is gone from the prod bundle). It also requires
+ * the participant session and only ever completes THAT participant's own attempt,
+ * so it can never fabricate a completion for someone else. The production money
+ * authority (console `/api/complete`) is untouched.
  */
 function disabled(): boolean {
-  return process.env.NODE_ENV === "production" || Boolean(process.env.DATABASE_URL);
+  return process.env.NODE_ENV === "production";
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -60,6 +69,13 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (typeof token !== "string" || !token) {
     return Response.json({ ok: false, reason: "missing_token" }, { status: 400 });
+  }
+
+  // DB-backed local stack: record through the real authority over Postgres so the
+  // loop closes for any console-created study (not just the in-memory demo seed).
+  if (process.env.DATABASE_URL) {
+    const result = await devCompleteWithDb(token, session.participantId);
+    return Response.json(result.body, { status: result.status });
   }
 
   const attempt = devFindLiveAttempt(token, session.participantId);
