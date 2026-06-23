@@ -127,7 +127,23 @@ preparing in a separate agent terminal.
         both themes) while `--senu-primary` lifts on velvet for TEXT (the lifted #C75B66
         failed white-text CTAs at 4.1:1). round3 CLEAN. 50 pwa tests; tsc clean; tsconfig/
         next-env untouched. Built by a general-purpose agent in the worktree, verified by me
-        (tokens vs mocks, §9 audit, SSR-safety) not its word. NEXT = PR2 Onboarding/First-60s.
+        (tokens vs mocks, §9 audit, SSR-safety) not its word.
+   - **PR2 — Onboarding / First-60s splash: SHIPPED (PR #76, codex-clean).** Restyled ONLY
+        the `step === "splash"` markup of `OnboardingFlow.tsx` to mock screen 01 (proof-first
+        trust splash): struck-coin mark (canonical `/brand/mark.svg`, NOT the mock's gradient
+        logo.svg → BRAND no-gradient rule) + "Se•nu" wordhero, headline w/ marigold "human
+        judgment" (`--senu-accent-ink`), three proof cards (⚡ instant UPI · 🚫 no fee · 📒
+        every ₹ in passbook), a SAMPLE receipt, PIN warning, "Verify & earn" CTA, "A SIDIRA
+        PRODUCT" footer. All copy bilingual via new i18n keys. ALL other steps + onboarding
+        logic/state/validation/API untouched. §9 NUANCE: the receipt is the one place
+        payout-green appears pre-signup — fenced as an EXAMPLE 3 ways (corner "e.g." badge +
+        `<figcaption>` "Example — a past payout to another student" + `<figure aria-label>`),
+        sample VPA priya@oksbi; green confined to `.rcpt .tag`/`.amt` only, nowhere else.
+        New CSS all token-based (Daylight+Oxblood); receipt = hairline + sharp ledger corners
+        + -1.5deg paper tilt, no drop-shadow (§4). 53 pwa tests (OnboardingFlow 3→6, incl. a
+        §9 "frames receipt as example" assertion); tsc clean; tsconfig/next-env untouched.
+        Verified by me (hex audit, payout-green confinement grep, §9 test) not the agent's word.
+        NEXT = PR3 Home / Opportunity board.
 
 ## Key decisions / gotchas
 - **STALE-CHECKOUT TRAP:** the founder runs `pnpm dev` from the MAIN checkout
