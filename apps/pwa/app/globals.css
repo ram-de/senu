@@ -1376,6 +1376,115 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   font-weight: 600;
 }
 
+/* ── Redesign "The Seal" enrichment (mock 04) ─────────────────────────
+   The receipt sheet grows a ring-press seal, a one-shot gold foil sweep on
+   the amount, a hairline divider, honest receipt rows, a passbook button, and
+   a razorpay·upi trust foot. ALL of it collapses to a crossfade under
+   prefers-reduced-motion (see the @media block at the bottom of this file). */
+.seal-sheet { padding-bottom: 20px; }
+.seal-sheet .receipt-inner { padding: 4px 22px 0; }
+
+/* Ring-press seal SVG. The three rings + the check are MAROON by default and
+   only turn payout-green via [data-confirmed="true"] (§9). */
+.seal-rings { background: transparent; border: none; }
+.seal-rings svg { width: 100%; height: 100%; display: block; }
+.seal-ring {
+  fill: none;
+  stroke: var(--senu-primary);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.seal-check {
+  stroke: var(--senu-primary);
+  stroke-width: 5;
+}
+.receipt-inner[data-confirmed="true"] .seal-ring,
+.receipt-inner[data-confirmed="true"] .seal-check {
+  stroke: var(--senu-payout);
+}
+/* One tactile press on stamp-in (1 → .96 → 1) — fires once, never loops. */
+.seal-press { transform-origin: 50% 50%; }
+.seal.stamp .seal-press {
+  animation: sealPress 360ms var(--senu-ease-quint) 80ms both;
+}
+@keyframes sealPress {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(0.96); }
+}
+
+/* The amount figure carries a single gold foil sweep (one-shot, on .shine). */
+.seal-amount {
+  position: relative;
+  overflow: hidden;
+}
+.seal-foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 38%,
+    var(--senu-gold-strike) 50%,
+    transparent 62%
+  );
+  /* Lower the specular gold so it reads as foil, not a paint fill (marigold ≤12%). */
+  opacity: 0.55;
+  transform: translateX(-130%);
+}
+.seal-amount.shine .seal-foil {
+  animation: sealFoil 1100ms var(--senu-ease-quint) forwards;
+}
+@keyframes sealFoil {
+  to { transform: translateX(130%); }
+}
+
+/* Hairline ledger divider — dashed, like a tear line (mock .pdivider). */
+.seal-divider {
+  height: 1px;
+  margin: 16px 0 12px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--senu-hairline) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+/* Receipt rows — mono, label left / value right. ONLY honest rows are rendered
+   in the TSX (task + status); no fabricated VPA/UTR row exists. */
+.seal-rows { text-align: left; }
+.seal-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--senu-font-mono);
+  font-size: 11px;
+  color: var(--senu-ink-muted);
+  padding: 4px 0;
+}
+.seal-row span { color: var(--senu-ink-muted); }
+.seal-row b {
+  color: var(--senu-ink);
+  font-weight: 600;
+  text-align: right;
+}
+/* The Status row's value mirrors the headline gate: ink while sending, payout
+   on landed (§9). */
+.seal-row-v { color: var(--senu-ink); }
+.seal-row-v[data-confirmed="true"] { color: var(--senu-payout); }
+
+.seal-btns { margin-top: 16px; }
+.seal-pri { width: 100%; }
+
+.seal-foot {
+  font-family: var(--senu-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--senu-ink-faint);
+  text-align: center;
+  margin-top: 12px;
+  text-transform: uppercase;
+}
+
 /* ============================================================
    EARNINGS / PASSBOOK TAPE (DESIGN §6 component 4 / step 9)
    ============================================================ */
@@ -1621,6 +1730,12 @@ input.input::placeholder { color: var(--senu-ink-faint); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
-  /* Seal crossfades instead of stamping (§5 reduced-motion). */
+  /* Seal crossfades instead of stamping (§5 reduced-motion). The global rule
+     above already zeroes every animation (the ring-press, the foil sweep, the
+     stamp); these resets put the static end-state on screen so nothing is left
+     mid-transform or with the foil overlay frozen across the number. */
   .seal.stamp { opacity: 1; transform: none; }
+  .seal-press { transform: none; }
+  /* Hide the gold foil entirely — its sweep is the only thing it's for. */
+  .seal-foil { opacity: 0; transform: none; }
 }

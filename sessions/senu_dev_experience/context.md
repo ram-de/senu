@@ -175,7 +175,23 @@ preparing in a separate agent terminal.
         REPLACING its visible ₹ child → SR users missed the amount; fixed by composing
         `${reward} — ${locked-label}` + a test asserting the amount is in the accessible name.
         57 pwa tests (TaskApp 9→13: head title+timer+close, locked-not-green, honesty note, CTA +
-        escape hatch); tsc clean; tsconfig/next-env untouched. NEXT = PR5 The Seal (PayoutSeal).
+        escape hatch); tsc clean; tsconfig/next-env untouched.
+   - **PR5 — The Seal (payout climax): SHIPPED (PR #79, codex-clean first pass).** Enriched the
+        EXISTING §9-disciplined `PayoutSeal` to mock 04: ring-press seal (3 rings + verified check
+        stamping once on mount), amount with a single one-shot gold-foil sweep, honest status line,
+        a small receipt, "razorpay · upi" trust foot. PRESERVED the contract: `data-confirmed`
+        gates payout-green — MAROON "Human verified · sending…" stamp until rupees land, payout-green
+        ONLY when `confirmed` (a `paid` payout). HONESTY (§8.1): showed ONLY real rows — Task title
+        (plumbed `taskTitle` from `started.task.title` through the `kind:"seal"` mode) + Status;
+        OMITTED "Paid to"(VPA) + "UTR" because the status route returns NEITHER — mock's
+        priya@oksbi/4421-8830 are placeholders, NOT fabricated (test asserts none appear). REFUSE
+        LIST: NO canvas/spark/confetti/coin/particle (mock's `<canvas spark>` deliberately NOT
+        ported); only the dignified ring-press + foil, BOTH collapsing under prefers-reduced-motion
+        (`.seal-press{transform:none}` + `.seal-foil{opacity:0}`). No copy/share buttons (no real
+        UTR → no dead actions). 59 pwa tests (seal: maroon-sending-no-green, green-on-landed,
+        real-title + no-fabricated-VPA/UTR, reduced-motion rule); tsc clean. Verified by me
+        (refuse-list grep, honesty grep, green-gating audit, no-logic-removed diff). NEXT = PR6
+        Passbook + Verified-Human credential (EarningsScreen, mock 05) — the FINAL screen.
    - **LOCAL PREVIEW (2026-06-22):** founder asked to see it; started `pnpm --filter @senu/pwa dev`
         from the MAIN checkout (root has NO `dev` script — must target the package). Port 3000 was
         held by an unknown process → Next auto-picked **:3003**. Serving PR1–PR3 (PR4 lands after
