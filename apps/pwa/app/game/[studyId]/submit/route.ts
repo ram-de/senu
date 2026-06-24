@@ -4,6 +4,9 @@ import {
   isBatteryStudy,
   submitBattery,
   validateBatteryPersona,
+  isBeatTheClockStudy,
+  submitBeatTheClock,
+  validateBeatTheClockPersona,
   type BatteryOutcomeInput,
 } from "../../../../lib/stores";
 import { getSession } from "../../../../lib/session";
@@ -100,6 +103,37 @@ export async function POST(
       studyId,
     );
     return Response.json(batteryResult.body, { status: batteryResult.status });
+  }
+
+  // BRANCH on a Beat the Clock study (epic #112): the single-session timed-deal
+  // submit. The client POSTs NO arm, no signature, no secret — only persona +
+  // comprehensionChoice + the binary `converted` outcome (the flat path; the
+  // choice-linked payout is #113). The arm is (re)assigned server-side from the token.
+  if (await isBeatTheClockStudy(studyId)) {
+    const persona = validateBeatTheClockPersona(raw.persona);
+    if (!persona) {
+      return Response.json(
+        { ok: false, reason: "invalid_persona" },
+        { status: 400 },
+      );
+    }
+    if (typeof raw.converted !== "boolean") {
+      return Response.json(
+        { ok: false, reason: "missing_converted" },
+        { status: 400 },
+      );
+    }
+    const comprehensionChoice =
+      typeof raw.comprehensionChoice === "string"
+        ? raw.comprehensionChoice
+        : null;
+    // NOTE: a client `arm` is DELIBERATELY ignored — re-assigned server-side.
+    const btcResult = await submitBeatTheClock(
+      { token, persona, converted: raw.converted, comprehensionChoice },
+      session.participantId,
+      studyId,
+    );
+    return Response.json(btcResult.body, { status: btcResult.status });
   }
 
   // Validate the persona against the template's allow-lists (an off-list value

@@ -31,6 +31,18 @@ import {
   BATTERY_ARM_VALUES,
   COUNTER_INTUITION_BATTERY_PERSONA_ALLOW,
   COUNTER_INTUITION_BATTERY_COMPREHENSION,
+  // Beat the Clock runtime (epic #112) — the single-session timed-deal path.
+  assignBeatTheClockArm,
+  beatTheClockSessionView,
+  buildBeatTheClockPayload,
+  buildDefaultBeatTheClockSpec,
+  getGameTemplate,
+  BEAT_THE_CLOCK_PERSONA_ALLOW,
+  BEAT_THE_CLOCK_COMPREHENSION,
+  type BeatTheClockSpec,
+  type BeatTheClockPersona,
+  type BeatTheClockSessionView,
+  type BtcDeal,
   type BatteryArm,
   type BatteryItemResult,
   type BatteryItemView,
@@ -113,6 +125,19 @@ export const COUNTER_INTUITION_BATTERY_STUDY_ID =
 const COUNTER_INTUITION_BATTERY_TEMPLATE_ID = "counter_intuition_battery.v2";
 
 /**
+ * The Beat the Clock fixture study id (epic #112). The timed-deal runtime renders
+ * this study on the no-DB dev/CI path; the DB-backed studio launch (#115) will wire
+ * a real `study_specs`-resolved Beat-the-Clock spec keyed by a UUID. The fixture
+ * exists so the single-session runtime is exercisable now.
+ */
+export const BEAT_THE_CLOCK_STUDY_ID = "study_beat_the_clock";
+
+/** The Beat the Clock `GameTemplate` id the runtime understands. A DB-backed study
+ * is renderable by this runtime ONLY when its current spec instantiates this
+ * template. */
+const BEAT_THE_CLOCK_TEMPLATE_ID = "beat_the_clock.v1";
+
+/**
  * The ABSOLUTE launch URL of the native Guess-the-Price runtime. The shared
  * `buildLaunchUrl` (startTask) does `new URL(taskUrl)`, which THROWS on a relative
  * path — so the first-party game's task URL must be absolute. The PWA's public
@@ -130,6 +155,14 @@ function guessThePriceTaskUrl(): string {
 function counterIntuitionBatteryTaskUrl(): string {
   const base = process.env.SENU_PWA_BASE_URL ?? "http://localhost:3000";
   return new URL(`/game/${COUNTER_INTUITION_BATTERY_STUDY_ID}`, base).toString();
+}
+
+/** The ABSOLUTE launch URL of the native Beat the Clock runtime (the same
+ * `/game/<studyId>` entry the other native runtimes use — branched server-side by
+ * template). Absolute so the shared `buildLaunchUrl` (`new URL(...)`) can parse it. */
+function beatTheClockTaskUrl(): string {
+  const base = process.env.SENU_PWA_BASE_URL ?? "http://localhost:3000";
+  return new URL(`/game/${BEAT_THE_CLOCK_STUDY_ID}`, base).toString();
 }
 
 /**
@@ -336,6 +369,20 @@ const mem: MemState = (g.__senuMemState ??= {
       bonusPaise: 1000n,
       // Six quick choices + a persona block — a slightly higher floor than GTP.
       minTimeS: 30,
+      targetCompletions: null,
+      lockedAt: null,
+    },
+    {
+      // The Beat the Clock native runtime (epic #112): a first-party single-session
+      // timed-deal game. Same `/game/<studyId>` entry; branched to the timed-deal
+      // runtime server-side by template.
+      id: BEAT_THE_CLOCK_STUDY_ID,
+      title: "Beat the Clock",
+      taskUrl: beatTheClockTaskUrl(),
+      pricePaise: 4000n,
+      bonusPaise: 1000n,
+      // A 5-minute timed session + a persona block — a higher floor than GTP.
+      minTimeS: 45,
       targetCompletions: null,
       lockedAt: null,
     },
@@ -908,6 +955,25 @@ export function counterIntuitionBatteryHmacSecret(): string {
   );
 }
 
+/**
+ * The env-var NAME the Beat the Clock study's HMAC secret is resolved under
+ * (`study.hmacSecretRef`, epic #112). The runtime NEVER stores the secret value —
+ * only this REF — and resolves it server-side at sign time. The browser never sees
+ * the ref or the secret. Mirrors the GTP/battery secret refs.
+ */
+export const BEAT_THE_CLOCK_HMAC_SECRET_REF = "BEAT_THE_CLOCK_HMAC";
+
+/** Resolve the Beat the Clock study's completion-HMAC secret from the env var named
+ * by `BEAT_THE_CLOCK_HMAC_SECRET_REF`, falling back to a stable per-ref dev secret
+ * so the loop closes locally without a configured secret (sign + verify use the SAME
+ * resolver, so the signature is always valid). SERVER-ONLY. */
+export function beatTheClockHmacSecret(): string {
+  return (
+    process.env[BEAT_THE_CLOCK_HMAC_SECRET_REF] ??
+    `senu-dev-secret::${BEAT_THE_CLOCK_HMAC_SECRET_REF}`
+  );
+}
+
 /** Defense in depth: the simulator must only ever touch the in-memory store. */
 function assertDevInMemory(): void {
   if (process.env.DATABASE_URL) {
@@ -930,20 +996,26 @@ export function devVerifyDeps(): VerifyCompletionDeps {
       // placeholder A/B set. Only the runner and its signed body share these.
       const isGtp = s.id === GUESS_THE_PRICE_STUDY_ID;
       const isBattery = s.id === COUNTER_INTUITION_BATTERY_STUDY_ID;
+      const isBtc = s.id === BEAT_THE_CLOCK_STUDY_ID;
       // The battery is a MULTI-item study: there is no headline arm, so the
       // completion is signed under the constant `battery` top-level arm
       // (`BATTERY_ARM_VALUES`); the per-item arms live in the payload. The battery
-      // resolves its own HMAC secret (never the GTP/Split-the-Loot secret).
+      // resolves its own HMAC secret (never the GTP/Split-the-Loot secret). Beat the
+      // Clock declares its role-named arms (control/treatment) and its own secret.
       const armValues = isBattery
         ? [...BATTERY_ARM_VALUES]
         : isGtp
           ? ["calm", "urgent"]
-          : ["A", "B"];
+          : isBtc
+            ? ["control", "treatment"]
+            : ["A", "B"];
       const hmacSecret = isBattery
         ? counterIntuitionBatteryHmacSecret()
         : isGtp
           ? guessThePriceHmacSecret()
-          : splitTheLootHmacSecret();
+          : isBtc
+            ? beatTheClockHmacSecret()
+            : splitTheLootHmacSecret();
       return {
         id: s.id,
         mode: "experiment",
@@ -2270,6 +2342,379 @@ async function submitBatteryInMemory(
       ok: true,
       arm: verified.normalized.arm,
       itemCount: spec.items.length,
+      amountPaise: Number(result.amountPaise),
+      bonusPaise: Number(result.bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Beat the Clock native runtime (epic #112)
+//
+// The spec-driven timed-deal game's SERVER edge — sibling of the GTP + battery
+// runtimes above (which stay unchanged). The browser plays a persona →
+// comprehension → 5-minute timed session flow, but EVERY trust decision is here:
+//   • the ARM is assigned server-side, seeded by the attempt token, NEVER read from
+//     the client — the same `assignArm` discipline; only the arm's PRESENTATION (the
+//     resolved feed + timer style) crosses to the client, never its name/role;
+//   • the HMAC SECRET is resolved from an env-var NAME and never leaves this
+//     `server-only` module;
+//   • the completion is built into the EXACT canonical body `verifyCompletion`
+//     verifies, signed under the role-named arm, and recorded through the SAME
+//     verify→apply→quality path as GTP, the battery, and `/api/complete`.
+//
+// SCOPE #112: the completion carries a MINIMAL flat payload (persona + arm + a
+// single binary `converted` outcome) — the SAME flat path GTP uses. The
+// choice-linked payout (#113) and the rich behavior export envelope (#114) are NOT
+// here: the rich per-deal behavior (deals claimed, order, timing, ₹ earned) is
+// captured CLIENT-SIDE in the runner state, never added to the signed payload — so
+// this ticket leaks NO money-path / payout / completion-payload change.
+// ---------------------------------------------------------------------------
+
+/** The curated Beat the Clock deal pool — the template's trust root (the runtime
+ * resolves the feed FROM the pool; the lever only re-orders/decorates it). Resolved
+ * from the registered template so the pool is version-pinned in code. */
+function beatTheClockDealPool(): readonly BtcDeal[] {
+  const template = getGameTemplate(BEAT_THE_CLOCK_TEMPLATE_ID);
+  const pool = template?.capabilities.beatTheClockDeals;
+  if (!pool) {
+    // Defensive: the registered template always declares its pool; a missing pool
+    // means a misregistered template, which the runtime cannot drive.
+    throw new Error(
+      `beat_the_clock template "${BEAT_THE_CLOCK_TEMPLATE_ID}" declares no deal pool`,
+    );
+  }
+  return pool;
+}
+
+/**
+ * Resolve the `BeatTheClockSpec` the runtime renders for `studyId`. DB path: the
+ * persisted CURRENT Beat-the-Clock spec (`study_specs.config` via
+ * `studies.current_spec_id`), keyed by the UUID study id — what a #115 console
+ * launch will write. No-DB dev/CI path: the fixture spec, but ONLY for the fixture
+ * slug. Returns null when the study is unknown, has no bound spec, or its spec is
+ * not a Beat-the-Clock template — so the runtime never renders a study it can't drive.
+ */
+export async function resolveBeatTheClockSpec(
+  studyId: string,
+): Promise<BeatTheClockSpec | null> {
+  // DB-backed resolution (a `study_specs`-resolved Beat-the-Clock spec keyed by a
+  // UUID study id) is the DB-backed studio-launch ticket (#115) — it adds the
+  // `getCurrentBeatTheClockSpec` repo method + the studio authoring that writes the
+  // row. THIS ticket (#112) is the runtime + the no-DB fixture only: a DB-backed BTC
+  // study cannot exist yet (nothing persists one), so the DB path resolves nothing
+  // here. With a DB attached, the fixture is intentionally NOT served (mirrors the
+  // GTP / battery fixtures, so a dev fixture is never launchable in prod).
+  if (db()) return null;
+  // No-DB dev/CI: only the fixture slug renders, from the fixture spec.
+  if (studyId !== BEAT_THE_CLOCK_STUDY_ID) return null;
+  return buildDefaultBeatTheClockSpec();
+}
+
+/** Is `studyId` a Beat-the-Clock study renderable by this runtime? Used by the game
+ * PAGE + submit route to branch. */
+export async function isBeatTheClockStudy(studyId: string): Promise<boolean> {
+  return (await resolveBeatTheClockSpec(studyId)) !== null;
+}
+
+/** The session view the Beat-the-Clock PAGE hands the client: the SERVER-resolved
+ * arm's PRESENTATION feed (sort + decoration over the arm-invariant pool) + timer
+ * style + the session clock + display-only payout bounds. The arm NAME never crosses
+ * to the client; the submit re-derives it. `lang` defaults to `en` (the
+ * authoritative locale; `ta` is a draft fallback). */
+export function beatTheClockView(
+  spec: BeatTheClockSpec,
+  token: string,
+  lang: "en" | "ta" = "en",
+): BeatTheClockSessionView {
+  return beatTheClockSessionView(spec, beatTheClockDealPool(), token, lang);
+}
+
+/** Validate the client-submitted persona against the template's allow-lists.
+ * Returns a clean covariate record, or null if any value is off-list/missing.
+ * Mirrors `validateGuessThePricePersona`. */
+export function validateBeatTheClockPersona(
+  raw: unknown,
+): BeatTheClockPersona | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const out: BeatTheClockPersona = {};
+  for (const [id, allow] of Object.entries(BEAT_THE_CLOCK_PERSONA_ALLOW)) {
+    const v = obj[id];
+    if (typeof v !== "string" || !allow.includes(v)) return null;
+    out[id] = v;
+  }
+  return out;
+}
+
+/** The client-submitted outcome of one Beat-the-Clock play. SCOPE #112: a single
+ * binary `converted` outcome (the flat path) + the raw comprehension choice (graded
+ * server-side). The rich per-deal behavior is captured client-side, not posted. */
+export interface BeatTheClockSubmission {
+  token: string;
+  persona: BeatTheClockPersona;
+  /** The primary outcome (conversion): did they clear the floor by engaging? */
+  converted: boolean;
+  /** The RAW comprehension choice — graded SERVER-SIDE (never trusted from client). */
+  comprehensionChoice: string | null;
+}
+
+/** Build the signed completion body for a Beat-the-Clock submission. The arm is
+ * (re)assigned SERVER-SIDE here from the spec + token — any arm the client might
+ * send is ignored. Attention is graded server-side; duration is the SERVER clock.
+ * The payout is the study's FLAT price (the choice-linked payout is #113); this body
+ * carries persona + arm + `converted` for the data export only. */
+function buildBeatTheClockCompletion(
+  spec: BeatTheClockSpec,
+  attemptId: string,
+  sub: BeatTheClockSubmission,
+  durationS: number,
+  secret: string,
+): { body: ReturnType<typeof buildCompletionBody>; signature: string } {
+  const arm = assignBeatTheClockArm(spec, sub.token);
+  const payload = buildBeatTheClockPayload({
+    arm: arm.name,
+    persona: sub.persona,
+    converted: sub.converted,
+  });
+  const attention =
+    sub.comprehensionChoice === BEAT_THE_CLOCK_COMPREHENSION.correctValue;
+  const body = buildCompletionBody({
+    attemptId,
+    token: sub.token,
+    arm: arm.name,
+    payload,
+    payloadChecksum: checksumPayload(payload),
+    attention,
+    durationS,
+    nonce: randomUUID(),
+  });
+  return { body, signature: signPayload(secret, body) };
+}
+
+/**
+ * Record a Beat-the-Clock completion through the REAL verify→apply→quality
+ * authority — the SAME path GTP, the battery, and `/api/complete` use. DB-backed
+ * (#115 path) or no-DB fixture (dev/CI). Common to both: find the CALLER's own live
+ * attempt, scope it to the URL `studyId`, build + SIGN the canonical completion
+ * server-side (arm re-assigned from the token; attention graded server-side;
+ * duration the SERVER clock). The conversion outcome never changes the flat payout.
+ */
+export async function submitBeatTheClock(
+  sub: BeatTheClockSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const database = db();
+  if (database) {
+    return submitBeatTheClockWithDb(database, sub, participantId, studyId);
+  }
+  return submitBeatTheClockInMemory(sub, participantId, studyId);
+}
+
+/** DB-backed Beat-the-Clock submit (#115 path): real `study_specs` spec, durable
+ * play-start, the real verify→apply→quality DB authority. Mirrors
+ * `submitGuessThePriceWithDb`. */
+async function submitBeatTheClockWithDb(
+  database: NonNullable<ReturnType<typeof db>>,
+  sub: BeatTheClockSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const spec = await resolveBeatTheClockSpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
+  }
+
+  // PRODUCTION: a missing HMAC ref is a HARD FAILURE (real payout path); the dev
+  // fallback keeps the no-secret local loop runnable when NODE_ENV !== production.
+  const resolveSecret = (ref: string): string => {
+    const v = process.env[ref];
+    if (v) return v;
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        `${ref} must be set in production (no insecure HMAC fallback on the payout path)`,
+      );
+    }
+    return `senu-dev-secret::${ref}`;
+  };
+  const verify = createVerifyDeps(database, resolveSecret);
+
+  const attempt = await verify.getAttemptByToken(sub.token);
+  if (
+    !attempt ||
+    attempt.participantId !== participantId ||
+    attempt.status !== "issued" ||
+    isExpired(attempt.expiresAt, new Date())
+  ) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+
+  const study = await verify.getStudyById(attempt.studyId);
+  if (!study) {
+    return { status: 404, body: { ok: false, reason: "study_not_found" } };
+  }
+
+  const durationS = await guessThePriceServerDurationS(sub.token);
+  const { body, signature } = buildBeatTheClockCompletion(
+    spec,
+    attempt.id,
+    sub,
+    durationS,
+    study.hmacSecret,
+  );
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    verify,
+  );
+  if (!verified.ok) {
+    if (verified.flag) {
+      await createCompletionRepo(database).flagFraud(
+        verified.flag.attemptId,
+        verified.flag.kind,
+      );
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  const apply: ApplyCompletionDeps = {
+    completion: createCompletionRepo(database),
+    queue: new InMemoryQueue(),
+  };
+  const accounts: LedgerAccountIds = {
+    cost: requireDevEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
+    payout: requireDevEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
+  };
+  const basePaise =
+    verified.normalized.basePaise ??
+    BigInt(process.env.SENU_COMPLETION_PRICE_PAISE ?? "0");
+  const bonusPaise =
+    verified.normalized.bonusPaise ??
+    BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0");
+
+  const result = await applyCompletion(
+    {
+      normalized: verified.normalized,
+      basePaise,
+      bonusPaise,
+      bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
+      accounts,
+    },
+    apply,
+  );
+  if (result.duplicate) {
+    return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      {
+        quality: createQualityStore(database),
+        getStudyResponseTimeStats: (sid: string) =>
+          verify.getStudyResponseTimeStats(sid),
+        now: () => new Date(),
+      },
+    );
+  } catch (err) {
+    console.error("[game/submit:btc:db] quality emission failed (ignored):", err);
+  }
+
+  // BLINDING: the response does NOT echo the assigned arm — the participant must
+  // never learn their condition, not even after completing (the arm is recorded
+  // server-side in the signed completion, read only by the analysis, never the client).
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      converted: sub.converted,
+      amountPaise: Number(basePaise),
+      bonusPaise: Number(bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
+}
+
+/** No-DB fixture Beat-the-Clock submit (dev/CI): the in-memory simulator path.
+ * Mirrors `submitGuessThePriceInMemory`. */
+async function submitBeatTheClockInMemory(
+  sub: BeatTheClockSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const spec = await resolveBeatTheClockSpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
+  }
+
+  const attempt = devFindLiveAttempt(sub.token, participantId);
+  if (!attempt) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+  const durationS = await guessThePriceServerDurationS(sub.token);
+  const { body, signature } = buildBeatTheClockCompletion(
+    spec,
+    attempt.id,
+    sub,
+    durationS,
+    beatTheClockHmacSecret(),
+  );
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    devVerifyDeps(),
+  );
+  if (!verified.ok) {
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  let result;
+  try {
+    result = devRecordSimulatedCompletion(verified.normalized, {
+      bonusReleased: shouldAutoReleaseBonus(verified.normalized),
+    });
+  } catch (e) {
+    if (e instanceof DuplicateSimulatedCompletionError) {
+      return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+    }
+    throw e;
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      { ...devQualityDeps(), now: () => new Date() },
+    );
+  } catch (err) {
+    console.error("[game/submit:btc] quality emission failed (ignored):", err);
+  }
+
+  // BLINDING: the response does NOT echo the assigned arm (see the DB path above).
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      converted: sub.converted,
       amountPaise: Number(result.amountPaise),
       bonusPaise: Number(result.bonusPaise),
       bonusReleased: result.bonusReleased,

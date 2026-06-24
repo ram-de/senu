@@ -5,6 +5,8 @@ import {
   DEFAULT_GUESS_THE_PRICE_PRODUCT,
   COUNTER_INTUITION_BATTERY_PERSONA_ITEMS,
   COUNTER_INTUITION_BATTERY_COMPREHENSION,
+  BEAT_THE_CLOCK_PERSONA_ITEMS,
+  BEAT_THE_CLOCK_COMPREHENSION,
 } from "@senu/core";
 import {
   guessThePriceView,
@@ -13,10 +15,13 @@ import {
   resolveGuessThePriceSpec,
   resolveBatterySpec,
   batteryViews,
+  resolveBeatTheClockSpec,
+  beatTheClockView,
 } from "../../../lib/stores";
 import { getSession } from "../../../lib/session";
 import { GuessThePriceGame } from "../../../components/GuessThePriceGame";
 import { CounterIntuitionBatteryGame } from "../../../components/CounterIntuitionBatteryGame";
+import { BeatTheClockGame } from "../../../components/BeatTheClockGame";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,6 +83,32 @@ export default async function GamePage({
         items={items}
         personaItems={[...COUNTER_INTUITION_BATTERY_PERSONA_ITEMS]}
         comprehension={COUNTER_INTUITION_BATTERY_COMPREHENSION}
+      />
+    );
+  }
+
+  // BRANCH on a Beat the Clock spec (epic #112): a `beat_the_clock.v1` study → the
+  // single-session timed-deal runtime. The resolver returns null for any non-BTC
+  // study, so this never affects the GTP / battery paths. Same LIVE-attempt gate +
+  // SERVER-SIDE play-start clock; only the arm's PRESENTATION (the resolved feed +
+  // timer style) crosses to the client — never the arm name (blinding intact).
+  const beatTheClockSpec = await resolveBeatTheClockSpec(studyId);
+  if (beatTheClockSpec) {
+    if (
+      !(await isLiveGuessThePriceAttempt(token, session.participantId, studyId))
+    ) {
+      redirect("/");
+    }
+    await recordGuessThePriceStart(token);
+
+    const view = beatTheClockView(beatTheClockSpec, token);
+    return (
+      <BeatTheClockGame
+        studyId={studyId}
+        token={token}
+        view={view}
+        personaItems={[...BEAT_THE_CLOCK_PERSONA_ITEMS]}
+        comprehension={BEAT_THE_CLOCK_COMPREHENSION}
       />
     );
   }

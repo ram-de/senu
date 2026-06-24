@@ -2033,3 +2033,147 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   flex-direction: column;
   gap: 10px;
 }
+
+/* ===========================================================================
+   Beat the Clock native runtime (epic #112)
+
+   The single-session timed-deal game. Reuses the participant palette + the
+   .game-* card/option scaffolding above. The sticky stat bar shows the shared
+   session clock + running ₹ earned; the timer has a calm baseline and a "loud"
+   manipulation variant (H2). Each deal card carries an arm-resolved badge /
+   savings pill (presentation only — the arm never changes value/time).
+   ========================================================================= */
+.btc-session { gap: 14px; }
+
+.btc-statbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--senu-rice);
+  border: 1px solid var(--senu-hairline);
+}
+.btc-timer, .btc-wallet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+}
+.btc-stat-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--senu-ink-muted);
+}
+.btc-stat-value {
+  font-family: var(--senu-font-display);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.05;
+  color: var(--senu-ink);
+}
+.btc-wallet .btc-stat-value { color: var(--senu-payout); }
+/* Calm-vs-loud timer (the H2 lever) — presentation only. */
+.btc-timer.is-warn .btc-stat-value { color: var(--senu-warn); }
+.btc-timer.is-crit .btc-stat-value { color: var(--senu-error); }
+.btc-timer.is-loud {
+  background: var(--senu-error);
+  border-color: var(--senu-error);
+  animation: btc-pulse .7s infinite;
+}
+.btc-timer.is-loud .btc-stat-label { color: #ffe3e3; }
+.btc-timer.is-loud .btc-stat-value { color: #fff; }
+@keyframes btc-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .82; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btc-timer.is-loud { animation: none; }
+}
+
+.btc-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.btc-deal {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--senu-surface);
+  border: 1px solid var(--senu-hairline);
+  border-radius: 14px;
+}
+.btc-deal.is-claimed { opacity: .5; }
+.btc-deal.is-target { border-color: var(--senu-accent); }
+.btc-deal-emoji {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  border-radius: 11px;
+  background: var(--senu-rice-sunk);
+}
+.btc-deal-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.btc-deal-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--senu-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.btc-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--senu-error);
+  padding: 2px 7px;
+  border-radius: var(--senu-r-pill);
+}
+.btc-deal-meta { display: flex; align-items: center; gap: 9px; }
+.btc-deal-value {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--senu-payout);
+}
+.btc-save {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--senu-payout);
+  background: var(--senu-rice);
+  padding: 2px 7px;
+  border-radius: var(--senu-r-pill);
+}
+.btc-deal-time { font-size: 11.5px; color: var(--senu-ink-muted); }
+.btc-claim { flex-shrink: 0; min-height: var(--senu-tap-min); padding: 9px 16px; }
+.btc-claim.is-done { background: var(--senu-payout); }
+.btc-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--senu-accent);
+  transition: width .12s linear;
+}
+.btc-finish { margin-top: 2px; }
