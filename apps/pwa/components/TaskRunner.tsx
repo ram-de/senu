@@ -13,12 +13,30 @@ import type { StringKey } from "../lib/i18n";
  * task loads in a full-screen iframe. Completion is server-verified on return
  * (the S2S HMAC webhook), never page-trusted: closing the overlay or tapping the
  * "finished" CTA only triggers a status poll; the runner can NEVER pay.
+ *
+ * Finish-CTA gating (#103): the "I've finished" CTA is held DE-EMPHASISED + disabled
+ * until the study signals it is genuinely finishable, so a participant can't dead-end
+ * by tapping it after only the persona phase. It un-locks on EITHER signal:
+ *   (a) the task posts `{type:"task_completed"}` (our first-party games do this AFTER
+ *       a server-confirmed submit — never before), OR
+ *   (b) a FALLBACK grace timer elapses, so an unknown/third-party host that never
+ *       posts the message can NEVER soft-lock the button.
+ * This is affordance only: even un-locked, the CTA still merely POLLS — the server
+ * remains the sole payout authority (§8.1). A faked `task_completed` from a hostile
+ * iframe only un-greys a button whose poll then finds no completion.
  */
+
+/** Fallback un-lock when the host never posts `task_completed` and no effort floor
+ *  is known — a sensible minimum a participant couldn't realistically beat anyway.
+ *  Kept short so a fast, legitimately-quick task never feels stuck. */
+const DEFAULT_READY_FALLBACK_MS = 20_000;
+
 export function TaskRunner({
   tr,
   title,
   reward,
   launchUrl,
+  readyAfterMs,
   onClose,
   onFinished,
   onDevComplete,
@@ -27,6 +45,11 @@ export function TaskRunner({
   title: string;
   reward: string;
   launchUrl: string;
+  /** The task's minimum-duration / effort floor in ms — the participant legitimately
+   *  can't finish before it, so it is the natural fallback un-lock for the finish CTA
+   *  when the host never posts `task_completed`. Falls back to a constant when absent
+   *  or non-positive (so the button can never soft-lock). */
+  readyAfterMs?: number;
   onClose: () => void;
   onFinished: () => void;
   /** DEV-ONLY: stand in for the task-host completion webhook (no-DB local path).
@@ -35,6 +58,8 @@ export function TaskRunner({
 }) {
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef(Date.now());
+  // The finish CTA is gated until the study signals it is finishable (#103).
+  const [ready, setReady] = useState(false);
 
   // Calm count-up timer (instant tick, no spring — §5 frequency-gated).
   useEffect(() => {
@@ -46,14 +71,30 @@ export function TaskRunner({
 
   // A first-party task can postMessage `task_completed` back; honor it as a
   // RETURN signal only (it still triggers a server poll, never a payout, §8.1).
+  // It ALSO un-locks the finish CTA (#103) — but the poll is the real gate, so a
+  // forged message just un-greys a button whose poll then resolves nothing.
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       const d = e.data as { type?: string } | undefined;
-      if (d?.type === "task_completed") onFinished();
+      if (d?.type === "task_completed") {
+        setReady(true);
+        onFinished();
+      }
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [onFinished]);
+
+  // FALLBACK un-lock (#103): an unknown host may never post `task_completed`, so
+  // tie the CTA's un-lock to the task's effort floor (you can't finish before it)
+  // — or a sensible constant when none is known. This guarantees the button never
+  // soft-locks. It only enables the CTA; it never auto-finishes (no premature poll).
+  useEffect(() => {
+    const delay =
+      readyAfterMs && readyAfterMs > 0 ? readyAfterMs : DEFAULT_READY_FALLBACK_MS;
+    const id = setTimeout(() => setReady(true), delay);
+    return () => clearTimeout(id);
+  }, [readyAfterMs]);
 
   return (
     <main className="screen runner" data-screen="runner" role="dialog" aria-label={title}>
@@ -111,9 +152,25 @@ export function TaskRunner({
           <span className="amt">{reward}</span>{" "}
           <span className="lab">{tr("runner_reward_reminder")}</span>
         </div>
-        <button className="btn btn-primary" onClick={onFinished}>
+        {/* Finish CTA — gated until the study signals completion (#103). While
+            locked it is disabled + de-emphasised (ghost) with a helper hint, so a
+            participant can't dead-end by tapping it mid-task. Un-locked, it is the
+            primary CTA exactly as before. Either way it only POLLS (§8.1). */}
+        <button
+          className={`btn ${ready ? "btn-primary" : "btn-ghost"}`}
+          onClick={onFinished}
+          disabled={!ready}
+          aria-disabled={!ready}
+          data-testid="runner-done-cta"
+          data-ready={ready ? "true" : "false"}
+        >
           {tr("runner_done_cta")}
         </button>
+        {!ready && (
+          <p className="runner-finish-hint" data-testid="runner-finish-hint">
+            {tr("runner_finish_locked_hint")}
+          </p>
+        )}
         {/* Escape hatch: a task host can block iframe embedding (X-Frame-Options /
             frame-ancestors), which JS can't reliably detect, leaving a blank
             viewport. An always-present "open in a new tab" link is the robust

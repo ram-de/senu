@@ -83,6 +83,12 @@ export function GuessThePriceGame({
         return;
       }
       setPhase("done");
+      // The server CONFIRMED the completion (signed at the submit route). Tell the
+      // Senu runner (our parent frame) so it can un-lock the finish CTA (#103). We
+      // post ONLY now — never before the server confirms — so the button un-greys
+      // exactly on a real completion. The runner still polls (§8.1); this is just
+      // the return signal. No-op when not framed (window === window.parent).
+      notifyParentCompleted();
     } catch {
       setError("network_error");
     } finally {
@@ -129,6 +135,22 @@ export function GuessThePriceGame({
       {phase === "done" && <Done bought={bought} />}
     </main>
   );
+}
+
+/**
+ * Notify the embedding Senu runner that the task is COMPLETE (#103). Called ONLY
+ * after a server-confirmed submit, so the runner un-locks its finish CTA exactly
+ * on a real completion (never prematurely). The runner treats this purely as a
+ * return signal — it still polls the server, which stays the sole payout authority
+ * (§8.1). A no-op when the game isn't framed (window.parent === window).
+ */
+function notifyParentCompleted(): void {
+  if (typeof window === "undefined" || window.parent === window) return;
+  try {
+    window.parent.postMessage({ type: "task_completed" }, "*");
+  } catch {
+    /* cross-origin / blocked — the runner's fallback timer still un-locks it */
+  }
 }
 
 // --- phases -----------------------------------------------------------------

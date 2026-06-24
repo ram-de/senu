@@ -138,3 +138,67 @@ describe("CounterIntuitionBatteryGame — firewall + arm-free N-outcome submit",
     expect(prompt.textContent).toContain(firstLine);
   });
 });
+
+function walkAllItems() {
+  for (let i = 0; i < views.length; i++) {
+    const v = views[i]!;
+    fireEvent.click(screen.getByTestId(`item-${v.id}-${v.choices[0]!.value}`));
+    fireEvent.click(screen.getByTestId(`battery-item-next-${v.id}`));
+  }
+}
+
+describe("CounterIntuitionBatteryGame — posts task_completed to the runner only after a confirmed submit (#103)", () => {
+  it("posts {type:'task_completed'} to window.parent on a CONFIRMED submit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ ok: true, arm: "battery" }), {
+            status: 200,
+          }),
+      ),
+    );
+    const postSpy = vi.fn();
+    const parentSpy = vi
+      .spyOn(window, "parent", "get")
+      .mockReturnValue({ postMessage: postSpy } as unknown as Window);
+
+    renderGame();
+    answerPersonaAndComprehension();
+    walkAllItems();
+    await waitFor(() => expect(screen.getByTestId("battery-done")).toBeTruthy());
+
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    const [msg] = postSpy.mock.calls[0] as [{ type?: string }, string];
+    expect(msg.type).toBe("task_completed");
+
+    parentSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("does NOT post task_completed when the final submit FAILS (no premature un-lock)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ ok: false, reason: "rejected" }), {
+            status: 400,
+          }),
+      ),
+    );
+    const postSpy = vi.fn();
+    const parentSpy = vi
+      .spyOn(window, "parent", "get")
+      .mockReturnValue({ postMessage: postSpy } as unknown as Window);
+
+    renderGame();
+    answerPersonaAndComprehension();
+    walkAllItems();
+    await waitFor(() => expect(screen.getByTestId("battery-error")).toBeTruthy());
+    expect(screen.queryByTestId("battery-done")).toBeNull();
+    expect(postSpy).not.toHaveBeenCalled();
+
+    parentSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});

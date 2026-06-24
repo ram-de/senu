@@ -161,6 +161,10 @@ const en: Dict = {
   runner_progress_saved: "PROGRESS SAVED BY SENU",
   runner_close: "Close task",
   runner_done_cta: "I've finished — check my work",
+  // Shown beneath the de-emphasised finish CTA while it is still locked (the task
+  // hasn't signalled completion yet). Affordance only — the server stays the sole
+  // payout authority (§8.1); this just tells the participant the button isn't dead.
+  runner_finish_locked_hint: "Finish the task above to unlock",
   runner_trouble_loading: "Task not showing? Open it in a new tab ↗",
   // §8.1 honesty note (mock 03 .review): payout starts only AFTER acceptance —
   // the runner never pays, and there is no "right" answer.
@@ -374,6 +378,7 @@ const ta: Dict = {
   runner_progress_saved: "முன்னேற்றம் SENU-வால் சேமிக்கப்பட்டது",
   runner_close: "பணியை மூடு",
   runner_done_cta: "முடித்துவிட்டேன் — என் வேலையைச் சரிபார்",
+  runner_finish_locked_hint: "திறக்க மேலே உள்ள பணியை முடியுங்கள்",
   runner_trouble_loading: "பணி தெரியவில்லையா? புதிய தாவலில் திற ↗",
   runner_quality_note:
     "உங்கள் பதில் முழுமை தரத்திற்காகச் சரிபார்க்கப்படும். ஏற்கப்பட்டால், பணம் உடனடியாகத் தொடங்கும் — சரியான பதில் என்று எதுவும் இல்லை.",

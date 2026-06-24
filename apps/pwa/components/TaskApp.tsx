@@ -248,6 +248,10 @@ export function TaskApp({
         title={mode.started.task.title}
         reward={mode.started.task.rewardFormatted}
         launchUrl={mode.started.launchUrl}
+        // The minimum-duration effort floor is the natural fallback un-lock for the
+        // finish CTA (#103): a participant can't legitimately finish before it, and
+        // it guarantees the CTA never soft-locks even if the task never postMessages.
+        readyAfterMs={mode.started.task.minTimeS * 1000}
         onClose={() => setMode({ kind: "list" })}
         onFinished={() => onReturn(mode.started)}
         onDevComplete={() => onDevComplete(mode.started)}

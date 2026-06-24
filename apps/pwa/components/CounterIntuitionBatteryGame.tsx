@@ -88,6 +88,10 @@ export function CounterIntuitionBatteryGame({
         return;
       }
       setPhase("done");
+      // Server CONFIRMED the completion (signed at the submit route) → tell the
+      // Senu runner so it un-locks the finish CTA (#103). Posted ONLY now, never
+      // before confirmation. The runner still polls (§8.1); this is the return cue.
+      notifyParentCompleted();
     } catch {
       setError("network_error");
     } finally {
@@ -140,6 +144,21 @@ export function CounterIntuitionBatteryGame({
       {phase === "done" && <Done />}
     </main>
   );
+}
+
+/**
+ * Notify the embedding Senu runner the task is COMPLETE (#103). Called ONLY after a
+ * server-confirmed submit, so the runner un-locks its finish CTA exactly on a real
+ * completion (never prematurely). The runner only polls (the server stays the sole
+ * payout authority, §8.1). A no-op when the game isn't framed.
+ */
+function notifyParentCompleted(): void {
+  if (typeof window === "undefined" || window.parent === window) return;
+  try {
+    window.parent.postMessage({ type: "task_completed" }, "*");
+  } catch {
+    /* cross-origin / blocked — the runner's fallback timer still un-locks it */
+  }
 }
 
 // --- phases -----------------------------------------------------------------
