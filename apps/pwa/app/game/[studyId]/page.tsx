@@ -1,0 +1,77 @@
+import { redirect } from "next/navigation";
+import {
+  GUESS_THE_PRICE_PERSONA_ITEMS,
+  GUESS_THE_PRICE_COMPREHENSION,
+  DEFAULT_GUESS_THE_PRICE_PRODUCT,
+} from "@senu/core";
+import {
+  GUESS_THE_PRICE_STUDY_ID,
+  guessThePriceView,
+  isLiveGuessThePriceAttempt,
+  recordGuessThePriceStart,
+} from "../../../lib/stores";
+import { getSession } from "../../../lib/session";
+import { GuessThePriceGame } from "../../../components/GuessThePriceGame";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * /game/[studyId] — the Study-Studio "Guess the Price" native runtime (epic #87,
+ * build 3/5). A SERVER component: it gates on the participant session, resolves
+ * the SERVER-ASSIGNED arm's trial view-model (anchor or not — never the arm name),
+ * and hands the client only the data it needs to render. The arm name itself never
+ * reaches the client; it only appears in the signed completion the submit route
+ * builds. The token enters via the launch URL (`?participant_id=TOKEN`), the same
+ * entry the existing task flow uses.
+ */
+export default async function GamePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ studyId: string }>;
+  searchParams: Promise<{ participant_id?: string }>;
+}) {
+  const session = await getSession();
+  if (!session || session.stage !== "participant" || !session.participantId) {
+    redirect("/");
+  }
+
+  const { studyId } = await params;
+  const { participant_id: token } = await searchParams;
+
+  if (studyId !== GUESS_THE_PRICE_STUDY_ID || !token) {
+    redirect("/");
+  }
+
+  // Gate on a LIVE attempt owned by this participant for this study BEFORE
+  // rendering (codex P2): a stale / used / cross-study launch link must never let
+  // the participant do unrewarded work — the submit route would reject it anyway.
+  // Also redirects when the runtime is unavailable (a DB is attached — the durable
+  // DB-backed launch is PR 5/5; the fixture runtime is no-DB only).
+  if (!isLiveGuessThePriceAttempt(token, session.participantId, studyId)) {
+    redirect("/");
+  }
+
+  // Record the SERVER-SIDE play-start (idempotent — a reload can't reset it). The
+  // submit derives the anti-fast-play duration from this server clock, not from a
+  // client-supplied value (codex P1).
+  recordGuessThePriceStart(token);
+
+  // SERVER-SIDE arm resolution: only the trial view (anchor shown or not) crosses
+  // to the client — never the arm's role/name (the participant can't infer the
+  // manipulation). The submit route re-derives the arm from the token to sign.
+  const view = guessThePriceView(token);
+
+  return (
+    <GuessThePriceGame
+      studyId={studyId}
+      token={token}
+      anchorShown={view.anchorShown}
+      anchorLabel={view.anchorLabel}
+      product={DEFAULT_GUESS_THE_PRICE_PRODUCT}
+      personaItems={[...GUESS_THE_PRICE_PERSONA_ITEMS]}
+      comprehension={GUESS_THE_PRICE_COMPREHENSION}
+    />
+  );
+}
