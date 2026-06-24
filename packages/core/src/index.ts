@@ -30,6 +30,7 @@ export * from "./batteryValidator.js";
 export * from "./beatTheClock.js";
 export * from "./beatTheClockValidator.js";
 export * from "./beatTheClockRuntime.js";
+export * from "./beatTheClockPayout.js";
 export * from "./gameRuntime.js";
 export * from "./batteryRuntime.js";
 export * from "./providers/payout.js";

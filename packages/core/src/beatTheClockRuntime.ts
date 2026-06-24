@@ -398,28 +398,43 @@ export function beatTheClockSessionView(
 export type BeatTheClockPersona = Record<string, string>;
 
 /**
- * Build the Beat-the-Clock BEHAVIOR PAYLOAD — the MINIMAL flat shape the existing
- * completion path carries this ticket. Mirrors `buildGuessThePricePayload`:
+ * Build the Beat-the-Clock BEHAVIOR PAYLOAD — the canonical shape the completion
+ * path carries. Mirrors `buildGuessThePricePayload`:
  *   - `persona.<id>` for each covariate (string allow-listed),
  *   - `converted` (boolean — the primary outcome / conversion),
  *   - `arm` (string — the server-assigned arm name, carried VERBATIM).
  *
- * The rich per-deal behavior (deals claimed, order, timing, ₹ earned) is NOT in
- * this payload — it is captured client-side for #113/#114. `arm` is verbatim so a
- * later export reflects the actual assignment; "which arm is control" is the role
- * name (§11), never inferred (payout firewall).
+ * CHOICE-LINKED PAYOUT (#113): the `claimedDealIds` the participant banked also ride
+ * the payload when supplied, so they are HMAC-signed + checksum-bound (the server
+ * RE-DERIVES ₹ from these ids against the spec — it never trusts a client amount;
+ * see `beatTheClockPayout.ts`). Absent ⇒ the flat path (no choice-linked field).
+ * The full per-deal trace (order, timing) stays client-side for the export envelope
+ * (#114); only the banked ids — the payout's invariant input — are signed here.
+ *
+ * `arm` is verbatim so a later export reflects the actual assignment; "which arm is
+ * control" is the role name (§11), never inferred. The payout is ARM-INVARIANT: the
+ * arm rides the payload for the EXPORT/analysis, NEVER as an input to the ₹.
  */
 export function buildBeatTheClockPayload(input: {
   arm: string;
   persona: BeatTheClockPersona;
   /** The primary outcome: did the participant clear the floor by engaging? */
   converted: boolean;
+  /** The REAL, claimable deal ids the participant banked (choice-linked payout,
+   * #113). Omitted on the flat path. The server re-derives ₹ from these + the spec;
+   * it is NEVER an amount the client controls. */
+  claimedDealIds?: readonly string[];
 }): Record<string, unknown> {
-  return {
+  const payload: Record<string, unknown> = {
     persona: { ...input.persona },
     converted: input.converted,
     arm: input.arm,
   };
+  if (input.claimedDealIds !== undefined) {
+    // Carried in a stable order so the canonical checksum/signature is deterministic.
+    payload.claimedDealIds = [...input.claimedDealIds].sort();
+  }
+  return payload;
 }
 
 // ---------------------------------------------------------------------------
