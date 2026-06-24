@@ -1,5 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { parseStudySpec, type StudySpec } from "@senu/core";
+import {
+  getGameTemplate,
+  parseBatterySpec,
+  parseStudySpec,
+  type BatterySpecTemplate,
+  type BatteryStudySpec,
+  type StudySpec,
+} from "@senu/core";
 import type { SenuDatabase } from "../client.js";
 import { attempts, studies, studySpecs } from "../schema.js";
 
@@ -58,6 +65,17 @@ export interface CurrentStudySpec {
   spec: StudySpec;
 }
 
+/** A study's CURRENT authored BATTERY spec (epic #98), resolved for the battery
+ * runtime. SEPARATE from `CurrentStudySpec` because a battery config validates
+ * through `parseBatterySpec`, not `parseStudySpec` (they are different shapes). */
+export interface CurrentBatterySpec {
+  specId: string;
+  templateId: string;
+  version: number;
+  /** The validated `BatteryStudySpec` the battery runtime renders from. */
+  spec: BatteryStudySpec;
+}
+
 export interface StudySpecRepo {
   /**
    * Launch a study from a SERVER-VALIDATED spec: mint the study row, insert its
@@ -81,6 +99,16 @@ export interface StudySpecRepo {
   getCurrentStudySpec(studyId: string): Promise<CurrentStudySpec | null>;
 
   /**
+   * Resolve a study's CURRENT spec as a BATTERY spec (epic #98), following the same
+   * `studies.current_spec_id` pointer. Returns null when the study is unknown, has
+   * no bound spec, OR its template is not the battery template (so a single-outcome
+   * study never resolves here, and a battery study never reaches `getCurrentStudySpec`
+   * — whose `parseStudySpec` would throw on the battery shape). The stored config is
+   * re-validated through `parseBatterySpec` on read (defense in depth).
+   */
+  getCurrentBatterySpec(studyId: string): Promise<CurrentBatterySpec | null>;
+
+  /**
    * Record the SERVER-side play-start for an attempt (by its one-time token),
    * idempotent FIRST-WRITE-WINS: a reload can't reset the clock to dodge the
    * fast-play floor. Multi-instance safe (a column, not a process-local map).
@@ -98,6 +126,26 @@ export interface StudySpecRepo {
 /** Canonical UUID shape — guards a non-UUID studyId before a uuid-column query. */
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The battery `GameTemplate` id (epic #98). A study whose current spec is this
+ * template resolves via `getCurrentBatterySpec` (battery shape), never the
+ * single-outcome `getCurrentStudySpec`. */
+const BATTERY_TEMPLATE_ID = "counter_intuition_battery.v1";
+
+/** The battery template's envelope, for re-validating a persisted battery spec on
+ * read (codex P2): the curated-item TRUST ROOT check + schema-id match must hold,
+ * not just structural well-formedness — the export/runtime constants are hard-keyed
+ * to the curated items, so a drifted DB row must be rejected, never rendered/signed. */
+function batterySpecTemplate(): BatterySpecTemplate | undefined {
+  const t = getGameTemplate(BATTERY_TEMPLATE_ID);
+  if (!t) return undefined;
+  return {
+    id: t.id,
+    behaviorSchemaId: t.behaviorSchemaId,
+    personaSchemaId: t.personaSchemaId,
+    capabilities: t.capabilities,
+  };
+}
 
 export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
   return {
@@ -179,9 +227,52 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
         .where(eq(studySpecs.id, studyRow.currentSpecId));
       if (!specRow) return null;
 
+      // A battery study must NOT resolve through here — `parseStudySpec` would
+      // throw on the battery config shape. The battery template resolves via
+      // `getCurrentBatterySpec`; return null so the GTP runtime cleanly skips it.
+      if (specRow.templateId === BATTERY_TEMPLATE_ID) return null;
+
       // Re-validate the stored config on read — a tampered/legacy row never
       // reaches the runtime half-valid (throws, like an off-schema input).
       const spec = parseStudySpec(specRow.config);
+      return {
+        specId: specRow.id,
+        templateId: specRow.templateId,
+        version: specRow.version,
+        spec,
+      };
+    },
+
+    async getCurrentBatterySpec(studyId) {
+      if (!UUID_RE.test(studyId)) return null;
+      const [studyRow] = await db
+        .select({ currentSpecId: studies.currentSpecId })
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      if (!studyRow || !studyRow.currentSpecId) return null;
+
+      const [specRow] = await db
+        .select({
+          id: studySpecs.id,
+          templateId: studySpecs.templateId,
+          version: studySpecs.version,
+          config: studySpecs.config,
+        })
+        .from(studySpecs)
+        .where(eq(studySpecs.id, studyRow.currentSpecId));
+      if (!specRow) return null;
+      // Only the battery template resolves here — a single-outcome study's config
+      // is not a battery shape and `parseBatterySpec` would (correctly) reject it.
+      if (specRow.templateId !== BATTERY_TEMPLATE_ID) return null;
+
+      // Re-validate on read AGAINST THE TEMPLATE (codex P2): not just structural
+      // well-formedness but the curated-item TRUST-ROOT + schema-id checks — a
+      // stored row with this template id but drifted item ids/copy/outcome/schemas
+      // would otherwise render + sign while the export/runtime constants (keyed to
+      // the curated items) drop or mislabel outcomes. Throws like an off-schema
+      // input. (The template should always resolve; if it somehow can't, fall back
+      // to the structural check rather than silently skipping validation.)
+      const spec = parseBatterySpec(specRow.config, batterySpecTemplate());
       return {
         specId: specRow.id,
         templateId: specRow.templateId,

@@ -28,6 +28,7 @@ export * from "./gameValidator.js";
 export * from "./battery.js";
 export * from "./batteryValidator.js";
 export * from "./gameRuntime.js";
+export * from "./batteryRuntime.js";
 export * from "./providers/payout.js";
 export * from "./providers/queue.js";
 export * from "./providers/otp.js";

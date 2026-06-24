@@ -1,6 +1,10 @@
 import {
   submitGuessThePrice,
   validateGuessThePricePersona,
+  isBatteryStudy,
+  submitBattery,
+  validateBatteryPersona,
+  type BatteryOutcomeInput,
 } from "../../../../lib/stores";
 import { getSession } from "../../../../lib/session";
 
@@ -52,6 +56,50 @@ export async function POST(
       { ok: false, reason: "missing_token" },
       { status: 400 },
     );
+  }
+
+  // BRANCH on the resolved template (epic #98): a Counter-Intuition Battery study
+  // takes the multi-item submit; otherwise the single-outcome Guess-the-Price path
+  // (byte-identical below). The battery client POSTs NO arms, no signature, no
+  // secret — only persona + comprehensionChoice + per-item outcomes.
+  if (await isBatteryStudy(studyId)) {
+    const persona = validateBatteryPersona(raw.persona);
+    if (!persona) {
+      return Response.json(
+        { ok: false, reason: "invalid_persona" },
+        { status: 400 },
+      );
+    }
+    if (!Array.isArray(raw.outcomes)) {
+      return Response.json(
+        { ok: false, reason: "missing_outcomes" },
+        { status: 400 },
+      );
+    }
+    // Keep only well-shaped {item_id, value} entries; the server validates each
+    // against its server-assigned arm's allow-list inside `submitBattery`.
+    const outcomes: BatteryOutcomeInput[] = raw.outcomes
+      .filter(
+        (o): o is { item_id: string; value: string } =>
+          o !== null &&
+          typeof o === "object" &&
+          typeof (o as { item_id?: unknown }).item_id === "string" &&
+          typeof (o as { value?: unknown }).value === "string",
+      )
+      .map((o) => ({ item_id: o.item_id, value: o.value }));
+    const comprehensionChoice =
+      typeof raw.comprehensionChoice === "string"
+        ? raw.comprehensionChoice
+        : null;
+
+    // NOTE: a client `arm` (top-level or per-item) is DELIBERATELY ignored — each
+    // item's arm is (re)assigned server-side from the token in `submitBattery`.
+    const batteryResult = await submitBattery(
+      { token, persona, comprehensionChoice, outcomes },
+      session.participantId,
+      studyId,
+    );
+    return Response.json(batteryResult.body, { status: batteryResult.status });
   }
 
   // Validate the persona against the template's allow-lists (an off-list value

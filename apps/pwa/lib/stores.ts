@@ -20,6 +20,22 @@ import {
   trialParamsForArm,
   GUESS_THE_PRICE_PERSONA_ALLOW,
   GUESS_THE_PRICE_COMPREHENSION,
+  // Counter-Intuition Battery runtime (epic #98, build B/3) — the MULTI-item path.
+  assignBatteryItemArm,
+  resolveBatteryViews,
+  buildBatteryPayload,
+  buildDefaultBatterySpec,
+  batteryItemOutcome,
+  batteryItemAllowedValues,
+  BATTERY_TOP_LEVEL_ARM,
+  BATTERY_ARM_VALUES,
+  COUNTER_INTUITION_BATTERY_PERSONA_ALLOW,
+  COUNTER_INTUITION_BATTERY_COMPREHENSION,
+  type BatteryArm,
+  type BatteryItemResult,
+  type BatteryItemView,
+  type BatteryPersona,
+  type BatteryStudySpec,
   type StudyArm,
   type StudySpec,
   type GuessThePricePersona,
@@ -83,6 +99,20 @@ import {
 export const GUESS_THE_PRICE_STUDY_ID = "study_guess_the_price";
 
 /**
+ * The Counter-Intuition Battery fixture study id (epic #98, build B/3). The
+ * battery runtime renders this study on the no-DB dev/CI path; PR C wires the
+ * DB-backed studio launch (a real `study_specs`-resolved battery spec keyed by a
+ * UUID). The fixture exists so the multi-item runtime is exercisable now.
+ */
+export const COUNTER_INTUITION_BATTERY_STUDY_ID =
+  "study_counter_intuition_battery";
+
+/** The battery `GameTemplate` id the battery runtime understands. A DB-backed
+ * study is renderable by the battery runtime ONLY when its current spec
+ * instantiates this template. */
+const COUNTER_INTUITION_BATTERY_TEMPLATE_ID = "counter_intuition_battery.v1";
+
+/**
  * The ABSOLUTE launch URL of the native Guess-the-Price runtime. The shared
  * `buildLaunchUrl` (startTask) does `new URL(taskUrl)`, which THROWS on a relative
  * path — so the first-party game's task URL must be absolute. The PWA's public
@@ -92,6 +122,14 @@ export const GUESS_THE_PRICE_STUDY_ID = "study_guess_the_price";
 function guessThePriceTaskUrl(): string {
   const base = process.env.SENU_PWA_BASE_URL ?? "http://localhost:3000";
   return new URL(`/game/${GUESS_THE_PRICE_STUDY_ID}`, base).toString();
+}
+
+/** The ABSOLUTE launch URL of the native Counter-Intuition Battery runtime (the
+ * same `/game/<studyId>` entry the GTP runtime uses — branched server-side by
+ * template). Absolute so the shared `buildLaunchUrl` (`new URL(...)`) can parse it. */
+function counterIntuitionBatteryTaskUrl(): string {
+  const base = process.env.SENU_PWA_BASE_URL ?? "http://localhost:3000";
+  return new URL(`/game/${COUNTER_INTUITION_BATTERY_STUDY_ID}`, base).toString();
 }
 
 /**
@@ -284,6 +322,20 @@ const mem: MemState = (g.__senuMemState ??= {
       pricePaise: 4000n,
       bonusPaise: 1000n,
       minTimeS: 20,
+      targetCompletions: null,
+      lockedAt: null,
+    },
+    {
+      // The Counter-Intuition Battery native runtime (epic #98, build B/3): a
+      // first-party multi-item battery game (6 independent mini-A/Bs). Same
+      // `/game/<studyId>` entry; branched to the battery runtime server-side.
+      id: COUNTER_INTUITION_BATTERY_STUDY_ID,
+      title: "Counter-Intuition Battery",
+      taskUrl: counterIntuitionBatteryTaskUrl(),
+      pricePaise: 4000n,
+      bonusPaise: 1000n,
+      // Six quick choices + a persona block — a slightly higher floor than GTP.
+      minTimeS: 30,
       targetCompletions: null,
       lockedAt: null,
     },
@@ -836,6 +888,26 @@ export function guessThePriceHmacSecret(): string {
   );
 }
 
+/**
+ * The env-var NAME the Counter-Intuition Battery study's HMAC secret is resolved
+ * under (`study.hmacSecretRef`, PR C). The runtime NEVER stores the secret value —
+ * only this REF — and resolves it server-side at sign time. The browser never sees
+ * the ref or the secret. Mirrors `GUESS_THE_PRICE_HMAC_SECRET_REF`.
+ */
+export const COUNTER_INTUITION_BATTERY_HMAC_SECRET_REF =
+  "COUNTER_INTUITION_BATTERY_HMAC";
+
+/** Resolve the battery study's completion-HMAC secret from the env var named by
+ * `COUNTER_INTUITION_BATTERY_HMAC_SECRET_REF`, falling back to a stable per-ref dev
+ * secret so the loop closes locally without a configured secret (sign + verify use
+ * the SAME resolver, so the signature is always valid). SERVER-ONLY. */
+export function counterIntuitionBatteryHmacSecret(): string {
+  return (
+    process.env[COUNTER_INTUITION_BATTERY_HMAC_SECRET_REF] ??
+    `senu-dev-secret::${COUNTER_INTUITION_BATTERY_HMAC_SECRET_REF}`
+  );
+}
+
 /** Defense in depth: the simulator must only ever touch the in-memory store. */
 function assertDevInMemory(): void {
   if (process.env.DATABASE_URL) {
@@ -857,13 +929,28 @@ export function devVerifyDeps(): VerifyCompletionDeps {
       // from the spec's role-named arms (calm/urgent); the legacy demo carries the
       // placeholder A/B set. Only the runner and its signed body share these.
       const isGtp = s.id === GUESS_THE_PRICE_STUDY_ID;
+      const isBattery = s.id === COUNTER_INTUITION_BATTERY_STUDY_ID;
+      // The battery is a MULTI-item study: there is no headline arm, so the
+      // completion is signed under the constant `battery` top-level arm
+      // (`BATTERY_ARM_VALUES`); the per-item arms live in the payload. The battery
+      // resolves its own HMAC secret (never the GTP/Split-the-Loot secret).
+      const armValues = isBattery
+        ? [...BATTERY_ARM_VALUES]
+        : isGtp
+          ? ["calm", "urgent"]
+          : ["A", "B"];
+      const hmacSecret = isBattery
+        ? counterIntuitionBatteryHmacSecret()
+        : isGtp
+          ? guessThePriceHmacSecret()
+          : splitTheLootHmacSecret();
       return {
         id: s.id,
         mode: "experiment",
         armField: "arm",
-        armValues: isGtp ? ["calm", "urgent"] : ["A", "B"],
+        armValues,
         minTimeS: s.minTimeS,
-        hmacSecret: isGtp ? guessThePriceHmacSecret() : splitTheLootHmacSecret(),
+        hmacSecret,
         pricePaise: s.pricePaise,
         bonusPaise: s.bonusPaise,
       };
@@ -1768,6 +1855,404 @@ async function submitGuessThePriceInMemory(
       ok: true,
       arm: verified.normalized.arm,
       bought: sub.bought,
+      amountPaise: Number(result.amountPaise),
+      bonusPaise: Number(result.bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Counter-Intuition Battery native runtime (epic #98, build B/3)
+//
+// The spec-driven battery game's SERVER edge — the MULTI-item sibling of the
+// Guess-the-Price runtime above (which stays byte-identical). The browser plays a
+// persona → comprehension → 6 shuffled items flow, but EVERY trust decision is
+// here, server-side:
+//   • each item's ARM is assigned server-side, seeded by (token, item id), NEVER
+//     read from the client — the same `assignArm` discipline, applied per item;
+//   • the HMAC SECRET is resolved from an env-var NAME and never leaves this
+//     `server-only` module;
+//   • the completion is built into the EXACT canonical body `verifyCompletion`
+//     verifies, signed under the constant `battery` top-level arm, and recorded
+//     through the SAME verify→apply→quality path as GTP and `/api/complete`.
+// The per-item choices ride the export but NEVER change ₹ (flat study price).
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolve the `BatteryStudySpec` the runtime renders for `studyId`. DB path: the
+ * persisted CURRENT battery spec (`study_specs.config` via `studies.current_spec_id`,
+ * validated through `parseBatterySpec`), keyed by the UUID study id — what a PR-C
+ * console launch will write. No-DB dev/CI path: the fixture battery spec, but ONLY
+ * for the fixture slug. Returns null when the study is unknown, has no bound spec,
+ * or its spec is not a battery template — so the runtime never renders a study it
+ * can't drive.
+ */
+export async function resolveBatterySpec(
+  studyId: string,
+): Promise<BatteryStudySpec | null> {
+  const database = db();
+  if (database) {
+    const current = await createStudySpecRepo(database).getCurrentBatterySpec(
+      studyId,
+    );
+    if (!current || current.templateId !== COUNTER_INTUITION_BATTERY_TEMPLATE_ID) {
+      return null;
+    }
+    return current.spec;
+  }
+  // No-DB dev/CI: only the fixture slug renders, from the fixture spec.
+  if (studyId !== COUNTER_INTUITION_BATTERY_STUDY_ID) return null;
+  return buildDefaultBatterySpec();
+}
+
+/** Is `studyId` a battery study renderable by the battery runtime? Used by the
+ * game PAGE to branch: a battery spec → battery runtime; else fall through to the
+ * Guess-the-Price runtime (byte-identical). */
+export async function isBatteryStudy(studyId: string): Promise<boolean> {
+  return (await resolveBatterySpec(studyId)) !== null;
+}
+
+/** The per-item view-models the battery PAGE hands the client: each item's
+ * SERVER-resolved arm copy + choices, in the participant's per-attempt shuffled
+ * order. The arm NAME never crosses to the client; the submit re-derives it. */
+export function batteryViews(
+  spec: BatteryStudySpec,
+  token: string,
+): BatteryItemView[] {
+  return resolveBatteryViews(spec, token);
+}
+
+/** Validate the client-submitted persona against the battery template's
+ * allow-lists. Returns a clean covariate record, or null if any value is
+ * off-list/missing (an invalid persona would be dropped at export anyway). Mirrors
+ * `validateGuessThePricePersona`. */
+export function validateBatteryPersona(raw: unknown): BatteryPersona | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const out: BatteryPersona = {};
+  for (const [id, allow] of Object.entries(
+    COUNTER_INTUITION_BATTERY_PERSONA_ALLOW,
+  )) {
+    const v = obj[id];
+    if (typeof v !== "string" || !allow.includes(v)) return null;
+    out[id] = v;
+  }
+  return out;
+}
+
+/** One client-submitted battery item outcome: the item id + the chosen value. No
+ * arm (the server re-derives it from the token), no signature, no secret. */
+export interface BatteryOutcomeInput {
+  item_id: string;
+  value: string;
+}
+
+/** The client-submitted outcome of one battery play. The client sends NO arms, NO
+ * signature, NO secret — only the persona, the raw comprehension choice (graded
+ * server-side), and the per-item chosen values. */
+export interface BatterySubmission {
+  token: string;
+  persona: BatteryPersona;
+  comprehensionChoice: string | null;
+  outcomes: BatteryOutcomeInput[];
+}
+
+/**
+ * Build the signed battery completion body. For EACH spec item the arm is
+ * (re)assigned SERVER-SIDE from (token, item id) — any arm the client might send is
+ * ignored. The submitted value is validated against THAT arm's allow-list; an
+ * off-list / missing value is rejected (null return) so a direct POST can't record
+ * an off-menu outcome. The per-item boolean outcome is derived server-side
+ * (`batteryItemOutcome`). The completion is signed under the constant `battery`
+ * top-level arm; the per-item arms live in the payload. Returns null on any invalid
+ * item outcome (the route maps that to a 400).
+ */
+function buildBatteryCompletion(
+  spec: BatteryStudySpec,
+  attemptId: string,
+  sub: BatterySubmission,
+  durationS: number,
+  secret: string,
+):
+  | { body: ReturnType<typeof buildCompletionBody>; signature: string }
+  | { error: "invalid_outcomes" } {
+  // Index the submitted outcomes by item id (last value wins; a missing item is
+  // caught below). The client cannot add items the spec doesn't declare.
+  const submitted = new Map<string, string>();
+  for (const o of sub.outcomes) {
+    if (o && typeof o.item_id === "string" && typeof o.value === "string") {
+      submitted.set(o.item_id, o.value);
+    }
+  }
+
+  const controlWeight = spec.randomization.allocation[0] ?? 0.5;
+  const results: BatteryItemResult[] = [];
+  for (const item of spec.items) {
+    const arm: BatteryArm = assignBatteryItemArm(
+      sub.token,
+      item.id,
+      controlWeight,
+    );
+    const value = submitted.get(item.id);
+    // Each declared item must carry a value that is on THAT arm's allow-list.
+    if (
+      value === undefined ||
+      !batteryItemAllowedValues(item, arm).includes(value)
+    ) {
+      return { error: "invalid_outcomes" };
+    }
+    results.push({ id: item.id, arm, outcome: batteryItemOutcome(item.id, value) });
+  }
+
+  const payload = buildBatteryPayload({ persona: sub.persona, items: results });
+  // ATTENTION graded SERVER-SIDE (the correct answer lives here; the client's raw
+  // choice is checked against it — a direct POST can't assert its own pass).
+  const attention =
+    sub.comprehensionChoice === COUNTER_INTUITION_BATTERY_COMPREHENSION.correctValue;
+  const body = buildCompletionBody({
+    attemptId,
+    token: sub.token,
+    // The constant top-level arm — `verifyCompletion`'s experiment arm check passes
+    // because the battery study declares `armValues: ["battery"]`.
+    arm: BATTERY_TOP_LEVEL_ARM,
+    payload,
+    payloadChecksum: checksumPayload(payload),
+    attention,
+    durationS,
+    nonce: randomUUID(),
+  });
+  return { body, signature: signPayload(secret, body) };
+}
+
+/**
+ * Record a battery completion through the REAL verify→apply→quality authority —
+ * the SAME path GTP and `/api/complete` use. DB-backed (PR C: a `study_specs`-
+ * resolved battery spec, durable play-start, the real DB authority) or no-DB
+ * fixture (dev/CI). Common to both: find the CALLER's own live attempt, scope it to
+ * the URL `studyId`, build + SIGN the canonical completion server-side (per-item
+ * arms re-assigned from the token; attention graded server-side; duration the
+ * SERVER clock). The per-item choices never change the flat payout.
+ */
+export async function submitBattery(
+  sub: BatterySubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const database = db();
+  if (database) {
+    return submitBatteryWithDb(database, sub, participantId, studyId);
+  }
+  return submitBatteryInMemory(sub, participantId, studyId);
+}
+
+/** DB-backed battery submit (PR C path): real `study_specs` battery spec, durable
+ * play-start, the real verify→apply→quality DB authority. Mirrors
+ * `submitGuessThePriceWithDb`. */
+async function submitBatteryWithDb(
+  database: NonNullable<ReturnType<typeof db>>,
+  sub: BatterySubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const spec = await resolveBatterySpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
+  }
+
+  // PRODUCTION: a missing HMAC ref is a HARD FAILURE (real payout path); the dev
+  // fallback keeps the no-secret local loop runnable when NODE_ENV !== production.
+  // Sign + verify use the SAME resolver so the signature is always valid.
+  const resolveSecret = (ref: string): string => {
+    const v = process.env[ref];
+    if (v) return v;
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        `${ref} must be set in production (no insecure HMAC fallback on the payout path)`,
+      );
+    }
+    return `senu-dev-secret::${ref}`;
+  };
+  const verify = createVerifyDeps(database, resolveSecret);
+
+  const attempt = await verify.getAttemptByToken(sub.token);
+  if (
+    !attempt ||
+    attempt.participantId !== participantId ||
+    attempt.status !== "issued" ||
+    isExpired(attempt.expiresAt, new Date())
+  ) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+
+  const study = await verify.getStudyById(attempt.studyId);
+  if (!study) {
+    return { status: 404, body: { ok: false, reason: "study_not_found" } };
+  }
+
+  const durationS = await guessThePriceServerDurationS(sub.token);
+  const built = buildBatteryCompletion(
+    spec,
+    attempt.id,
+    sub,
+    durationS,
+    study.hmacSecret,
+  );
+  if ("error" in built) {
+    return { status: 400, body: { ok: false, reason: built.error } };
+  }
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(built.body), signature: built.signature },
+    verify,
+  );
+  if (!verified.ok) {
+    if (verified.flag) {
+      await createCompletionRepo(database).flagFraud(
+        verified.flag.attemptId,
+        verified.flag.kind,
+      );
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  const apply: ApplyCompletionDeps = {
+    completion: createCompletionRepo(database),
+    queue: new InMemoryQueue(),
+  };
+  const accounts: LedgerAccountIds = {
+    cost: requireDevEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
+    payout: requireDevEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
+  };
+  const basePaise =
+    verified.normalized.basePaise ??
+    BigInt(process.env.SENU_COMPLETION_PRICE_PAISE ?? "0");
+  const bonusPaise =
+    verified.normalized.bonusPaise ??
+    BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0");
+
+  const result = await applyCompletion(
+    {
+      normalized: verified.normalized,
+      basePaise,
+      bonusPaise,
+      bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
+      accounts,
+    },
+    apply,
+  );
+  if (result.duplicate) {
+    return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      {
+        quality: createQualityStore(database),
+        getStudyResponseTimeStats: (sid: string) =>
+          verify.getStudyResponseTimeStats(sid),
+        now: () => new Date(),
+      },
+    );
+  } catch (err) {
+    console.error("[game/submit:battery:db] quality emission failed (ignored):", err);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      arm: verified.normalized.arm,
+      itemCount: spec.items.length,
+      amountPaise: Number(basePaise),
+      bonusPaise: Number(bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
+}
+
+/** No-DB fixture battery submit (dev/CI): the in-memory simulator path. Mirrors
+ * `submitGuessThePriceInMemory`. */
+async function submitBatteryInMemory(
+  sub: BatterySubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const spec = await resolveBatterySpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
+  }
+
+  const attempt = devFindLiveAttempt(sub.token, participantId);
+  if (!attempt) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+  const durationS = await guessThePriceServerDurationS(sub.token);
+  const built = buildBatteryCompletion(
+    spec,
+    attempt.id,
+    sub,
+    durationS,
+    counterIntuitionBatteryHmacSecret(),
+  );
+  if ("error" in built) {
+    return { status: 400, body: { ok: false, reason: built.error } };
+  }
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(built.body), signature: built.signature },
+    devVerifyDeps(),
+  );
+  if (!verified.ok) {
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  let result;
+  try {
+    result = devRecordSimulatedCompletion(verified.normalized, {
+      bonusReleased: shouldAutoReleaseBonus(verified.normalized),
+    });
+  } catch (e) {
+    if (e instanceof DuplicateSimulatedCompletionError) {
+      return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+    }
+    throw e;
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      { ...devQualityDeps(), now: () => new Date() },
+    );
+  } catch (err) {
+    console.error("[game/submit:battery] quality emission failed (ignored):", err);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      arm: verified.normalized.arm,
+      itemCount: spec.items.length,
       amountPaise: Number(result.amountPaise),
       bonusPaise: Number(result.bonusPaise),
       bonusReleased: result.bonusReleased,

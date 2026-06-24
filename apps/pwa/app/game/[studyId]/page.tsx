@@ -3,15 +3,20 @@ import {
   GUESS_THE_PRICE_PERSONA_ITEMS,
   GUESS_THE_PRICE_COMPREHENSION,
   DEFAULT_GUESS_THE_PRICE_PRODUCT,
+  COUNTER_INTUITION_BATTERY_PERSONA_ITEMS,
+  COUNTER_INTUITION_BATTERY_COMPREHENSION,
 } from "@senu/core";
 import {
   guessThePriceView,
   isLiveGuessThePriceAttempt,
   recordGuessThePriceStart,
   resolveGuessThePriceSpec,
+  resolveBatterySpec,
+  batteryViews,
 } from "../../../lib/stores";
 import { getSession } from "../../../lib/session";
 import { GuessThePriceGame } from "../../../components/GuessThePriceGame";
+import { CounterIntuitionBatteryGame } from "../../../components/CounterIntuitionBatteryGame";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +47,36 @@ export default async function GamePage({
 
   if (!token) {
     redirect("/");
+  }
+
+  // BRANCH on the resolved template (epic #98): a Counter-Intuition Battery spec →
+  // the multi-item battery runtime; otherwise fall through to the byte-identical
+  // Guess-the-Price runtime. The battery resolver returns null for any non-battery
+  // study, so this never affects the single-outcome path.
+  const batterySpec = await resolveBatterySpec(studyId);
+  if (batterySpec) {
+    // Same LIVE-attempt gate (study-agnostic — token + participant + study scope)
+    // and the same SERVER-SIDE play-start clock the GTP runtime uses.
+    if (
+      !(await isLiveGuessThePriceAttempt(token, session.participantId, studyId))
+    ) {
+      redirect("/");
+    }
+    await recordGuessThePriceStart(token);
+
+    // SERVER-SIDE per-item arm resolution + per-participant shuffle: each item's
+    // resolved arm copy + choices cross to the client — never the arm name. The
+    // submit route re-derives each arm from the same (token, item id) to sign.
+    const items = batteryViews(batterySpec, token);
+    return (
+      <CounterIntuitionBatteryGame
+        studyId={studyId}
+        token={token}
+        items={items}
+        personaItems={[...COUNTER_INTUITION_BATTERY_PERSONA_ITEMS]}
+        comprehension={COUNTER_INTUITION_BATTERY_COMPREHENSION}
+      />
+    );
   }
 
   // Resolve the study's spec (build 5/5): the persisted `study_specs` spec keyed by
