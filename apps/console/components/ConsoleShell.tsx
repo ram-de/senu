@@ -15,6 +15,10 @@ interface NavItem {
 
 const NAV: { group: string; items: NavItem[] }[] = [
   {
+    group: "Build",
+    items: [{ href: "/studio", label: "Study Studio" }],
+  },
+  {
     group: "Monitor",
     items: [
       { href: "/", label: "Overview" },
