@@ -7,6 +7,7 @@ import {
   APP_SETTINGS_ID,
   admissionStatusEnum,
   appSettings,
+  attempts,
   attemptStatusEnum,
   bonusReviewActionEnum,
   bonusReviews,
@@ -27,6 +28,7 @@ import {
   qualityObservations,
   studies,
   studyModeEnum,
+  studySpecs,
   studyTargetingSpecs,
 } from "../src/schema.js";
 import { DEMO_BONUS_PAISE, LEDGER_ACCOUNT_SEEDS } from "../src/seed.js";
@@ -637,5 +639,68 @@ describe("db schema quality erasure + idempotency (issue #46, epic #48)", () => 
       "participant_quality_profiles",
       "quality_observations",
     ]);
+  });
+});
+
+// Study Studio (epic #87, build 5/5): the persisted StudySpec table, the
+// studies→spec pointer, and the durable play-start column — migration 0015.
+describe("db schema Study Studio (build 5/5, migration 0015)", () => {
+  const specCols = getTableColumns(studySpecs);
+  const studyCols = getTableColumns(studies);
+  const attemptCols = getTableColumns(attempts);
+
+  it("study_specs carries id/study_id/template_id/version/config(jsonb)/created_at", () => {
+    expect(specCols.id.name).toBe("id");
+    expect(specCols.studyId.name).toBe("study_id");
+    expect(specCols.studyId.notNull).toBe(true);
+    expect(specCols.templateId.name).toBe("template_id");
+    expect(specCols.templateId.notNull).toBe(true);
+    expect(specCols.version.name).toBe("version");
+    expect(specCols.version.notNull).toBe(true);
+    expect(specCols.config.name).toBe("config");
+    expect(specCols.config.notNull).toBe(true);
+    expect(specCols.config.dataType).toBe("json"); // jsonb
+    expect(specCols.createdAt.name).toBe("created_at");
+  });
+
+  it("studies gains study_template_id + current_spec_id (both nullable — legacy-safe)", () => {
+    expect(studyCols.studyTemplateId.name).toBe("study_template_id");
+    expect(studyCols.studyTemplateId.notNull).toBe(false);
+    expect(studyCols.currentSpecId.name).toBe("current_spec_id");
+    expect(studyCols.currentSpecId.notNull).toBe(false);
+  });
+
+  it("attempts gains a nullable play_started_at (durable server play-start, #90)", () => {
+    expect(attemptCols.playStartedAt.name).toBe("play_started_at");
+    expect(attemptCols.playStartedAt.notNull).toBe(false);
+  });
+
+  it("migration 0015 creates study_specs, the two FKs, the columns, and is additive", () => {
+    const sql = readFileSync(
+      join(migrationDir, "0015_abandoned_nico_minoru.sql"),
+      "utf8",
+    );
+    expect(sql).toContain('CREATE TABLE "study_specs"');
+    expect(sql).toContain(
+      'ALTER TABLE "attempts" ADD COLUMN "play_started_at" timestamp with time zone',
+    );
+    expect(sql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "study_template_id" text',
+    );
+    expect(sql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "current_spec_id" uuid',
+    );
+    // The circular FK pair: study_specs.study_id → studies, studies.current_spec_id → study_specs.
+    expect(sql).toContain(
+      'ADD CONSTRAINT "study_specs_study_id_studies_id_fk"',
+    );
+    expect(sql).toContain(
+      'ADD CONSTRAINT "studies_current_spec_id_study_specs_id_fk"',
+    );
+    expect(sql).toContain(
+      'CREATE UNIQUE INDEX "study_specs_study_version_idx"',
+    );
+    // ADDITIVE only — no DROP / no NOT NULL backfill on an existing table.
+    expect(sql).not.toMatch(/DROP\s+(TABLE|COLUMN)/i);
   });
 });

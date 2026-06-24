@@ -5,10 +5,10 @@ import {
   DEFAULT_GUESS_THE_PRICE_PRODUCT,
 } from "@senu/core";
 import {
-  GUESS_THE_PRICE_STUDY_ID,
   guessThePriceView,
   isLiveGuessThePriceAttempt,
   recordGuessThePriceStart,
+  resolveGuessThePriceSpec,
 } from "../../../lib/stores";
 import { getSession } from "../../../lib/session";
 import { GuessThePriceGame } from "../../../components/GuessThePriceGame";
@@ -40,28 +40,35 @@ export default async function GamePage({
   const { studyId } = await params;
   const { participant_id: token } = await searchParams;
 
-  if (studyId !== GUESS_THE_PRICE_STUDY_ID || !token) {
+  if (!token) {
+    redirect("/");
+  }
+
+  // Resolve the study's spec (build 5/5): the persisted `study_specs` spec keyed by
+  // the UUID study id (DB) or the fixture spec for the fixture slug (no-DB). Null =
+  // unknown study, no bound spec, or not a Guess-the-Price template — redirect.
+  const spec = await resolveGuessThePriceSpec(studyId);
+  if (!spec) {
     redirect("/");
   }
 
   // Gate on a LIVE attempt owned by this participant for this study BEFORE
   // rendering (codex P2): a stale / used / cross-study launch link must never let
   // the participant do unrewarded work — the submit route would reject it anyway.
-  // Also redirects when the runtime is unavailable (a DB is attached — the durable
-  // DB-backed launch is PR 5/5; the fixture runtime is no-DB only).
-  if (!isLiveGuessThePriceAttempt(token, session.participantId, studyId)) {
+  if (!(await isLiveGuessThePriceAttempt(token, session.participantId, studyId))) {
     redirect("/");
   }
 
   // Record the SERVER-SIDE play-start (idempotent — a reload can't reset it). The
   // submit derives the anti-fast-play duration from this server clock, not from a
-  // client-supplied value (codex P1).
-  recordGuessThePriceStart(token);
+  // client-supplied value (codex P1). DB-backed studies persist it to the durable
+  // `attempts.play_started_at` column (multi-instance safe).
+  await recordGuessThePriceStart(token);
 
-  // SERVER-SIDE arm resolution: only the trial view (anchor shown or not) crosses
-  // to the client — never the arm's role/name (the participant can't infer the
-  // manipulation). The submit route re-derives the arm from the token to sign.
-  const view = guessThePriceView(token);
+  // SERVER-SIDE arm resolution from the study's spec: only the trial view (anchor
+  // shown or not) crosses to the client — never the arm's role/name (the participant
+  // can't infer the manipulation). The submit route re-derives the arm to sign.
+  const view = guessThePriceView(spec, token);
 
   return (
     <GuessThePriceGame

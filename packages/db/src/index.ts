@@ -24,6 +24,13 @@ export {
   type PanelExportRepo,
 } from "./repos/panelExportRepo.js";
 export {
+  createStudySpecRepo,
+  type StudySpecRepo,
+  type LaunchStudyInput,
+  type LaunchStudySpecResult,
+  type CurrentStudySpec,
+} from "./repos/studySpecRepo.js";
+export {
   createNotificationStore,
   getStudyTitle,
 } from "./repos/notificationStore.js";

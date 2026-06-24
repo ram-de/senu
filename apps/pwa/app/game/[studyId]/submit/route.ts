@@ -1,7 +1,6 @@
 import {
   submitGuessThePrice,
   validateGuessThePricePersona,
-  GUESS_THE_PRICE_STUDY_ID,
 } from "../../../../lib/stores";
 import { getSession } from "../../../../lib/session";
 
@@ -36,14 +35,9 @@ export async function POST(
   }
 
   const { studyId } = await ctx.params;
-  if (studyId !== GUESS_THE_PRICE_STUDY_ID) {
-    // Phase 1: one Study-Studio runtime (the fixture spec). PR 5/5 generalises
-    // this to a study_specs lookup keyed by studyId.
-    return Response.json(
-      { ok: false, reason: "unknown_study" },
-      { status: 404 },
-    );
-  }
+  // The study is resolved + validated as a Guess-the-Price study inside
+  // `submitGuessThePrice` (build 5/5: a `study_specs` lookup keyed by the UUID
+  // study id, or the fixture slug no-DB). An unknown / non-GTP study → 404 there.
 
   let raw: Record<string, unknown>;
   try {

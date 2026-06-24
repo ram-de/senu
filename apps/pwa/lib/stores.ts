@@ -21,6 +21,7 @@ import {
   GUESS_THE_PRICE_PERSONA_ALLOW,
   GUESS_THE_PRICE_COMPREHENSION,
   type StudyArm,
+  type StudySpec,
   type GuessThePricePersona,
   type TrialParams,
   type AdmissionConfig,
@@ -69,6 +70,7 @@ import {
   createOtpStore,
   createProfileStore,
   createQualityStore,
+  createStudySpecRepo,
   createTaskStore,
   createVerifyDeps,
 } from "@senu/db";
@@ -1308,21 +1310,52 @@ function requireDevEnv(name: string): string {
 // (the study's flat price); "which arm is control" is declared Sidira-side.
 // ---------------------------------------------------------------------------
 
-/** The spec the runtime renders from. PR 5/5 replaces this fixture with a real
- * `study_specs`-table lookup; for now the default builder exercises the runtime
- * end-to-end against a template-valid spec. */
-function guessThePriceSpec() {
+/** The GameTemplate id the native runtime understands (Guess the Price). A
+ * DB-backed study is renderable by this runtime ONLY when its current spec
+ * instantiates this template. */
+const GUESS_THE_PRICE_TEMPLATE_ID = "guess_the_price.v1";
+
+/**
+ * Resolve the `StudySpec` the runtime renders for `studyId` (build 5/5). DB path:
+ * the persisted CURRENT spec (`study_specs.config` via `studies.current_spec_id`),
+ * keyed by the UUID study id — the durable, multi-instance source of truth a
+ * console launch wrote. No-DB dev/CI path: the fixture spec, but ONLY for the
+ * fixture slug `GUESS_THE_PRICE_STUDY_ID`. Returns null when the study is unknown,
+ * has no bound spec, or its spec is not a Guess-the-Price template (so the runtime
+ * never renders a study it can't drive). REPLACES the PR3 hard-coded fixture: a
+ * real launched study is now resolvable; the fixture stays the no-DB dev path.
+ */
+export async function resolveGuessThePriceSpec(
+  studyId: string,
+): Promise<StudySpec | null> {
+  const database = db();
+  if (database) {
+    const current = await createStudySpecRepo(database).getCurrentStudySpec(
+      studyId,
+    );
+    if (!current || current.templateId !== GUESS_THE_PRICE_TEMPLATE_ID) {
+      return null;
+    }
+    return current.spec;
+  }
+  // No-DB dev/CI: only the fixture slug renders, from the fixture spec.
+  if (studyId !== GUESS_THE_PRICE_STUDY_ID) return null;
   return buildDefaultGuessThePriceSpec();
 }
 
-/** Assign THIS attempt's arm server-side, deterministically seeded by the token —
- * the same value used to render the trial and to sign the completion. The token is
- * server-known, so the browser can never influence the assignment. */
-export function resolveGuessThePriceArm(token: string): {
+/** Assign THIS attempt's arm server-side from the study's spec, deterministically
+ * seeded by the token — the same value used to render the trial and to sign the
+ * completion. The token is server-known, so the browser can never influence the
+ * assignment. The spec is resolved by the caller (DB or fixture); the arm always
+ * comes from the SAME spec the study launched under. */
+export function resolveGuessThePriceArm(
+  spec: StudySpec,
+  token: string,
+): {
   arm: StudyArm;
   trial: TrialParams;
 } {
-  const arm = assignArm(guessThePriceSpec(), token);
+  const arm = assignArm(spec, token);
   return { arm, trial: trialParamsForArm(arm) };
 }
 
@@ -1335,23 +1368,20 @@ export interface GuessThePriceView {
   anchorLabel: string | null;
 }
 
-export function guessThePriceView(token: string): GuessThePriceView {
-  const { trial } = resolveGuessThePriceArm(token);
+export function guessThePriceView(spec: StudySpec, token: string): GuessThePriceView {
+  const { trial } = resolveGuessThePriceArm(spec, token);
   return { anchorShown: trial.anchorShown, anchorLabel: trial.anchorLabel };
 }
 
 /**
- * SCOPE OF THIS PR (3/5): the native Guess-the-Price runtime is wired against the
- * in-memory FIXTURE study (`GUESS_THE_PRICE_STUDY_ID`). Durable, DB-backed launch
- * — real `study_specs`-table specs, UUID study ids, and a persisted play-start
- * timestamp that survives multi-instance / restarts — is explicitly PR 5/5's
- * scope. We deliberately do NOT present a half-working DB path here (a UUID study
- * id would never match the fixture slug, and a process-local play-start map would
- * randomly fail `too_fast` across instances — codex). So when a DATABASE_URL is
- * attached, the runtime reports `unavailable` rather than pretending to work.
+ * The native Guess-the-Price runtime is now available BOTH no-DB (the fixture
+ * slug + spec) AND DB-backed (build 5/5: a real `study_specs`-resolved spec, UUID
+ * study id, and a durable `attempts.play_started_at` clock that survives across
+ * instances/restarts). The PR3 `runtime_unavailable` DB gate is discharged. A
+ * specific study is renderable only if `resolveGuessThePriceSpec` resolves it.
  */
 export function guessThePriceRuntimeAvailable(): boolean {
-  return !db();
+  return true;
 }
 
 /**
@@ -1360,12 +1390,26 @@ export function guessThePriceRuntimeAvailable(): boolean {
  * rendering, so a stale / used / cross-study launch link never lets a participant
  * do unrewarded work (codex P2). In-memory fixture path only (PR 3/5 scope).
  */
-export function isLiveGuessThePriceAttempt(
+export async function isLiveGuessThePriceAttempt(
   token: string,
   participantId: string,
   studyId: string,
-): boolean {
-  if (!guessThePriceRuntimeAvailable()) return false;
+): Promise<boolean> {
+  const database = db();
+  if (database) {
+    // DB path (build 5/5): the attempt row is the authority. Live = issued,
+    // unexpired, owned by this participant, scoped to this study.
+    const verify = createVerifyDeps(database, (ref) => ref);
+    const attempt = await verify.getAttemptByToken(token);
+    return (
+      !!attempt &&
+      attempt.participantId === participantId &&
+      attempt.studyId === studyId &&
+      attempt.status === "issued" &&
+      !isExpired(attempt.expiresAt, new Date())
+    );
+  }
+  // No-DB dev/CI fixture path.
   const attempt = devFindLiveAttempt(token, participantId);
   return !!attempt && attempt.studyId === studyId;
 }
@@ -1388,28 +1432,50 @@ export function validateGuessThePricePersona(
 }
 
 /**
- * Server-recorded play-START timestamps, keyed by attempt token. The game PAGE
- * records the start when it loads (server-side); the SUBMIT derives the duration
- * from it — so the anti-fast-play floor is bounded by a SERVER clock, not a
- * client-supplied `durationS` a direct POST could inflate (codex P1). In-memory
- * for the no-DB path (process-wide singleton); PR 5/5 moves this to a column on
- * the attempt row so it survives across server instances.
+ * Server-recorded play-START, keyed by attempt token. The game PAGE records the
+ * start when it loads (server-side); the SUBMIT derives the duration from it — so
+ * the anti-fast-play floor is bounded by a SERVER clock, not a client-supplied
+ * `durationS` a direct POST could inflate (codex P1).
+ *
+ * DB path (build 5/5, discharges the #90 deferral): the start is the
+ * `attempts.play_started_at` COLUMN — a single row, durable across server
+ * instances and restarts. The PR3 process-local `globalThis` map randomly
+ * mis-measured duration across instances (a play started on instance A then
+ * submitted on instance B saw no start → `too_fast`). The column is the fix. The
+ * in-memory map is kept ONLY for the no-DB dev/CI path.
  */
 const gStarts = globalThis as { __senuGtpStarts?: Map<string, number> };
 function gtpStarts(): Map<string, number> {
   return (gStarts.__senuGtpStarts ??= new Map());
 }
 
-/** Record the server-side play-start for a token (idempotent: first write wins,
- * so a reload can't reset the clock to dodge the fast-play floor). */
-export function recordGuessThePriceStart(token: string, now: number = Date.now()): void {
+/** Record the server-side play-start for a token (idempotent: FIRST WRITE WINS,
+ * so a reload can't reset the clock to dodge the fast-play floor). DB path writes
+ * the durable `attempts.play_started_at` column atomically; no-DB writes the map. */
+export async function recordGuessThePriceStart(
+  token: string,
+  now: number = Date.now(),
+): Promise<void> {
+  const database = db();
+  if (database) {
+    await createStudySpecRepo(database).recordPlayStart(token, new Date(now));
+    return;
+  }
   const starts = gtpStarts();
   if (!starts.has(token)) starts.set(token, now);
 }
 
 /** The SERVER-measured elapsed seconds since play-start, or 0 if no start was
- * recorded (a direct POST that never loaded the page → 0 → rejected `too_fast`). */
-function guessThePriceServerDurationS(token: string, now: number = Date.now()): number {
+ * recorded (a direct POST that never loaded the page → 0 → rejected `too_fast`).
+ * DB path reads the durable `attempts.play_started_at` column; no-DB reads the map. */
+async function guessThePriceServerDurationS(
+  token: string,
+  now: number = Date.now(),
+): Promise<number> {
+  const database = db();
+  if (database) {
+    return createStudySpecRepo(database).serverPlayDurationS(token, new Date(now));
+  }
   const start = gtpStarts().get(token);
   if (start === undefined) return 0;
   return Math.max(0, Math.floor((now - start) / 1000));
@@ -1427,15 +1493,18 @@ export interface GuessThePriceSubmission {
 }
 
 /** Build the signed completion body for a Guess-the-Price submission. The arm is
- * (re)assigned SERVER-SIDE here from the token — any arm the client might send is
- * ignored. The secret is resolved server-side; the returned body + signature are
- * exactly what `verifyCompletion` expects. */
+ * (re)assigned SERVER-SIDE here from the study's spec + token — any arm the client
+ * might send is ignored. The secret is resolved server-side; the returned body +
+ * signature are exactly what `verifyCompletion` expects. The caller supplies the
+ * SERVER-measured `durationS` (from the durable play-start) so this stays pure. */
 function buildGuessThePriceCompletion(
+  spec: StudySpec,
   attemptId: string,
   sub: GuessThePriceSubmission,
+  durationS: number,
   secret: string,
 ): { body: ReturnType<typeof buildCompletionBody>; signature: string } {
-  const { arm } = resolveGuessThePriceArm(sub.token);
+  const { arm } = resolveGuessThePriceArm(spec, sub.token);
   const payload = buildGuessThePricePayload({
     arm: arm.name,
     persona: sub.persona,
@@ -1449,7 +1518,6 @@ function buildGuessThePriceCompletion(
   // DURATION is SERVER-measured from the recorded play-start (codex P1) — never a
   // client-supplied value. A direct POST that never loaded the page has no start →
   // 0s → rejected by the `too_fast` HARD gate. Slowness is never penalised.
-  const durationS = guessThePriceServerDurationS(sub.token);
   const body = buildCompletionBody({
     attemptId,
     token: sub.token,
@@ -1465,41 +1533,197 @@ function buildGuessThePriceCompletion(
 
 /**
  * Record a Guess-the-Price completion through the REAL verify→apply→quality
- * authority — the SAME path the console `/api/complete` webhook uses, against the
- * in-memory FIXTURE store (PR 3/5 scope). It (1) finds the CALLER's own live
- * attempt, (2) scopes it to the URL `studyId` (no cross-study pay — codex), (3)
- * builds + SIGNS the canonical completion server-side (the arm is re-assigned from
- * the token; attention is graded server-side; duration is the server clock), then
- * (4) runs `verifyCompletion` + records it. The buy/keep choice never changes the
- * flat payout. The DB-backed launch (UUID studies, durable play-start) is PR 5/5.
+ * authority — the SAME path the console `/api/complete` webhook uses. Two paths:
+ *
+ *  • DB-backed (build 5/5): the study + spec are resolved from Postgres
+ *    (`study_specs` via `studies.current_spec_id`), the arm is assigned from the
+ *    PERSISTED spec, the duration is read from the durable `attempts.play_started_at`
+ *    column, and the completion is verified + applied through the real
+ *    `verifyCompletion → applyCompletion → quality` DB authority (env ledger
+ *    accounts + per-study price — identical to `/api/complete` and `devCompleteWithDb`).
+ *  • No-DB fixture (dev/CI): the same flow against the in-memory simulator + fixture spec.
+ *
+ * Common to both: (1) find the CALLER's own live attempt, (2) scope it to the URL
+ * `studyId` (no cross-study pay — codex), (3) build + SIGN the canonical completion
+ * server-side (arm re-assigned from the spec; attention graded server-side;
+ * duration the SERVER clock). The buy/keep choice never changes the flat payout.
  */
 export async function submitGuessThePrice(
   sub: GuessThePriceSubmission,
   participantId: string,
   studyId: string,
 ): Promise<DevCompleteResult> {
-  // PR 3/5 wires the in-memory fixture only. With a DB attached the fixture study
-  // doesn't exist (its id is a slug, not a UUID) and the play-start map isn't
-  // durable across instances — so rather than ship a subtly-broken DB path, report
-  // unavailable. PR 5/5 adds the durable, study_specs-backed implementation.
-  if (!guessThePriceRuntimeAvailable()) {
-    return { status: 503, body: { ok: false, reason: "runtime_unavailable" } };
+  const database = db();
+  if (database) {
+    return submitGuessThePriceWithDb(database, sub, participantId, studyId);
+  }
+  return submitGuessThePriceInMemory(sub, participantId, studyId);
+}
+
+/** DB-backed GTP submit (build 5/5): real `study_specs` spec, durable play-start,
+ * the real verify→apply→quality DB authority. Mirrors `devCompleteWithDb`'s wiring
+ * but with the REAL game completion (persona, bought, server-graded attention). */
+async function submitGuessThePriceWithDb(
+  database: NonNullable<ReturnType<typeof db>>,
+  sub: GuessThePriceSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  // Resolve the persisted spec for the study (and confirm it's a GTP study).
+  const spec = await resolveGuessThePriceSpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
+  }
+
+  // The study's HMAC secret is resolved from its `hmacSecretRef`. In PRODUCTION a
+  // missing ref is a HARD FAILURE — this is a real participant payout path, so it
+  // must never sign/verify with an insecure deterministic fallback (that would let
+  // anyone forge a paid completion). The dev fallback keeps the no-secret local
+  // loop runnable ONLY when NODE_ENV !== production; verify + sign use the SAME
+  // resolver so the signature is always valid. (The /api/complete authority + the
+  // Split-the-Loot path are untouched — they resolve their own secrets.)
+  const resolveSecret = (ref: string): string => {
+    const v = process.env[ref];
+    if (v) return v;
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        `${ref} must be set in production (no insecure HMAC fallback on the payout path)`,
+      );
+    }
+    return `senu-dev-secret::${ref}`;
+  };
+  const verify = createVerifyDeps(database, resolveSecret);
+
+  const attempt = await verify.getAttemptByToken(sub.token);
+  if (
+    !attempt ||
+    attempt.participantId !== participantId ||
+    attempt.status !== "issued" ||
+    isExpired(attempt.expiresAt, new Date())
+  ) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  // SCOPE to the study the URL names — no cross-study pay (codex P1).
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+
+  const study = await verify.getStudyById(attempt.studyId);
+  if (!study) {
+    return { status: 404, body: { ok: false, reason: "study_not_found" } };
+  }
+
+  // SERVER-measured duration from the durable play-start column (codex P1).
+  const durationS = await guessThePriceServerDurationS(sub.token);
+  const { body, signature } = buildGuessThePriceCompletion(
+    spec,
+    attempt.id,
+    sub,
+    durationS,
+    study.hmacSecret,
+  );
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    verify,
+  );
+  if (!verified.ok) {
+    if (verified.flag) {
+      await createCompletionRepo(database).flagFraud(
+        verified.flag.attemptId,
+        verified.flag.kind,
+      );
+    }
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  const apply: ApplyCompletionDeps = {
+    completion: createCompletionRepo(database),
+    queue: new InMemoryQueue(),
+  };
+  const accounts: LedgerAccountIds = {
+    cost: requireDevEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
+    payout: requireDevEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
+  };
+  const basePaise =
+    verified.normalized.basePaise ??
+    BigInt(process.env.SENU_COMPLETION_PRICE_PAISE ?? "0");
+  const bonusPaise =
+    verified.normalized.bonusPaise ??
+    BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0");
+
+  const result = await applyCompletion(
+    {
+      normalized: verified.normalized,
+      basePaise,
+      bonusPaise,
+      bonusAutoRelease: shouldAutoReleaseBonus(verified.normalized),
+      accounts,
+    },
+    apply,
+  );
+  if (result.duplicate) {
+    return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      {
+        quality: createQualityStore(database),
+        getStudyResponseTimeStats: (sid: string) =>
+          verify.getStudyResponseTimeStats(sid),
+        now: () => new Date(),
+      },
+    );
+  } catch (err) {
+    console.error("[game/submit:db] quality emission failed (ignored):", err);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      arm: verified.normalized.arm,
+      bought: sub.bought,
+      amountPaise: Number(basePaise),
+      bonusPaise: Number(bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
+}
+
+/** No-DB fixture GTP submit (dev/CI): the in-memory simulator path. */
+async function submitGuessThePriceInMemory(
+  sub: GuessThePriceSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  const spec = await resolveGuessThePriceSpec(studyId);
+  if (!spec) {
+    return { status: 404, body: { ok: false, reason: "unknown_study" } };
   }
 
   const attempt = devFindLiveAttempt(sub.token, participantId);
   if (!attempt) {
     return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
   }
-  // SCOPE the submission to the study the URL names. A live token for ANOTHER
-  // study must not be completable through this study's route — else a participant
-  // could pay an unrelated study with a GTP payload (codex P1). The studyId is the
-  // TRUSTED attempt-row value; it must equal the URL `studyId` the route launched.
+  // SCOPE the submission to the study the URL names (codex P1).
   if (attempt.studyId !== studyId) {
     return { status: 404, body: { ok: false, reason: "wrong_study" } };
   }
+  const durationS = await guessThePriceServerDurationS(sub.token);
   const { body, signature } = buildGuessThePriceCompletion(
+    spec,
     attempt.id,
     sub,
+    durationS,
     guessThePriceHmacSecret(),
   );
 

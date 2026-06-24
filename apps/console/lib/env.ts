@@ -67,3 +67,26 @@ export function panelExportSaltBase(): string {
     "dev-only-insecure-panel-export-salt-change-me",
   );
 }
+
+/**
+ * The public ORIGIN of the participant PWA — used to mint a Study Studio launch's
+ * task URL (`<origin>/game/<studyId>`, the first-party game runtime). The shared
+ * `buildLaunchUrl` does `new URL(taskUrl)`, which throws on a relative path, so
+ * the minted URL must be absolute.
+ *
+ * HARD-FAILS in production when unset (NOT a secret, but a fail-CLOSED config): a
+ * launch PERMANENTLY writes this origin into `studies.task_url`, so defaulting to
+ * `localhost:3000` in prod would mint participant launch links that 404 forever.
+ * The localhost default keeps the local dev launch loop runnable. Mirrors the PWA's
+ * own `SENU_PWA_BASE_URL` for dev parity.
+ */
+export function pwaBaseUrl(): string {
+  const v = process.env.SENU_PWA_BASE_URL;
+  if (v) return v;
+  if (isProd()) {
+    throw new Error(
+      "SENU_PWA_BASE_URL must be set in production (a Studio launch persists the PWA origin into studies.task_url; localhost would mint dead launch links)",
+    );
+  }
+  return "http://localhost:3000";
+}

@@ -1,22 +1,28 @@
 import { z } from "zod";
-import { runStudioPreFlight, type StudioForm } from "../../../../lib/studioSpec";
+import {
+  buildSpecFromForm,
+  runStudioPreFlight,
+  type StudioForm,
+} from "../../../../lib/studioSpec";
+import type { StudySpec } from "@senu/core/studio";
 
 /**
- * Study Studio LAUNCH handler (epic #87, build 4/5). The studio builder POSTs the
+ * Study Studio LAUNCH handler (epic #87, build 5/5). The studio builder POSTs the
  * authored form; we re-run the REAL pre-flight gate (`runStudioPreFlight` →
  * `preFlightCheck`) SERVER-SIDE and refuse to launch when it blocks. The client's
  * own gate verdict is NEVER trusted — the client only renders a preview; the
  * server is the authority that decides whether a launch is permitted.
  *
  * Pure w.r.t. IO (mirrors the study-create handler): untrusted body in, a typed
- * `{ status, body }` out, no DB / no network. DB PERSISTENCE OF THE SPEC IS OUT
- * OF SCOPE — that is PR 5/5 (`study_specs` migration). On a passing gate this
- * handler returns an HONEST acknowledgement (`launched: false`,
- * `reason: "persistence_pending_pr5"`) and does NOT fake a write.
+ * decision out, no DB / no network. On a PASS it returns the SERVER-BUILT,
+ * SERVER-VALIDATED `StudySpec` (`spec`) so the route — which owns the DB — can
+ * persist it to `study_specs` and flip `launched: true`. The route NEVER persists
+ * a client-supplied spec; only the one this handler built + the gate accepted.
  *
- * TODO(PR 5/5, #87): persist the validated spec to `study_specs` and flip
- * `launched: true` once the migration + repo land. Until then a passing gate is
- * acknowledged but nothing is written.
+ * PR 5/5 discharges the PR4 `persistence_pending_pr5` deferral: the route inserts
+ * the study + a `study_specs` row, points `studies.current_spec_id` at it, and
+ * returns `{ ok, launched: true, studyId, specId }`. This handler stays pure so it
+ * remains unit-testable with no DB.
  */
 
 /** Zod shape for the studio form on the wire (the flat builder knobs). */
@@ -48,16 +54,16 @@ export type StudioLaunchBody = z.infer<typeof studioLaunchSchema>;
 export type StudioLaunchResult =
   | {
       status: 200;
-      body: {
-        ok: true;
-        /** Always false in PR 4/5 — persistence is PR 5/5; never a faked write. */
-        launched: false;
-        reason: "persistence_pending_pr5";
-        checks: ReturnType<typeof runStudioPreFlight>["checks"];
-      };
+      /** The gate PASSED. The route persists `spec` (never a client object) and
+       * returns the launched ids. `spec` is internal to the route — not echoed
+       * back to the client. */
+      pass: true;
+      spec: StudySpec;
+      checks: ReturnType<typeof runStudioPreFlight>["checks"];
     }
   | {
       status: 422;
+      pass: false;
       body: {
         ok: false;
         reason: "blocked";
@@ -67,6 +73,7 @@ export type StudioLaunchResult =
     }
   | {
       status: 400;
+      pass: false;
       body: { ok: false; reason: "invalid"; errors: string[] };
     };
 
@@ -75,16 +82,20 @@ export type StudioLaunchResult =
  *
  *  - off-schema body            → 400 invalid (with field errors)
  *  - gate blocks (any check)    → 422 blocked (refuses; returns the checklist)
- *  - gate passes                → 200 ok, launched:false (persistence is PR 5/5)
+ *  - gate passes                → 200 pass, carrying the SERVER-VALIDATED spec for
+ *                                 the route to persist (never the client's object)
  *
  * The server NEVER trusts a client-supplied verdict — it recomputes the checklist
- * from the posted form and decides on `blocked` itself.
+ * from the posted form and decides on `blocked` itself. The `spec` returned on a
+ * pass is BUILT server-side from the (already schema-validated) form and accepted
+ * by the gate, so the route persists exactly what `preFlightCheck` approved.
  */
 export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
   const parsed = studioLaunchSchema.safeParse(raw);
   if (!parsed.success) {
     return {
       status: 400,
+      pass: false,
       body: {
         ok: false,
         reason: "invalid",
@@ -102,19 +113,19 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
   if (result.blocked) {
     return {
       status: 422,
+      pass: false,
       body: { ok: false, reason: "blocked", checks: result.checks },
     };
   }
 
-  // Gate passed. Persistence is PR 5/5 — acknowledge honestly, do NOT fake a write.
-  // TODO(PR 5/5, #87): insert the spec into `study_specs` and flip launched:true.
+  // Gate passed. Build the spec server-side from the gated form — this is the
+  // exact object `runStudioPreFlight` validated (it calls `buildSpecFromForm`
+  // internally), so the route persists what the gate approved, never a client
+  // object. The route does the DB write + returns the launched ids.
   return {
     status: 200,
-    body: {
-      ok: true,
-      launched: false,
-      reason: "persistence_pending_pr5",
-      checks: result.checks,
-    },
+    pass: true,
+    spec: buildSpecFromForm(form),
+    checks: result.checks,
   };
 }
