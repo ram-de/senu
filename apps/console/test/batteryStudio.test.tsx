@@ -18,9 +18,11 @@ import {
 afterEach(cleanup);
 
 /**
- * Counter-Intuition Battery in the Studio (epic #98, build C/3). The battery must
- * be SELECTABLE in the paradigm picker, switch the form into battery mode (the 6
- * curated items render with correct `trueDirection` chips), the panel-size auto-fill
+ * Counter-Intuition Battery in the Studio (epic #107, builds C/3 + D3/3). The battery
+ * must be SELECTABLE in the paradigm picker, switch the form into battery mode (the
+ * curated items render GROUPED into Scored / Forward buckets — scored items carry a
+ * mechanism chip + `trueDirection` chip, forward items a mechanism chip + NO
+ * trueDirection chip), the panel-size auto-fill
  * must derive the right required N from the SAME Bonferroni helper the gate enforces
  * (the 1116 case), and "use recommended" must prefill both N fields. An underpowered
  * battery BLOCKS Launch (client) — the server 422 is covered in handler.test.ts.
@@ -126,14 +128,51 @@ describe("StudioBuilder — battery paradigm", () => {
     expect(screen.queryByTestId("field-copy")).toBeNull();
   });
 
-  it("renders all 6 curated items with the correct trueDirection chips", () => {
+  it("groups the curated items into labelled Scored / Forward buckets with counts", () => {
     render(<StudioBuilder />);
     fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
 
-    const rows = screen
-      .getByTestId("battery-items-list")
-      .querySelectorAll("li");
-    expect(rows.length).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
+    const scoredItems = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+      (i) => i.kind === "ab",
+    );
+    const forwardItems = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+      (i) => i.kind === "preference",
+    );
+
+    // Two labelled buckets, each with a header showing its count.
+    const scoredBucket = screen.getByTestId("battery-bucket-scored");
+    const forwardBucket = screen.getByTestId("battery-bucket-forward");
+    expect(scoredBucket.textContent).toContain("Scored");
+    expect(forwardBucket.textContent).toContain("Forward");
+    expect(
+      screen.getByTestId("battery-bucket-scored-count").textContent,
+    ).toBe(String(scoredItems.length)); // 4
+    expect(
+      screen.getByTestId("battery-bucket-forward-count").textContent,
+    ).toBe(String(forwardItems.length)); // 2
+
+    // Each Scored item lives in the Scored bucket; each Forward item in Forward.
+    for (const item of scoredItems) {
+      expect(
+        scoredBucket.querySelector(`[data-testid="battery-item-${item.id}"]`),
+      ).toBeTruthy();
+    }
+    for (const item of forwardItems) {
+      expect(
+        forwardBucket.querySelector(`[data-testid="battery-item-${item.id}"]`),
+      ).toBeTruthy();
+    }
+
+    // Every curated item still renders exactly once across the two buckets.
+    const allRows = screen
+      .getByTestId("battery-items-preview")
+      .querySelectorAll('[data-testid^="battery-item-"]');
+    expect(allRows.length).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
+  });
+
+  it("each item renders its copy + a mechanism chip; trueDirection chips are SCORED-only", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
 
     for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
       // Each item row + its (English) copy renders. AB items show control +
@@ -147,18 +186,24 @@ describe("StudioBuilder — battery paradigm", () => {
         expect(row.textContent).toContain(firstLine(item.copy));
       }
 
-      // The chip carries the right ground-truth label + data attribute.
-      const chip = screen.getByTestId(`direction-chip-${item.id}`);
-      const expectedLabel =
-        item.trueDirection === "treatment_higher"
-          ? "treatment ↑"
-          : item.trueDirection === "control_higher"
-            ? "control ↑"
-            : "novel — open";
-      expect(chip.textContent).toBe(expectedLabel);
-      expect(chip.getAttribute("data-direction")).toBe(
-        item.trueDirection ?? "novel",
-      );
+      // Every item carries a mechanism chip with its mechanism class.
+      const mechChip = screen.getByTestId(`mechanism-chip-${item.id}`);
+      expect(mechChip.textContent).toBe(item.mechanism);
+
+      if (item.kind === "ab") {
+        // SCORED items: a trueDirection chip with the right label + data attribute.
+        const chip = screen.getByTestId(`direction-chip-${item.id}`);
+        const expectedLabel =
+          item.trueDirection === "treatment_higher"
+            ? "treatment ↑"
+            : "control ↑";
+        expect(chip.textContent).toBe(expectedLabel);
+        expect(chip.getAttribute("data-direction")).toBe(item.trueDirection);
+      } else {
+        // FORWARD preference items: NO trueDirection chip (the bucket header
+        // conveys "no ground truth"). This is the D3 behavior change.
+        expect(screen.queryByTestId(`direction-chip-${item.id}`)).toBeNull();
+      }
     }
   });
 
