@@ -220,7 +220,11 @@ describe("batteryRuntime — completion payload + signing (verifies under verify
   });
 
   it("the per-item paths resolve under the export schema's getAtPath source paths", () => {
-    // Each schema field `items.<id>.arm` / `items.<id>.outcome` must find a value.
+    // Each schema field `items.<id>.outcome` must find a value; SCORED (AB) items
+    // also carry `items.<id>.arm`, FORWARD (preference) items do NOT (the v2 schema
+    // declares no `<id>.arm` path for them). The builder STRIPS an arm for a known
+    // preference id even though this caller maps every item through
+    // `assignBatteryItemArm` (defense-in-depth — the payload contract holds).
     const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((it) => ({
       id: it.id,
       arm: assignBatteryItemArm("tok_seed", it.id),
@@ -229,10 +233,16 @@ describe("batteryRuntime — completion payload + signing (verifies under verify
     const payload = buildBatteryPayload({
       persona: { risk_appetite: "low" },
       items,
-    }) as { items: Record<string, { arm: string; outcome: boolean }> };
-    for (const id of ITEM_IDS) {
-      expect(payload.items[id]).toBeTruthy();
-      expect(["control", "treatment"]).toContain(payload.items[id]!.arm);
+    }) as { items: Record<string, { arm?: string; outcome: boolean }> };
+    for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
+      const block = payload.items[item.id];
+      expect(block).toBeTruthy();
+      expect(typeof block!.outcome).toBe("boolean");
+      if (item.kind === "ab") {
+        expect(["control", "treatment"]).toContain(block!.arm);
+      } else {
+        expect(block!.arm).toBeUndefined();
+      }
     }
   });
 

@@ -278,14 +278,25 @@ export function batteryItemAllowedValues(
  * SHUFFLED views the client renders — the arm names stay server-side. The submit
  * path re-derives each arm from the same `(token, itemId)`, so the order the
  * client renders never affects scoring.
+ *
+ * Copy resolves through `localized(text, lang)` with `en` as the AUTHORITATIVE
+ * fallback (default `en`; `ta` is a DRAFT translation that falls back to `en` when
+ * absent — see `LocalizedText`). `lang` is PARAMETERIZED so a real per-participant
+ * locale source can wire in later; today there is none (the PWA splash language is a
+ * client UI choice, not persisted to the session), so callers default to `en`.
  */
 export function resolveBatteryViews(
   spec: BatteryStudySpec,
   token: string,
+  lang: "en" | "ta" = "en",
 ): BatteryItemView[] {
   const controlWeight = spec.randomization.allocation[0] ?? 0.5;
   const views = spec.items.map((item) =>
-    resolveBatteryItemView(item, assignBatteryItemArm(token, item.id, controlWeight)),
+    resolveBatteryItemView(
+      item,
+      assignBatteryItemArm(token, item.id, controlWeight),
+      lang,
+    ),
   );
   return shuffleBatteryItems(views, token);
 }
@@ -333,14 +344,30 @@ export function batteryItemOutcome(itemId: string, chosenValue: string): boolean
   return BATTERY_OUTCOME_TRUE_VALUES[itemId] === chosenValue;
 }
 
+/** The ids of the curated FORWARD (preference) items — the trust-root catalog's
+ * `kind: "preference"` items. A preference item has NO condition, so the v2 export
+ * schema declares no `<id>.arm` path for it; `buildBatteryPayload` strips any arm a
+ * caller supplies for these ids (defense-in-depth, so the payload contract holds
+ * even if a caller maps every item through `assignBatteryItemArm`). */
+const BATTERY_PREFERENCE_ITEM_IDS: ReadonlySet<string> = new Set(
+  COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+    (i) => i.kind === "preference",
+  ).map((i) => i.id),
+);
+
 /** A validated persona profile (covariate values) collected pre-battery. */
 export type BatteryPersona = Record<string, string>;
 
-/** One item's recorded result for the payload: the server-assigned arm + the
- * binary outcome (true ⇒ the participant chose the item's measured option). */
+/** One item's recorded result for the payload: the binary outcome (true ⇒ the
+ * participant chose the item's measured option), plus — for a SCORED (AB) item —
+ * the server-assigned arm. A FORWARD (preference) item carries NO arm (it has no
+ * condition); `arm` is `undefined` and is OMITTED from the payload, matching the
+ * `counter_intuition_battery.v2` export schema (which declares `<id>.outcome` only,
+ * no `<id>.arm`, for preference items). */
 export interface BatteryItemResult {
   id: string;
-  arm: BatteryArm;
+  /** The server-assigned arm — present for AB items, `undefined` for preference. */
+  arm?: BatteryArm | undefined;
   /** The binary outcome the item is measured on (`items.<id>.outcome`). */
   outcome: boolean;
 }
@@ -350,13 +377,18 @@ export interface BatteryItemResult {
  * carries, projected at export through `COUNTER_INTUITION_BATTERY_V2`
  * (`exportEnvelope.ts`). The shape MUST match that schema's source paths exactly:
  *   - `persona.<id>` for each covariate (string allow-listed),
- *   - `items.<id>.arm` for each item (string allow-listed `control`/`treatment`),
+ *   - `items.<id>.arm` for each SCORED (AB) item (string allow-listed
+ *     `control`/`treatment`) — OMITTED for a preference item (no condition),
  *   - `items.<id>.outcome` for each item (boolean),
  *   - `reason` (optional free text — EXCLUDED at export, recorded as a redaction).
  *
- * Each item's `arm` is carried VERBATIM so the export reflects the actual
+ * Each AB item's `arm` is carried VERBATIM so the export reflects the actual
  * assignment; "which arm is control" is the role name itself (§11), never inferred.
- * The per-item choices NEVER change ₹ (payout firewall — the study's flat price).
+ * A FORWARD (preference) item carries NO `arm` (its `BatteryItemResult.arm` is
+ * `undefined`), so the emitted block is `{ outcome }` only — matching the
+ * `counter_intuition_battery.v2` export schema, which declares no `<id>.arm` path
+ * for preference items. The per-item choices NEVER change ₹ (payout firewall — the
+ * study's flat price).
  */
 export function buildBatteryPayload(input: {
   persona: BatteryPersona;
@@ -364,9 +396,17 @@ export function buildBatteryPayload(input: {
   /** Optional free-text reason — excluded at export by default (A7 §6). */
   reason?: string;
 }): Record<string, unknown> {
-  const items: Record<string, { arm: BatteryArm; outcome: boolean }> = {};
+  const items: Record<string, { arm?: BatteryArm; outcome: boolean }> = {};
   for (const it of input.items) {
-    items[it.id] = { arm: it.arm, outcome: it.outcome };
+    // A preference item has no arm — omit the `arm` key entirely so the payload
+    // matches the v2 export schema (`<id>.outcome` only, no `<id>.arm`). The arm is
+    // dropped when it is `undefined` AND, defensively, for any KNOWN preference item
+    // id (so a caller that maps every item through `assignBatteryItemArm` can never
+    // leak `items.<preference_id>.arm` into the signed payload — codex P2).
+    items[it.id] =
+      it.arm !== undefined && !BATTERY_PREFERENCE_ITEM_IDS.has(it.id)
+        ? { arm: it.arm, outcome: it.outcome }
+        : { outcome: it.outcome };
   }
   const payload: Record<string, unknown> = {
     persona: { ...input.persona },
@@ -388,7 +428,7 @@ export const DEFAULT_BATTERY_ITEMS = COUNTER_INTUITION_BATTERY_ITEMS_V1;
  */
 export function buildDefaultBatterySpec(): BatteryStudySpec {
   return {
-    templateId: "counter_intuition_battery.v1",
+    templateId: "counter_intuition_battery.v2",
     items: COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => ({ ...i })),
     personaSchema: "counter_intuition_battery.persona.v1",
     // v2 behavior export schema (the v1 schema is frozen for legacy rows — codex P1).

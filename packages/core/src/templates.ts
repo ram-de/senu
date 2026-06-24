@@ -430,7 +430,7 @@ export const COUNTER_INTUITION_BATTERY_ITEMS_V1: BatteryItem[] = [
 ];
 
 /**
- * `COUNTER_INTUITION_BATTERY_TEMPLATE_V1` (id `counter_intuition_battery.v1`) —
+ * `COUNTER_INTUITION_BATTERY_TEMPLATE_V1` (id `counter_intuition_battery.v2`) —
  * the multi-item battery template (epic #98; v2 item set = epic #107/#108). It runs
  * a SET of independent within-subject items (`COUNTER_INTUITION_BATTERY_ITEMS_V1`):
  * 4 SCORED control-vs-treatment mini-A/Bs + 2 FORWARD preference questions, so
@@ -449,17 +449,14 @@ export const COUNTER_INTUITION_BATTERY_ITEMS_V1: BatteryItem[] = [
  *     `counter_intuition_battery.v1` schema (+ its frozen item catalog) stays
  *     REGISTERED so any historical v1 completion still exports its structured
  *     per-item blocks instead of silently degrading to a flat behavior block.
- *   - TEMPLATE id: kept `counter_intuition_battery.v1`, revised IN PLACE. Safe
- *     because the battery has NEVER been launched (epic #107/#108 is in-progress
- *     D1/D2/D3 — no runtime/DB wiring, no seed, no migration persists a battery
- *     `study_specs.config`), so there is NO persisted v1 spec for
- *     `getCurrentBatterySpec`→`parseBatterySpec` to revalidate and break. Bumping
- *     the template id is a cross-package (db/pwa/console) migration that belongs to
- *     the D2/D3 wiring work, not this core-only D1. If a battery is ever launched
- *     BEFORE the id is bumped, freeze this template and add a v2 template id then.
+ *   - TEMPLATE id: VERSIONED to `counter_intuition_battery.v2` alongside the
+ *     behavior schema (D2), so the template id ↔ behaviorSchemaId(…v2) ↔ items are
+ *     all coherent. The frozen v1 BEHAVIOR schema + its catalog stay registered for
+ *     back-compat export of any historical row — but they are the export path, NOT
+ *     this template.
  */
 export const COUNTER_INTUITION_BATTERY_TEMPLATE_V1: GameTemplate = {
-  id: "counter_intuition_battery.v1",
+  id: "counter_intuition_battery.v2",
   name: "Counter-Intuition Battery",
   metric: "conversion",
   // Data-bearing contract IS versioned: the v2 item set projects through the v2

@@ -67,6 +67,9 @@ export default async function GamePage({
     // SERVER-SIDE per-item arm resolution + per-participant shuffle: each item's
     // resolved arm copy + choices cross to the client — never the arm name. The
     // submit route re-derives each arm from the same (token, item id) to sign.
+    // Copy renders in `en` (the authoritative locale); `batteryViews` is locale-
+    // parameterized for a future per-participant locale source — there is none yet
+    // (the splash language is a client UI choice, not persisted to the session).
     const items = batteryViews(batterySpec, token);
     return (
       <CounterIntuitionBatteryGame
