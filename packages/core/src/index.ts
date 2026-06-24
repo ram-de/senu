@@ -24,6 +24,7 @@ export * from "./panelExport.js";
 export * from "./exportEnvelope.js";
 export * from "./studySpec.js";
 export * from "./templates.js";
+export * from "./gameValidator.js";
 export * from "./providers/payout.js";
 export * from "./providers/queue.js";
 export * from "./providers/otp.js";
