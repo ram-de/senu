@@ -147,7 +147,7 @@ const UUID_RE =
 /** The battery `GameTemplate` id (epic #98). A study whose current spec is this
  * template resolves via `getCurrentBatterySpec` (battery shape), never the
  * single-outcome `getCurrentStudySpec`. */
-const BATTERY_TEMPLATE_ID = "counter_intuition_battery.v1";
+const BATTERY_TEMPLATE_ID = "counter_intuition_battery.v2";
 
 /** The battery template's envelope, for re-validating a persisted battery spec on
  * read (codex P2): the curated-item TRUST ROOT check + schema-id match must hold,

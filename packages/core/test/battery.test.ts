@@ -60,7 +60,7 @@ function twoItems(): BatteryItem[] {
  * requiredN (1116 for MDE 0.1 / α 0.05 / k=4 scored items). */
 function validSpec(over: Partial<BatteryStudySpec> = {}): BatteryStudySpec {
   return {
-    templateId: "counter_intuition_battery.v1",
+    templateId: "counter_intuition_battery.v2",
     items: COUNTER_INTUITION_BATTERY_ITEMS_V1,
     personaSchema: "counter_intuition_battery.persona.v1",
     behaviorSchema: "counter_intuition_battery.v2",
@@ -78,7 +78,7 @@ function validSpec(over: Partial<BatteryStudySpec> = {}): BatteryStudySpec {
 describe("parseBatterySpec", () => {
   it("round-trips a valid battery spec into a typed BatteryStudySpec", () => {
     const spec = parseBatterySpec(validSpec({ items: twoItems() }));
-    expect(spec.templateId).toBe("counter_intuition_battery.v1");
+    expect(spec.templateId).toBe("counter_intuition_battery.v2");
     expect(spec.items).toHaveLength(2);
     expect(spec.items[0]!.id).toBe("decoy_app_plan");
     expect(spec.items[0]!.kind).toBe("ab");
@@ -451,7 +451,7 @@ describe("parseBatterySpec — template envelope (codex P2)", () => {
 
   it("rejects a battery pointed at a NON-battery template (no batteryItems, codex P2)", () => {
     const singleOutcomeLike: BatterySpecTemplate = {
-      id: "counter_intuition_battery.v1",
+      id: "counter_intuition_battery.v2",
       behaviorSchemaId: "counter_intuition_battery.v2",
       personaSchemaId: "counter_intuition_battery.persona.v1",
       capabilities: {
@@ -524,7 +524,7 @@ describe("safeParseBatterySpec", () => {
 
 describe("COUNTER_INTUITION_BATTERY_TEMPLATE_V1 registry", () => {
   it("is resolvable and getGameTemplate still serves the single-outcome template too", () => {
-    expect(getGameTemplate("counter_intuition_battery.v1")?.name).toBe(
+    expect(getGameTemplate("counter_intuition_battery.v2")?.name).toBe(
       "Counter-Intuition Battery",
     );
     expect(getGameTemplate("guess_the_price.v1")?.name).toBe("Guess the Price");

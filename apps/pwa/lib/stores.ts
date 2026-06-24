@@ -110,7 +110,7 @@ export const COUNTER_INTUITION_BATTERY_STUDY_ID =
 /** The battery `GameTemplate` id the battery runtime understands. A DB-backed
  * study is renderable by the battery runtime ONLY when its current spec
  * instantiates this template. */
-const COUNTER_INTUITION_BATTERY_TEMPLATE_ID = "counter_intuition_battery.v1";
+const COUNTER_INTUITION_BATTERY_TEMPLATE_ID = "counter_intuition_battery.v2";
 
 /**
  * The ABSOLUTE launch URL of the native Guess-the-Price runtime. The shared
@@ -1915,12 +1915,19 @@ export async function isBatteryStudy(studyId: string): Promise<boolean> {
 
 /** The per-item view-models the battery PAGE hands the client: each item's
  * SERVER-resolved arm copy + choices, in the participant's per-attempt shuffled
- * order. The arm NAME never crosses to the client; the submit re-derives it. */
+ * order. The arm NAME never crosses to the client; the submit re-derives it.
+ *
+ * `lang` selects the display language (default `en`, the AUTHORITATIVE fallback;
+ * `ta` is a DRAFT translation that falls back to `en` when a string is absent).
+ * Parameterized for a future per-participant locale source — none exists yet (the
+ * PWA splash language is a client UI choice, not on the session), so the page
+ * defaults to `en`. */
 export function batteryViews(
   spec: BatteryStudySpec,
   token: string,
+  lang: "en" | "ta" = "en",
 ): BatteryItemView[] {
-  return resolveBatteryViews(spec, token);
+  return resolveBatteryViews(spec, token, lang);
 }
 
 /** Validate the client-submitted persona against the battery template's
@@ -1989,6 +1996,11 @@ function buildBatteryCompletion(
   const controlWeight = spec.randomization.allocation[0] ?? 0.5;
   const results: BatteryItemResult[] = [];
   for (const item of spec.items) {
+    // SCORED (AB) items get a server-assigned arm from (token, item id); a FORWARD
+    // (preference) item has NO arm (single condition) — its `arm` stays undefined
+    // and is omitted from the payload (matching the v2 export schema). The
+    // allow-list resolution for a preference item ignores the arm (it renders its
+    // single `choices`), so the assignment only matters for AB items.
     const arm: BatteryArm = assignBatteryItemArm(
       sub.token,
       item.id,
@@ -2002,7 +2014,12 @@ function buildBatteryCompletion(
     ) {
       return { error: "invalid_outcomes" };
     }
-    results.push({ id: item.id, arm, outcome: batteryItemOutcome(item.id, value) });
+    results.push({
+      id: item.id,
+      // Omit the arm for a preference item — it has no condition (no `<id>.arm`).
+      ...(item.kind === "ab" ? { arm } : {}),
+      outcome: batteryItemOutcome(item.id, value),
+    });
   }
 
   const payload = buildBatteryPayload({ persona: sub.persona, items: results });

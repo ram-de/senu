@@ -17,7 +17,7 @@ import type { PreFlightCheck } from "../src/gameValidator.js";
 
 function validSpec(over: Partial<BatteryStudySpec> = {}): BatteryStudySpec {
   return {
-    templateId: "counter_intuition_battery.v1",
+    templateId: "counter_intuition_battery.v2",
     items: COUNTER_INTUITION_BATTERY_ITEMS_V1,
     personaSchema: "counter_intuition_battery.persona.v1",
     behaviorSchema: "counter_intuition_battery.v2",

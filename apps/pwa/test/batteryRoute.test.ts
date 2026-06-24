@@ -163,7 +163,12 @@ describe("counter-intuition battery submit route — server-side N-outcome compl
     const items = spec.items.map((item) => {
       const arm = assignBatteryItemArm(token, item.id);
       const value = resolveBatteryItemView(item, arm).choices[0]!.value;
-      return { id: item.id, arm, outcome: batteryItemOutcome(item.id, value) };
+      // A preference item carries NO arm (single condition); an AB item does.
+      return {
+        id: item.id,
+        ...(item.kind === "ab" ? { arm } : {}),
+        outcome: batteryItemOutcome(item.id, value),
+      };
     });
     const payload = buildBatteryPayload({ persona: VALID_PERSONA, items });
     const body = {
@@ -184,12 +189,20 @@ describe("counter-intuition battery submit route — server-side N-outcome compl
     expect(verified.ok).toBe(true);
     if (!verified.ok) return;
     expect(verified.normalized.arm).toBe(BATTERY_TOP_LEVEL_ARM);
-    // The per-item arms ride the payload, not the top-level arm.
+    // The per-item arms ride the payload, not the top-level arm. SCORED (AB) items
+    // carry an allow-listed arm; FORWARD (preference) items carry NO arm (no
+    // condition) — matching the v2 export schema (`<id>.outcome` only).
     const rp = verified.normalized.rawPayload as {
-      items: Record<string, { arm: string }>;
+      items: Record<string, { arm?: string; outcome: boolean }>;
     };
     for (const item of spec.items) {
-      expect(["control", "treatment"]).toContain(rp.items[item.id]!.arm);
+      const block = rp.items[item.id]!;
+      expect(typeof block.outcome).toBe("boolean");
+      if (item.kind === "ab") {
+        expect(["control", "treatment"]).toContain(block.arm);
+      } else {
+        expect(block.arm).toBeUndefined();
+      }
     }
   });
 
