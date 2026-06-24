@@ -288,8 +288,8 @@ describe("beatTheClockRuntime — session view (blinding)", () => {
   });
 });
 
-describe("beatTheClockRuntime — completion payload (flat, #112 scope)", () => {
-  it("carries only persona + converted + arm (no per-deal behavior)", () => {
+describe("beatTheClockRuntime — completion payload", () => {
+  it("flat path: carries only persona + converted + arm (no claimedDealIds)", () => {
     const payload = buildBeatTheClockPayload({
       arm: "treatment",
       persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
@@ -300,9 +300,26 @@ describe("beatTheClockRuntime — completion payload (flat, #112 scope)", () => 
       converted: true,
       arm: "treatment",
     });
-    // Explicitly NOT carrying rich behavior (deferred to #113/#114).
+    // No claimedDealIds when omitted (back-compat with the flat path).
+    expect(payload).not.toHaveProperty("claimedDealIds");
+    // Explicitly NOT carrying the rich trace (order/timing — deferred to #114).
     expect(payload).not.toHaveProperty("claims");
     expect(payload).not.toHaveProperty("earnedPaise");
     expect(payload).not.toHaveProperty("deals");
+  });
+
+  it("choice-linked path (#113): carries the SORTED claimed deal ids (signed input)", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "control",
+      persona: { budgetPressure: "ok", shoppingStyle: "compare", riskAppetite: "safe" },
+      converted: true,
+      claimedDealIds: ["mega", "data", "combo"],
+    });
+    // Sorted so the canonical checksum/signature is deterministic.
+    expect(payload.claimedDealIds).toEqual(["combo", "data", "mega"]);
+    expect(payload.arm).toBe("control"); // arm rides for export, NEVER a payout input
+    expect(payload.converted).toBe(true);
+    // The rich per-deal trace (order/timing) is still NOT in the signed payload.
+    expect(payload).not.toHaveProperty("claims");
   });
 });

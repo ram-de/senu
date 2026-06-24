@@ -23,23 +23,21 @@ import type {
  * style), NEVER the arm name. The arm changes presentation ONLY; the deal SET and
  * every deal's value/time are arm-invariant (the firewall) — the server resolved
  * the feed, so the client cannot alter which deals exist or what they're worth. The
- * completion is SIGNED SERVER-SIDE at the submit route; the conversion outcome never
- * changes the participant's payout (flat this ticket; choice-linked is #113).
+ * completion is SIGNED SERVER-SIDE at the submit route.
  *
- * BEHAVIOR CAPTURE (#112): which deals were claimed, the claim order, per-claim
- * timing, time used, ₹ earned, and abandons are recorded in `behaviorRef` for the
- * later choice-linked payout (#113) + export envelope (#114). They are NOT added to
- * the signed completion payload this ticket — only the binary `converted` outcome +
- * persona + (server-graded) comprehension ride the EXISTING flat completion path.
+ * CHOICE-LINKED PAYOUT (#113): the payout is now `clamp(Σ claimed deal values,
+ * [floor, cap])` — a real choice→money stake. The browser REPORTS which deals it
+ * claimed; the SERVER re-derives ₹ from the spec (it never trusts a client amount),
+ * with an ARM-INVARIANT computation (same claims ⇒ same ₹ across arms). The full
+ * per-deal trace (order, timing) stays client-side for the export envelope (#114);
+ * only the banked ids — the payout's input — ride the signed completion.
  *
- * NO MONETARY UX (#112): because the payout is FLAT this ticket (the choice-linked
- * payout is #113), the participant UI shows NO running ₹ wallet, NO guaranteed
- * floor / cap, and NO "you earned ₹X" — surfacing a variable reward the flat path
- * does not deliver would mislead the participant. The progress signal is the
- * non-monetary count of deals claimed; the result screen is the same generic
- * "reward is on its way" the GTP / battery runners show. The ₹ values per deal are
- * still shown (they are the in-game opportunity-cost signal — what each claim is
- * "worth in time"), but they are never summed into a displayed payout.
+ * HONEST MONETARY UX (#113): now that the payout is genuinely choice-linked, the UI
+ * surfaces a RUNNING ₹ earned + the guaranteed floor — but ONLY values that match
+ * the server's actual computation. The running figure is `clamp(Σ banked real-deal
+ * values, [floor, cap])`, the SAME sum-then-clamp the server applies (the decoy is
+ * never claimable, so it never enters the figure). No fictional wallet, no value the
+ * completion path won't pay. The arm is NEVER surfaced (blinding intact).
  */
 
 type Phase = "intro" | "persona" | "comprehension" | "session" | "done";
@@ -117,23 +115,32 @@ export function BeatTheClockGame({
       setSubmitting(true);
       setError(null);
       // CONVERTED = the participant cleared the floor by genuinely engaging (claimed
-      // at least one deal). This is the binary primary outcome the EXISTING flat
-      // completion path carries — the rich trace stays client-side for #113/#114.
+      // at least one deal). The binary primary outcome the completion path carries.
       const converted = trace.claims.length > 0;
+      // CHOICE-LINKED PAYOUT (#113): report the REAL, claimable deal ids the
+      // participant banked. A decoy is never claimable (so it can't appear here), but
+      // we filter defensively. The SERVER RE-DERIVES ₹ from these ids against the
+      // spec's deal values + bounds — it NEVER trusts a client amount, and the
+      // computation takes NO arm (arm-invariant). The running ₹ this UI shows is
+      // purely a faithful mirror of the same sum-then-clamp the server will apply.
+      const claimedDealIds = trace.claims
+        .filter((c) => !c.isDecoy)
+        .map((c) => c.dealId);
       try {
         const res = await fetch(`/game/${studyId}/submit`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           // The server is the authority for the arm (assigned from the token), the
-          // attention grade (it grades the RAW comprehension choice), and the
-          // duration (server-measured from play-start). The browser holds no arm, no
-          // secret, no signature. The payout is FLAT (the conversion outcome never
-          // changes it); the choice-linked payout is #113.
+          // attention grade (it grades the RAW comprehension choice), the duration
+          // (server-measured from play-start), AND the payout (server re-derived from
+          // claimedDealIds + the spec). The browser holds no arm, no secret, no
+          // signature, and cannot dictate the ₹ — only WHICH deals it claimed.
           body: JSON.stringify({
             token,
             persona,
             converted,
             comprehensionChoice,
+            claimedDealIds,
           }),
         });
         const data = (await res.json()) as { ok?: boolean; reason?: string };
@@ -351,6 +358,19 @@ function ComprehensionPhase({
  * behavior trace is handed up to submit. The arm's PRESENTATION (feed order, badge,
  * savings pill, decoy, timer style) is whatever the SERVER resolved into `view`.
  */
+/** The participant-facing running ₹: `clamp(Σ banked real-deal values, [floor, cap])`
+ * — EXACTLY the sum-then-clamp the server re-derives. Only REAL claimable deals bank
+ * (the decoy is never claimable), so `earnedPaise` already excludes any decoy. The
+ * floor is shown even at ₹0 banked; the cap bounds the figure so the UI never
+ * promises more than the completion path pays. Mirrors `computeBeatTheClockPayout`. */
+function displayedPayoutPaise(
+  earnedPaise: number,
+  floorPaise: number,
+  capPaise: number,
+): number {
+  return Math.min(capPaise, Math.max(floorPaise, earnedPaise));
+}
+
 function SessionPhase({
   view,
   submitting,
@@ -362,10 +382,14 @@ function SessionPhase({
   error: string | null;
   onFinish: (trace: BehaviorTrace) => void;
 }) {
-  const { deals, timerStyle, sessionDurationS } = view;
+  const { deals, timerStyle, sessionDurationS, payoutFloorPaise, payoutCapPaise } =
+    view;
 
   const [timeLeftS, setTimeLeftS] = useState(sessionDurationS);
   const [claimedIds, setClaimedIds] = useState<Set<string>>(() => new Set());
+  /** Raw Σ of banked real-deal values, in paise (display only; the SERVER is the
+   * authority for the actual payout — this is a faithful mirror of its computation). */
+  const [bankedPaise, setBankedPaise] = useState(0);
   /** The currently-claiming deal + its countdown remaining (seconds), or null. */
   const [active, setActive] = useState<{ dealId: string; remainingS: number } | null>(
     null,
@@ -374,8 +398,9 @@ function SessionPhase({
   // Mutable mirrors so the single interval can read/write without stale closures.
   const timeLeftRef = useRef(sessionDurationS);
   const activeRef = useRef<{ deal: BtcDealView; remainingS: number } | null>(null);
-  // ₹ earned is tracked internally (in the trace, for #113/#114) but NEVER shown as
-  // a running wallet — the payout is flat this ticket, so a ₹ tally would mislead.
+  // ₹ earned: the raw Σ of banked real-deal values. Surfaced (clamped to the floor/
+  // cap) as the honest running figure (#113), and carried in the trace. The SERVER
+  // re-derives the authoritative payout from the claimed ids — this is its mirror.
   const earnedRef = useRef(0);
   const claimedRef = useRef<Set<string>>(new Set());
   const traceRef = useRef<BehaviorTrace>({
@@ -447,7 +472,9 @@ function SessionPhase({
         a.remainingS = Math.max(0, a.remainingS - dt);
         if (a.remainingS <= 0) {
           // Claim COMPLETED: bank the value (arm-invariant — verbatim from the view).
+          // A decoy is never claimable, so only REAL deal values ever bank here.
           earnedRef.current += a.deal.valuePaise;
+          setBankedPaise(earnedRef.current);
           claimedRef.current.add(a.deal.id);
           traceRef.current.claims.push({
             dealId: a.deal.id,
@@ -518,12 +545,16 @@ function SessionPhase({
           </span>
           <span className="btc-stat-value tnum">{clock(timeLeftS)}</span>
         </div>
-        {/* Non-monetary progress (the payout is flat this ticket — #113): the count
-            of deals grabbed, NOT a running ₹ wallet that would imply a variable
-            reward the flat completion path does not pay. */}
-        <div className="btc-wallet" data-testid="btc-grabbed">
-          <span className="btc-stat-label">Deals grabbed</span>
-          <span className="btc-stat-value tnum">{claimedIds.size}</span>
+        {/* Honest running ₹ (#113): clamp(Σ banked real-deal values, [floor, cap]) —
+            the SAME computation the server re-derives, so the figure never promises
+            more than the completion path pays. The floor shows even at ₹0 banked. */}
+        <div className="btc-wallet" data-testid="btc-earned">
+          <span className="btc-stat-label">Earned (guaranteed {rupees(payoutFloorPaise)})</span>
+          <span className="btc-stat-value tnum">
+            {rupees(
+              displayedPayoutPaise(bankedPaise, payoutFloorPaise, payoutCapPaise),
+            )}
+          </span>
         </div>
       </header>
 

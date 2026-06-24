@@ -36,6 +36,7 @@ import {
   beatTheClockSessionView,
   buildBeatTheClockPayload,
   buildDefaultBeatTheClockSpec,
+  computeBeatTheClockPayout,
   getGameTemplate,
   BEAT_THE_CLOCK_PERSONA_ALLOW,
   BEAT_THE_CLOCK_COMPREHENSION,
@@ -2448,9 +2449,11 @@ export function validateBeatTheClockPersona(
   return out;
 }
 
-/** The client-submitted outcome of one Beat-the-Clock play. SCOPE #112: a single
- * binary `converted` outcome (the flat path) + the raw comprehension choice (graded
- * server-side). The rich per-deal behavior is captured client-side, not posted. */
+/** The client-submitted outcome of one Beat-the-Clock play: the binary `converted`
+ * outcome, the raw comprehension choice (graded server-side), and the deal ids the
+ * participant CLAIMED. The claimed ids are the ONLY payout input the client supplies;
+ * the server RE-DERIVES ₹ from them against the spec (#113) — it never trusts a
+ * client amount. The full per-deal trace (order, timing) stays client-side (#114). */
 export interface BeatTheClockSubmission {
   token: string;
   persona: BeatTheClockPersona;
@@ -2458,25 +2461,70 @@ export interface BeatTheClockSubmission {
   converted: boolean;
   /** The RAW comprehension choice — graded SERVER-SIDE (never trusted from client). */
   comprehensionChoice: string | null;
+  /** The deal ids the participant reported claiming (UNTRUSTED). The server filters
+   * to real claimable pool deals + de-dupes, then derives ₹ (choice-linked, #113).
+   * Absent/empty ⇒ no valid claims ⇒ the guaranteed floor (cold-start trust). */
+  claimedDealIds?: readonly string[];
 }
 
-/** Build the signed completion body for a Beat-the-Clock submission. The arm is
- * (re)assigned SERVER-SIDE here from the spec + token — any arm the client might
- * send is ignored. Attention is graded server-side; duration is the SERVER clock.
- * The payout is the study's FLAT price (the choice-linked payout is #113); this body
- * carries persona + arm + `converted` for the data export only. */
+/**
+ * Build the signed completion body for a Beat-the-Clock submission AND compute the
+ * CHOICE-LINKED, ARM-INVARIANT payout (#113).
+ *
+ *  - ARM: (re)assigned SERVER-SIDE from the spec + token — any client arm is ignored.
+ *    It rides the payload for the EXPORT/analysis only, NEVER as a payout input.
+ *  - ATTENTION: graded server-side. DURATION: the SERVER clock.
+ *  - PAYOUT (`choicePaise`): SERVER-RE-DERIVED via `computeBeatTheClockPayout` from
+ *    the participant's claimed deal ids + the spec's arm-INVARIANT deal pool values +
+ *    bounds. The computation takes NO arm (arm-invariant by construction); it drops
+ *    unknown / decoy / duplicate ids; it clamps to `[minPaise, maxPaise]` (floor
+ *    guaranteed, cap hard). A client-sent AMOUNT is never read — only WHICH deals.
+ *
+ * The claimed ids ride the SIGNED payload too, so they are HMAC + checksum bound and
+ * available to the #114 export. Returns the body+signature plus `choicePaise` — the
+ * BASE payout the caller passes to `applyCompletion` (replacing the flat study price).
+ */
 function buildBeatTheClockCompletion(
   spec: BeatTheClockSpec,
   attemptId: string,
   sub: BeatTheClockSubmission,
   durationS: number,
   secret: string,
-): { body: ReturnType<typeof buildCompletionBody>; signature: string } {
+): {
+  body: ReturnType<typeof buildCompletionBody>;
+  signature: string;
+  choicePaise: bigint;
+} {
   const arm = assignBeatTheClockArm(spec, sub.token);
+  const claimedDealIds = sub.claimedDealIds ?? [];
+  // SERVER-SIDE RECOMPUTE — arm-invariant (takes NO arm), bounded, from the spec's
+  // deal pool (the trust root), NEVER a client amount. The pool is version-pinned in
+  // code (the registered template); the bounds come from the validated spec.
+  // TIME BUDGET (anti-forgery): counted claims must fit the time the participant
+  // ACTUALLY spent — the SERVER-measured `durationS` (from the durable play-start) —
+  // capped at the session length. Using the server clock (not just the configured
+  // session) closes the forgery where a participant waits only `minTimeS` then POSTs
+  // a feasible-against-300s subset they never had time to complete: claims now have to
+  // fit the seconds they were truly in-session. `durationS` is server-authoritative
+  // (never client JSON); the cap keeps an over-long session from exceeding the design
+  // budget. Both bounds are arm-invariant (no arm enters this).
+  const timeBudgetS = Math.max(
+    1,
+    Math.min(spec.sessionDurationS, Math.floor(durationS)),
+  );
+  const payout = computeBeatTheClockPayout({
+    claimedDealIds,
+    pool: beatTheClockDealPool(),
+    bounds: spec.payoutBounds,
+    sessionDurationS: timeBudgetS,
+  });
   const payload = buildBeatTheClockPayload({
     arm: arm.name,
     persona: sub.persona,
     converted: sub.converted,
+    // Carry only the COUNTED (real, claimable, de-duplicated) ids — the exact set the
+    // payout derives from — so the signed payload + the export reflect the truth.
+    claimedDealIds: payout.countedDealIds,
   });
   const attention =
     sub.comprehensionChoice === BEAT_THE_CLOCK_COMPREHENSION.correctValue;
@@ -2490,7 +2538,13 @@ function buildBeatTheClockCompletion(
     durationS,
     nonce: randomUUID(),
   });
-  return { body, signature: signPayload(secret, body) };
+  return {
+    body,
+    signature: signPayload(secret, body),
+    // The realized choice-linked base, as integer paise (a safe non-negative int by
+    // construction — see computeBeatTheClockPayout / money.ts).
+    choicePaise: BigInt(payout.payoutPaise),
+  };
 }
 
 /**
@@ -2560,7 +2614,7 @@ async function submitBeatTheClockWithDb(
   }
 
   const durationS = await guessThePriceServerDurationS(sub.token);
-  const { body, signature } = buildBeatTheClockCompletion(
+  const { body, signature, choicePaise } = buildBeatTheClockCompletion(
     spec,
     attempt.id,
     sub,
@@ -2590,9 +2644,14 @@ async function submitBeatTheClockWithDb(
     cost: requireDevEnv("SENU_LEDGER_COST_ACCOUNT_ID"),
     payout: requireDevEnv("SENU_LEDGER_PAYOUT_ACCOUNT_ID"),
   };
-  const basePaise =
-    verified.normalized.basePaise ??
-    BigInt(process.env.SENU_COMPLETION_PRICE_PAISE ?? "0");
+  // CHOICE-LINKED BASE (#113): the base payout is the SERVER-re-derived, arm-invariant
+  // amount (clamp(Σ claimed deal values, bounds)) — NOT the flat study price. This is
+  // Beat the Clock's opt-in payout mode; the study `pricePaise` is not used for the
+  // base here. Idempotency is unchanged: `applyCompletion` keys the payout by the
+  // completion token, so a replay re-uses the same recorded amount and never double-pays.
+  const basePaise = choicePaise;
+  // The EFFORT-BONUS leg + quality gate are UNTOUCHED (the choice-linked amount is
+  // still subject to the same auto-release / withhold semantics — not bypassed).
   const bonusPaise =
     verified.normalized.bonusPaise ??
     BigInt(process.env.SENU_COMPLETION_BONUS_PAISE ?? "0");
@@ -2666,7 +2725,7 @@ async function submitBeatTheClockInMemory(
     return { status: 404, body: { ok: false, reason: "wrong_study" } };
   }
   const durationS = await guessThePriceServerDurationS(sub.token);
-  const { body, signature } = buildBeatTheClockCompletion(
+  const { body, signature, choicePaise } = buildBeatTheClockCompletion(
     spec,
     attempt.id,
     sub,
@@ -2682,11 +2741,16 @@ async function submitBeatTheClockInMemory(
     return { status: 422, body: { ok: false, reason: verified.reason } };
   }
 
+  // CHOICE-LINKED BASE (#113): record the SERVER-re-derived, arm-invariant amount as
+  // the base (NOT the flat study price). Override the normalized base (which carries
+  // the study's flat pricePaise) so the dev simulator pays the choice-linked figure,
+  // matching the DB path. The bonus + quality gate are untouched.
   let result;
   try {
-    result = devRecordSimulatedCompletion(verified.normalized, {
-      bonusReleased: shouldAutoReleaseBonus(verified.normalized),
-    });
+    result = devRecordSimulatedCompletion(
+      { ...verified.normalized, basePaise: choicePaise },
+      { bonusReleased: shouldAutoReleaseBonus(verified.normalized) },
+    );
   } catch (e) {
     if (e instanceof DuplicateSimulatedCompletionError) {
       return { status: 409, body: { ok: false, reason: "duplicate_completion" } };

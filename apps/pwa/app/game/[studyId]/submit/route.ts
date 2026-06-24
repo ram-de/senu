@@ -107,8 +107,10 @@ export async function POST(
 
   // BRANCH on a Beat the Clock study (epic #112): the single-session timed-deal
   // submit. The client POSTs NO arm, no signature, no secret — only persona +
-  // comprehensionChoice + the binary `converted` outcome (the flat path; the
-  // choice-linked payout is #113). The arm is (re)assigned server-side from the token.
+  // comprehensionChoice + the binary `converted` outcome + the deal ids it CLAIMED.
+  // CHOICE-LINKED PAYOUT (#113): the server RE-DERIVES ₹ from `claimedDealIds`
+  // against the spec (never a client amount), with an ARM-INVARIANT computation. The
+  // arm is (re)assigned server-side from the token.
   if (await isBeatTheClockStudy(studyId)) {
     const persona = validateBeatTheClockPersona(raw.persona);
     if (!persona) {
@@ -123,13 +125,21 @@ export async function POST(
         { status: 400 },
       );
     }
+    // The claimed deal ids are UNTRUSTED client input: keep only the string entries
+    // and let the server-side recompute (`submitBeatTheClock` → computeBeatThe
+    // ClockPayout) drop any unknown / decoy / duplicate id and derive the ₹. A
+    // missing/wrong-typed field ⇒ no claims ⇒ the guaranteed floor (cold-start trust).
+    const claimedDealIds = Array.isArray(raw.claimedDealIds)
+      ? raw.claimedDealIds.filter((d): d is string => typeof d === "string")
+      : [];
     const comprehensionChoice =
       typeof raw.comprehensionChoice === "string"
         ? raw.comprehensionChoice
         : null;
-    // NOTE: a client `arm` is DELIBERATELY ignored — re-assigned server-side.
+    // NOTE: a client `arm` is DELIBERATELY ignored — re-assigned server-side. A
+    // client-sent AMOUNT (if any) is also ignored — the server re-derives it.
     const btcResult = await submitBeatTheClock(
-      { token, persona, converted: raw.converted, comprehensionChoice },
+      { token, persona, converted: raw.converted, comprehensionChoice, claimedDealIds },
       session.participantId,
       studyId,
     );
