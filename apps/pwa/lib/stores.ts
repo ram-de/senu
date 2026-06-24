@@ -13,6 +13,16 @@ import {
   signPayload,
   checksumPayload,
   InMemoryQueue,
+  assignArm,
+  buildCompletionBody,
+  buildDefaultGuessThePriceSpec,
+  buildGuessThePricePayload,
+  trialParamsForArm,
+  GUESS_THE_PRICE_PERSONA_ALLOW,
+  GUESS_THE_PRICE_COMPREHENSION,
+  type StudyArm,
+  type GuessThePricePersona,
+  type TrialParams,
   type AdmissionConfig,
   type ApplyCompletionDeps,
   type LedgerAccountIds,
@@ -62,6 +72,25 @@ import {
   createTaskStore,
   createVerifyDeps,
 } from "@senu/db";
+
+/**
+ * The Study-Studio "Guess the Price" study id (epic #87, build 3/5). The native
+ * spec-driven runtime renders this study; PR 5/5 will replace the hardcoded id +
+ * fixture spec with a real `study_specs`-table lookup keyed by the launched study.
+ */
+export const GUESS_THE_PRICE_STUDY_ID = "study_guess_the_price";
+
+/**
+ * The ABSOLUTE launch URL of the native Guess-the-Price runtime. The shared
+ * `buildLaunchUrl` (startTask) does `new URL(taskUrl)`, which THROWS on a relative
+ * path — so the first-party game's task URL must be absolute. The PWA's public
+ * origin is read from `SENU_PWA_BASE_URL` (set in prod), defaulting to localhost
+ * for the no-DB dev/CI path. The runner appends `?participant_id=TOKEN` to this.
+ */
+function guessThePriceTaskUrl(): string {
+  const base = process.env.SENU_PWA_BASE_URL ?? "http://localhost:3000";
+  return new URL(`/game/${GUESS_THE_PRICE_STUDY_ID}`, base).toString();
+}
 
 /**
  * Storage + provider wiring for the onboarding API routes.
@@ -228,8 +257,10 @@ const mem: MemState = (g.__senuMemState ??= {
   notifications: [],
   phone: new Set(),
   vpa: new Set(),
-  // One demo study so the no-DB dev/CI smoke path can exercise the play loop. In
-  // production DATABASE_URL is set and the seeded "Split the Loot" row is used.
+  // Demo studies so the no-DB dev/CI smoke path can exercise the play loop. In
+  // production DATABASE_URL is set and the seeded rows are used. The second study
+  // is the Study-Studio "Guess the Price" native runtime (epic #87, build 3/5):
+  // a first-party spec-driven game, NOT an external iframe task.
   studies: [
     {
       id: "study_split_the_loot",
@@ -238,6 +269,19 @@ const mem: MemState = (g.__senuMemState ??= {
       pricePaise: 5000n,
       bonusPaise: 2000n,
       minTimeS: 60,
+      targetCompletions: null,
+      lockedAt: null,
+    },
+    {
+      id: GUESS_THE_PRICE_STUDY_ID,
+      title: "Guess the Price",
+      // First-party native runtime: the "task URL" is the in-app game route (an
+      // ABSOLUTE URL so the shared buildLaunchUrl can parse it), not a third-party
+      // host. The launch flow reuses the same `?participant_id=TOKEN` entry path.
+      taskUrl: guessThePriceTaskUrl(),
+      pricePaise: 4000n,
+      bonusPaise: 1000n,
+      minTimeS: 20,
       targetCompletions: null,
       lockedAt: null,
     },
@@ -768,6 +812,28 @@ export function splitTheLootHmacSecret(): string {
   return process.env.SPLIT_THE_LOOT_HMAC ?? "dev-split-the-loot-hmac";
 }
 
+/**
+ * The env-var NAME the Guess-the-Price study's HMAC secret is resolved under
+ * (`study.hmacSecretRef`, build 5/5). The runtime NEVER stores the secret value —
+ * only this REF — and resolves it from the process environment SERVER-SIDE at sign
+ * time. The browser never sees the ref or the secret.
+ */
+export const GUESS_THE_PRICE_HMAC_SECRET_REF = "GUESS_THE_PRICE_HMAC";
+
+/**
+ * Resolve the Guess-the-Price study's completion-HMAC secret from the env var
+ * named by `GUESS_THE_PRICE_HMAC_SECRET_REF`. Falls back to a stable per-ref dev
+ * secret so the loop closes locally without configured secrets (the same resolver
+ * shape `devCompleteWithDb` uses). SERVER-ONLY: `stores.ts` is `server-only`, so
+ * this can never be bundled into the client.
+ */
+export function guessThePriceHmacSecret(): string {
+  return (
+    process.env[GUESS_THE_PRICE_HMAC_SECRET_REF] ??
+    `senu-dev-secret::${GUESS_THE_PRICE_HMAC_SECRET_REF}`
+  );
+}
+
 /** Defense in depth: the simulator must only ever touch the in-memory store. */
 function assertDevInMemory(): void {
   if (process.env.DATABASE_URL) {
@@ -784,16 +850,18 @@ export function devVerifyDeps(): VerifyCompletionDeps {
     async getStudyById(studyId) {
       const s = mem.studies.find((x) => x.id === studyId);
       if (!s) return null;
-      // The demo study is a Mode-A experiment (the task declares its arm at
-      // completion). The arm set is a dev placeholder — the real values come from
-      // the seeded study config; only the simulator and its signed body share these.
+      // A Mode-A experiment (the runtime declares its arm at completion). The arm
+      // set is per-study: the Guess-the-Price native runtime assigns server-side
+      // from the spec's role-named arms (calm/urgent); the legacy demo carries the
+      // placeholder A/B set. Only the runner and its signed body share these.
+      const isGtp = s.id === GUESS_THE_PRICE_STUDY_ID;
       return {
         id: s.id,
         mode: "experiment",
         armField: "arm",
-        armValues: ["A", "B"],
+        armValues: isGtp ? ["calm", "urgent"] : ["A", "B"],
         minTimeS: s.minTimeS,
-        hmacSecret: splitTheLootHmacSecret(),
+        hmacSecret: isGtp ? guessThePriceHmacSecret() : splitTheLootHmacSecret(),
         pricePaise: s.pricePaise,
         bonusPaise: s.bonusPaise,
       };
@@ -1222,6 +1290,265 @@ function requireDevEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set (dev completion simulator)`);
   return v;
+}
+
+// ---------------------------------------------------------------------------
+// Study-Studio "Guess the Price" native runtime (epic #87, build 3/5)
+//
+// The spec-driven game's SERVER edge. The browser plays the persona → arm →
+// trial → buy flow, but EVERY trust decision is here, server-side:
+//   • the ARM is assigned server-side (seeded by the attempt token), NEVER read
+//     from the client — exactly the startTask discipline;
+//   • the HMAC SECRET is resolved from an env var name and never leaves this
+//     `server-only` module (the browser holds neither secret nor signature);
+//   • the completion is built into the EXACT canonical body the existing
+//     `verifyCompletion` authority verifies, signed, and recorded through that
+//     same verify→apply→quality path.
+// The buy/keep choice rides the export (`bought`) but NEVER changes the payout
+// (the study's flat price); "which arm is control" is declared Sidira-side.
+// ---------------------------------------------------------------------------
+
+/** The spec the runtime renders from. PR 5/5 replaces this fixture with a real
+ * `study_specs`-table lookup; for now the default builder exercises the runtime
+ * end-to-end against a template-valid spec. */
+function guessThePriceSpec() {
+  return buildDefaultGuessThePriceSpec();
+}
+
+/** Assign THIS attempt's arm server-side, deterministically seeded by the token —
+ * the same value used to render the trial and to sign the completion. The token is
+ * server-known, so the browser can never influence the assignment. */
+export function resolveGuessThePriceArm(token: string): {
+  arm: StudyArm;
+  trial: TrialParams;
+} {
+  const arm = assignArm(guessThePriceSpec(), token);
+  return { arm, trial: trialParamsForArm(arm) };
+}
+
+/** The view-model the game route's server component hands the client: the
+ * server-assigned arm's TRIAL params (anchor or not) — NOT the arm's role/name, so
+ * the participant can't infer the manipulation. The arm name only appears in the
+ * signed completion, never in client state. */
+export interface GuessThePriceView {
+  anchorShown: boolean;
+  anchorLabel: string | null;
+}
+
+export function guessThePriceView(token: string): GuessThePriceView {
+  const { trial } = resolveGuessThePriceArm(token);
+  return { anchorShown: trial.anchorShown, anchorLabel: trial.anchorLabel };
+}
+
+/**
+ * SCOPE OF THIS PR (3/5): the native Guess-the-Price runtime is wired against the
+ * in-memory FIXTURE study (`GUESS_THE_PRICE_STUDY_ID`). Durable, DB-backed launch
+ * — real `study_specs`-table specs, UUID study ids, and a persisted play-start
+ * timestamp that survives multi-instance / restarts — is explicitly PR 5/5's
+ * scope. We deliberately do NOT present a half-working DB path here (a UUID study
+ * id would never match the fixture slug, and a process-local play-start map would
+ * randomly fail `too_fast` across instances — codex). So when a DATABASE_URL is
+ * attached, the runtime reports `unavailable` rather than pretending to work.
+ */
+export function guessThePriceRuntimeAvailable(): boolean {
+  return !db();
+}
+
+/**
+ * Server-side gate for the game PAGE: is `token` a LIVE (issued, unexpired)
+ * attempt owned by `participantId` for `studyId`? The page calls this BEFORE
+ * rendering, so a stale / used / cross-study launch link never lets a participant
+ * do unrewarded work (codex P2). In-memory fixture path only (PR 3/5 scope).
+ */
+export function isLiveGuessThePriceAttempt(
+  token: string,
+  participantId: string,
+  studyId: string,
+): boolean {
+  if (!guessThePriceRuntimeAvailable()) return false;
+  const attempt = devFindLiveAttempt(token, participantId);
+  return !!attempt && attempt.studyId === studyId;
+}
+
+/** Validate the client-submitted persona against the template's allow-lists.
+ * Returns a clean covariate record, or null if any value is off-list/missing —
+ * an invalid persona is rejected (it would be dropped at export anyway). */
+export function validateGuessThePricePersona(
+  raw: unknown,
+): GuessThePricePersona | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const out: GuessThePricePersona = {};
+  for (const [id, allow] of Object.entries(GUESS_THE_PRICE_PERSONA_ALLOW)) {
+    const v = obj[id];
+    if (typeof v !== "string" || !allow.includes(v)) return null;
+    out[id] = v;
+  }
+  return out;
+}
+
+/**
+ * Server-recorded play-START timestamps, keyed by attempt token. The game PAGE
+ * records the start when it loads (server-side); the SUBMIT derives the duration
+ * from it — so the anti-fast-play floor is bounded by a SERVER clock, not a
+ * client-supplied `durationS` a direct POST could inflate (codex P1). In-memory
+ * for the no-DB path (process-wide singleton); PR 5/5 moves this to a column on
+ * the attempt row so it survives across server instances.
+ */
+const gStarts = globalThis as { __senuGtpStarts?: Map<string, number> };
+function gtpStarts(): Map<string, number> {
+  return (gStarts.__senuGtpStarts ??= new Map());
+}
+
+/** Record the server-side play-start for a token (idempotent: first write wins,
+ * so a reload can't reset the clock to dodge the fast-play floor). */
+export function recordGuessThePriceStart(token: string, now: number = Date.now()): void {
+  const starts = gtpStarts();
+  if (!starts.has(token)) starts.set(token, now);
+}
+
+/** The SERVER-measured elapsed seconds since play-start, or 0 if no start was
+ * recorded (a direct POST that never loaded the page → 0 → rejected `too_fast`). */
+function guessThePriceServerDurationS(token: string, now: number = Date.now()): number {
+  const start = gtpStarts().get(token);
+  if (start === undefined) return 0;
+  return Math.max(0, Math.floor((now - start) / 1000));
+}
+
+/** The client-submitted outcome of one Guess-the-Price play. */
+export interface GuessThePriceSubmission {
+  token: string;
+  persona: GuessThePricePersona;
+  /** The primary outcome (conversion): did they buy at the shown price? */
+  bought: boolean;
+  /** The RAW comprehension choice the participant picked. Graded SERVER-SIDE
+   * (the client is never trusted to assert pass/fail — codex P1). */
+  comprehensionChoice: string | null;
+}
+
+/** Build the signed completion body for a Guess-the-Price submission. The arm is
+ * (re)assigned SERVER-SIDE here from the token — any arm the client might send is
+ * ignored. The secret is resolved server-side; the returned body + signature are
+ * exactly what `verifyCompletion` expects. */
+function buildGuessThePriceCompletion(
+  attemptId: string,
+  sub: GuessThePriceSubmission,
+  secret: string,
+): { body: ReturnType<typeof buildCompletionBody>; signature: string } {
+  const { arm } = resolveGuessThePriceArm(sub.token);
+  const payload = buildGuessThePricePayload({
+    arm: arm.name,
+    persona: sub.persona,
+    bought: sub.bought,
+  });
+  // ATTENTION is graded SERVER-SIDE (codex P1): the comprehension correct answer
+  // lives here, so the client's raw choice is checked against it — a direct POST
+  // can never assert `attention: true` for itself. A wrong/absent choice fails the
+  // gate (`attention_fail` in verifyCompletion), so the play is rejected, not paid.
+  const attention = sub.comprehensionChoice === GUESS_THE_PRICE_COMPREHENSION.correctValue;
+  // DURATION is SERVER-measured from the recorded play-start (codex P1) — never a
+  // client-supplied value. A direct POST that never loaded the page has no start →
+  // 0s → rejected by the `too_fast` HARD gate. Slowness is never penalised.
+  const durationS = guessThePriceServerDurationS(sub.token);
+  const body = buildCompletionBody({
+    attemptId,
+    token: sub.token,
+    arm: arm.name,
+    payload,
+    payloadChecksum: checksumPayload(payload),
+    attention,
+    durationS,
+    nonce: randomUUID(),
+  });
+  return { body, signature: signPayload(secret, body) };
+}
+
+/**
+ * Record a Guess-the-Price completion through the REAL verify→apply→quality
+ * authority — the SAME path the console `/api/complete` webhook uses, against the
+ * in-memory FIXTURE store (PR 3/5 scope). It (1) finds the CALLER's own live
+ * attempt, (2) scopes it to the URL `studyId` (no cross-study pay — codex), (3)
+ * builds + SIGNS the canonical completion server-side (the arm is re-assigned from
+ * the token; attention is graded server-side; duration is the server clock), then
+ * (4) runs `verifyCompletion` + records it. The buy/keep choice never changes the
+ * flat payout. The DB-backed launch (UUID studies, durable play-start) is PR 5/5.
+ */
+export async function submitGuessThePrice(
+  sub: GuessThePriceSubmission,
+  participantId: string,
+  studyId: string,
+): Promise<DevCompleteResult> {
+  // PR 3/5 wires the in-memory fixture only. With a DB attached the fixture study
+  // doesn't exist (its id is a slug, not a UUID) and the play-start map isn't
+  // durable across instances — so rather than ship a subtly-broken DB path, report
+  // unavailable. PR 5/5 adds the durable, study_specs-backed implementation.
+  if (!guessThePriceRuntimeAvailable()) {
+    return { status: 503, body: { ok: false, reason: "runtime_unavailable" } };
+  }
+
+  const attempt = devFindLiveAttempt(sub.token, participantId);
+  if (!attempt) {
+    return { status: 404, body: { ok: false, reason: "no_live_attempt" } };
+  }
+  // SCOPE the submission to the study the URL names. A live token for ANOTHER
+  // study must not be completable through this study's route — else a participant
+  // could pay an unrelated study with a GTP payload (codex P1). The studyId is the
+  // TRUSTED attempt-row value; it must equal the URL `studyId` the route launched.
+  if (attempt.studyId !== studyId) {
+    return { status: 404, body: { ok: false, reason: "wrong_study" } };
+  }
+  const { body, signature } = buildGuessThePriceCompletion(
+    attempt.id,
+    sub,
+    guessThePriceHmacSecret(),
+  );
+
+  const verified = await verifyCompletion(
+    { rawBody: JSON.stringify(body), signature },
+    devVerifyDeps(),
+  );
+  if (!verified.ok) {
+    return { status: 422, body: { ok: false, reason: verified.reason } };
+  }
+
+  let result;
+  try {
+    result = devRecordSimulatedCompletion(verified.normalized, {
+      bonusReleased: shouldAutoReleaseBonus(verified.normalized),
+    });
+  } catch (e) {
+    if (e instanceof DuplicateSimulatedCompletionError) {
+      return { status: 409, body: { ok: false, reason: "duplicate_completion" } };
+    }
+    throw e;
+  }
+
+  try {
+    await recordCompletionQualitySignals(
+      {
+        participantId: verified.normalized.participantId,
+        studyId: verified.normalized.studyId,
+        attemptId: verified.normalized.attemptId,
+        completionId: result.completionId,
+        durationS: verified.normalized.durationS,
+      },
+      { ...devQualityDeps(), now: () => new Date() },
+    );
+  } catch (err) {
+    console.error("[game/submit] quality emission failed (ignored):", err);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      arm: verified.normalized.arm,
+      bought: sub.bought,
+      amountPaise: Number(result.amountPaise),
+      bonusPaise: Number(result.bonusPaise),
+      bonusReleased: result.bonusReleased,
+    },
+  };
 }
 
 // --- Participant profile (read-only, privacy-safe) -----------------------
