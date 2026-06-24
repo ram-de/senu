@@ -284,6 +284,20 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   color: var(--senu-primary);
   border: 1px solid var(--senu-hairline);
 }
+/* Secondary CTA (#103 follow-up) — a MAROON tonal/outlined button: a faint maroon
+   tint behind maroon text and a maroon border. Clearly tappable, but subordinate to
+   the white-on-maroon .btn-primary, and unmistakably DISTINCT from the disabled
+   .btn-ghost (which is near-invisible hairline + greyed at 0.45 opacity) so it never
+   reads as "greyed-out but clickable". Used for the FALLBACK finish un-lock, where
+   the participant likely finished in a new tab. §9: maroon only, never payout-green. */
+.btn-secondary {
+  background: color-mix(in srgb, var(--senu-primary) 9%, transparent);
+  color: var(--senu-primary);
+  border: 1.5px solid color-mix(in srgb, var(--senu-primary) 55%, transparent);
+}
+.btn-secondary:active {
+  background: color-mix(in srgb, var(--senu-primary) 16%, transparent);
+}
 .link-btn {
   background: none;
   border: none;
