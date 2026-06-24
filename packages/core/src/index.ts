@@ -25,6 +25,8 @@ export * from "./exportEnvelope.js";
 export * from "./studySpec.js";
 export * from "./templates.js";
 export * from "./gameValidator.js";
+export * from "./battery.js";
+export * from "./batteryValidator.js";
 export * from "./gameRuntime.js";
 export * from "./providers/payout.js";
 export * from "./providers/queue.js";
