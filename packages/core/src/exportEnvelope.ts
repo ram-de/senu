@@ -25,6 +25,7 @@ import {
   type BuildPanelOptions,
   type TimeCoarsening,
 } from "./panelExport.js";
+import { COUNTER_INTUITION_BATTERY_ITEMS_V1 } from "./templates.js";
 
 /** The envelope structure version. Bump ONLY when the envelope shape changes
  * (new top-level block, changed privacy guarantee) — NOT when a task's payload
@@ -137,6 +138,19 @@ export interface AbOutcomeBlock {
   arm: string | null;
   /** The primary-outcome value, or null if absent/dropped at sanitization. */
   outcome: BehaviorValue | null;
+  /**
+   * For a BATTERY item (epic #98): the item's stable id, so a battery completion's
+   * many `ab_outcome` blocks are distinguishable. Absent for single-outcome tasks.
+   */
+  itemId?: string;
+  /**
+   * For a BATTERY item (epic #98): the hand-vetted ground-truth direction the
+   * literature gives for this item (`treatment_higher` / `control_higher`), or
+   * `null` for a NOVEL item with no agreed prior. Carried VERBATIM so Sidira gets
+   * a predicted-vs-measured-vs-truth row per item. Absent for single-outcome tasks
+   * (which carry no per-item ground truth).
+   */
+  trueDirection?: "treatment_higher" | "control_higher" | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -507,6 +521,89 @@ export function splitDataProducts(
   };
 }
 
+/**
+ * One battery item's export descriptor (epic #98, build B/3): the item id, the
+ * metric its binary outcome rolls up to, and its hand-vetted ground-truth
+ * `trueDirection`. PR B passes the curated `COUNTER_INTUITION_BATTERY_ITEMS_V1`
+ * mapped onto this so `splitBatteryDataProducts` can emit one `ab_outcome` block
+ * per item carrying its truth — the export never INFERS the direction.
+ */
+export interface BatteryItemExportDescriptor {
+  /** The stable item id — the `items.<id>` key in the sanitized behavior values. */
+  id: string;
+  /** The metric this item's outcome rolls up to (carried verbatim; e.g. "conversion"). */
+  metric: string;
+  /** The hand-vetted ground-truth direction, or null for a NOVEL (open) item. */
+  trueDirection: "treatment_higher" | "control_higher" | null;
+}
+
+/**
+ * Split a sanitized battery `BehaviorBlock` into its data products (epic #98): ONE
+ * persona profile + ONE `ab_outcome` block PER battery item. The single-outcome
+ * `splitDataProducts` emits exactly one `abOutcome`; a battery emits N (here 6) —
+ * each carrying that item's `metric` + `trueDirection`, so Sidira gets a
+ * predicted-vs-measured-vs-truth row per item.
+ *
+ * It reads ONLY the already-sanitized `behavior.values` (privacy guarantees
+ * inherited — nothing new leaves the raw payload). Per item it reads the
+ * `<id>.arm` / `<id>.outcome` field NAMES the `COUNTER_INTUITION_BATTERY_V1` schema
+ * declares (a value sanitized away reads as null — never fabricated). The persona
+ * fields are the schema's non-item, non-freeText fields. `session_persistence` is
+ * NEVER folded into `retention`: each item's `metric` is copied through unchanged.
+ *
+ * Returns `null` for a schema that declares no battery item descriptors (i.e. the
+ * caller passed an empty list) — caller-side that means "not a battery".
+ */
+export function splitBatteryDataProducts(
+  behavior: BehaviorBlock,
+  schema: BehaviorExportSchema,
+  items: readonly BatteryItemExportDescriptor[],
+): { personaProfile: PersonaProfileBlock; abOutcomes: AbOutcomeBlock[] } | null {
+  if (items.length === 0) return null;
+
+  // The per-item arm/outcome field names this schema declares (e.g. "decoy_app_plan.arm").
+  const itemFieldNames = new Set<string>();
+  for (const it of items) {
+    itemFieldNames.add(`${it.id}.arm`);
+    itemFieldNames.add(`${it.id}.outcome`);
+  }
+
+  // Persona profile = every declared field that is NOT a per-item arm/outcome and
+  // NOT free text (free text is never in `values`). Present + valid values only.
+  const personaValues: Record<string, BehaviorValue> = {};
+  for (const field of schema.fields) {
+    if (field.type === "freeText") continue;
+    if (itemFieldNames.has(field.name)) continue;
+    const v = behavior.values[field.name];
+    if (v !== undefined) personaValues[field.name] = v;
+  }
+
+  const abOutcomes: AbOutcomeBlock[] = items.map((it) => {
+    const armRaw = behavior.values[`${it.id}.arm`];
+    const outcomeRaw = behavior.values[`${it.id}.outcome`];
+    return {
+      kind: "ab_outcome",
+      schema: schema.id,
+      // VERBATIM per item — never folded across items or relabelled.
+      metric: it.metric,
+      primaryOutcome: `${it.id}.outcome`,
+      arm: typeof armRaw === "string" ? armRaw : null,
+      outcome: outcomeRaw === undefined ? null : outcomeRaw,
+      itemId: it.id,
+      trueDirection: it.trueDirection,
+    };
+  });
+
+  return {
+    personaProfile: {
+      kind: "persona_profile",
+      schema: schema.id,
+      values: personaValues,
+    },
+    abOutcomes,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The envelope build
 // ---------------------------------------------------------------------------
@@ -549,6 +646,72 @@ export interface EnvelopeRow {
    * Carries the assigned arm + the frozen primary outcome under the template metric
    * (verbatim). Absent when the schema declares no split. */
   abOutcome?: AbOutcomeBlock;
+  /** The PER-ITEM A/B OUTCOME data products (epic #98) — present only for a BATTERY
+   * task type: ONE `ab_outcome` block per battery item, each carrying its `metric`
+   * + `trueDirection` so Sidira gets a predicted-vs-measured-vs-truth row per item.
+   * Mutually exclusive with the single-outcome `abOutcome`. Absent for non-battery
+   * tasks. */
+  abOutcomes?: AbOutcomeBlock[];
+}
+
+/**
+ * The battery-task CURATED CATALOG (epic #98): which behavior-schema id is a
+ * battery, and the curated item descriptors (id + metric + `trueDirection`) keyed
+ * by item id. The curated items are the TRUST ROOT (`templates.ts`); the export
+ * NEVER infers the direction. Keyed by schema id so the envelope build can branch a
+ * battery row to `splitBatteryDataProducts`. (A flat map, not on the schema, so the
+ * privacy-critical schema shape stays unchanged.)
+ *
+ * This is the FULL canonical catalog; the build emits a block only for the items a
+ * row's payload ACTUALLY carries (a valid spec may run a curated SUBSET — codex P2),
+ * so an unplayed item never appears as a fabricated null `ab_outcome`.
+ */
+const BATTERY_SCHEMA_ITEMS: ReadonlyMap<
+  string,
+  ReadonlyMap<string, BatteryItemExportDescriptor>
+> = new Map([
+  [
+    "counter_intuition_battery.v1",
+    new Map(
+      COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => [
+        i.id,
+        {
+          id: i.id,
+          // Each battery item rolls up to a binary choice rate (conversion), the
+          // battery template's metric (`templates.ts`).
+          metric: "conversion",
+          trueDirection: i.trueDirection,
+        },
+      ]),
+    ),
+  ],
+]);
+
+/**
+ * The curated descriptors for the items a sanitized battery row ACTUALLY carries
+ * (codex P2). A valid battery spec may run a curated SUBSET of the catalog, and the
+ * runtime only records `<id>.arm`/`<id>.outcome` for the items it ran — so we emit
+ * one `ab_outcome` per item PRESENT in this row's sanitized values, never one per
+ * canonical item. An item with neither field present (never played) is omitted, not
+ * fabricated as a null block. Returns the descriptors in the catalog's canonical
+ * order. Returns null when the schema is not a battery.
+ */
+function batteryRowItems(
+  schemaId: string,
+  behavior: BehaviorBlock,
+): BatteryItemExportDescriptor[] | null {
+  const catalog = BATTERY_SCHEMA_ITEMS.get(schemaId);
+  if (!catalog) return null;
+  const present: BatteryItemExportDescriptor[] = [];
+  for (const [id, descriptor] of catalog) {
+    if (
+      behavior.values[`${id}.arm`] !== undefined ||
+      behavior.values[`${id}.outcome`] !== undefined
+    ) {
+      present.push(descriptor);
+    }
+  }
+  return present;
 }
 
 export interface SenuExportEnvelope {
@@ -620,10 +783,20 @@ export function buildSenuExportEnvelope(
       );
     }
     const { behavior, schema } = entry;
-    // DUAL DATA PRODUCTS (build 5/5): when the schema declares a split, attach the
-    // two LABELLED blocks projected from the SAME sanitized values (no new payload
-    // read). Tasks with no pre-trial persona (Split the Loot) emit neither.
-    const split = splitDataProducts(behavior, schema);
+    // DATA PRODUCTS: a BATTERY task emits ONE persona profile + ONE `ab_outcome`
+    // block PER item (epic #98); a single-outcome task with a `dataProducts` split
+    // (build 5/5, Guess the Price) emits one persona + one `abOutcome`; a task with
+    // neither (Split the Loot) emits only the flat `behavior` block. The battery
+    // branch is checked FIRST (the battery schema declares no `dataProducts`, so it
+    // would otherwise fall through and emit nothing).
+    // A battery row emits one `ab_outcome` per item it ACTUALLY carries (a valid
+    // spec may run a curated subset — codex P2), never one per canonical item.
+    const batteryItems = batteryRowItems(schema.id, behavior);
+    const batterySplit =
+      batteryItems && batteryItems.length > 0
+        ? splitBatteryDataProducts(behavior, schema, batteryItems)
+        : null;
+    const split = batterySplit ? null : splitDataProducts(behavior, schema);
     return {
       subject: { token: p.token, attemptRef: p.attemptRef },
       study: { studyId: p.studyId, arm: p.arm },
@@ -641,9 +814,14 @@ export function buildSenuExportEnvelope(
         completedAt: p.completedAt,
       },
       behavior,
-      ...(split
-        ? { personaProfile: split.personaProfile, abOutcome: split.abOutcome }
-        : {}),
+      ...(batterySplit
+        ? {
+            personaProfile: batterySplit.personaProfile,
+            abOutcomes: batterySplit.abOutcomes,
+          }
+        : split
+          ? { personaProfile: split.personaProfile, abOutcome: split.abOutcome }
+          : {}),
     };
   });
 
