@@ -3,6 +3,7 @@ import {
   buildLaunchUrl,
   getEarnings,
   getTaskStatus,
+  isEligibleForStudy,
   isPaid,
   listAvailableTasks,
   meetsTargetingMinimums,
@@ -706,6 +707,137 @@ describe("listAvailableTasks — §8 v0 quality filter integration (#47)", () =>
       }),
     );
     expect(res).toEqual(CARDS);
+  });
+});
+
+describe("isEligibleForStudy — fail-CLOSED quality-as-eligibility write gate (#115)", () => {
+  function qStore(opts: {
+    profiles?: QualityProfile[];
+    specs?: Record<string, StudyTargetingSpec | null>;
+    throwOn?: "listProfiles" | "getLatestTargetingSpec";
+  }): TaskListQualityStore {
+    return {
+      async listProfiles() {
+        if (opts.throwOn === "listProfiles") throw new Error("boom");
+        return opts.profiles ?? [];
+      },
+      async getLatestTargetingSpec(studyId) {
+        if (opts.throwOn === "getLatestTargetingSpec") throw new Error("boom");
+        return opts.specs?.[studyId] ?? null;
+      },
+    };
+  }
+
+  it("no targeting spec ⇒ eligible (open to all)", async () => {
+    const ok = await isEligibleForStudy("p1", "s1", qStore({ specs: { s1: null } }));
+    expect(ok).toBe(true);
+  });
+
+  it("empty/unparsable minimums ⇒ eligible (no gate)", async () => {
+    const ok = await isEligibleForStudy(
+      "p1",
+      "s1",
+      qStore({ specs: { s1: spec("s1", { not_a_dim: 0.9 }) } }),
+    );
+    expect(ok).toBe(true);
+  });
+
+  it("participant ABOVE θ with enough evidence ⇒ eligible", async () => {
+    const ok = await isEligibleForStudy(
+      "p1",
+      "s1",
+      qStore({
+        profiles: [profile("p1", "protocol_adherence", 0.8, 5)],
+        specs: { s1: spec("s1", { protocol_adherence: 0.6 }) },
+      }),
+    );
+    expect(ok).toBe(true);
+  });
+
+  it("participant BELOW θ ⇒ NOT eligible (eligibility actually gates)", async () => {
+    const ok = await isEligibleForStudy(
+      "p1",
+      "s1",
+      qStore({
+        profiles: [profile("p1", "protocol_adherence", 0.4, 5)],
+        specs: { s1: spec("s1", { protocol_adherence: 0.6 }) },
+      }),
+    );
+    expect(ok).toBe(false);
+  });
+
+  it("FAIL-CLOSED: a quality-store error refuses the start (opposite of the list filter)", async () => {
+    const ok = await isEligibleForStudy(
+      "p1",
+      "s1",
+      qStore({
+        specs: { s1: spec("s1", { protocol_adherence: 0.6 }) },
+        throwOn: "listProfiles",
+      }),
+    );
+    expect(ok).toBe(false);
+  });
+});
+
+describe("startTask — quality-as-eligibility write gate (#115)", () => {
+  function qStore(specs: Record<string, StudyTargetingSpec | null>, profiles: QualityProfile[]): TaskListQualityStore {
+    return {
+      async listProfiles() {
+        return profiles;
+      },
+      async getLatestTargetingSpec(studyId) {
+        return specs[studyId] ?? null;
+      },
+    };
+  }
+
+  it("REFUSES (not_eligible) a gated study the participant doesn't meet — no attempt minted", async () => {
+    const { store, created } = fakeTaskStore({ study: STUDY });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+      qStore(
+        { study_1: spec("study_1", { protocol_adherence: 0.6 }) },
+        [profile("p1", "protocol_adherence", 0.3, 5)],
+      ),
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("not_eligible");
+    // The gate is fail-CLOSED at the WRITE: nothing was reserved.
+    expect(created).toHaveLength(0);
+  });
+
+  it("ALLOWS an eligible participant on a gated study (attempt minted)", async () => {
+    const { store, created } = fakeTaskStore({ study: STUDY });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+      qStore(
+        { study_1: spec("study_1", { protocol_adherence: 0.6 }) },
+        [profile("p1", "protocol_adherence", 0.8, 5)],
+      ),
+    );
+    expect(res.ok).toBe(true);
+    expect(created).toHaveLength(1);
+  });
+
+  it("an un-gated study is unaffected by the quality store (open to all)", async () => {
+    const { store, created } = fakeTaskStore({ study: STUDY });
+    const res = await startTask(
+      { participantId: "p1", studyId: "study_1" },
+      store,
+      qStore({ study_1: null }, []),
+    );
+    expect(res.ok).toBe(true);
+    expect(created).toHaveLength(1);
+  });
+
+  it("without a quality store, start is unchanged (back-compat)", async () => {
+    const { store, created } = fakeTaskStore({ study: STUDY });
+    const res = await startTask({ participantId: "p1", studyId: "study_1" }, store);
+    expect(res.ok).toBe(true);
+    expect(created).toHaveLength(1);
   });
 });
 

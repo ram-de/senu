@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { COUNTER_INTUITION_BATTERY_ITEMS_V1 } from "@senu/core/studio";
+import {
+  COUNTER_INTUITION_BATTERY_ITEMS_V1,
+  BEAT_THE_CLOCK_TEMPLATE_V1,
+} from "@senu/core/studio";
 import { handleStudioLaunch } from "./handler.js";
 import {
   DEFAULT_STUDIO_FORM,
   BATTERY_TEMPLATE_ID,
+  BEAT_THE_CLOCK_TEMPLATE_ID,
 } from "../../../../lib/studioSpec.js";
 
 /** A battery form: the default knobs on the battery paradigm, powered to the
@@ -173,5 +177,88 @@ describe("handleStudioLaunch — Counter-Intuition Battery (epic #98)", () => {
       checks: [],
     } as unknown);
     expect(res.status).toBe(422);
+  });
+});
+
+describe("handleStudioLaunch — Beat the Clock (epic #115)", () => {
+  /** The default 800 N powers the single binary `converted` outcome → PASSES. */
+  const BTC_FORM = {
+    ...DEFAULT_STUDIO_FORM,
+    templateId: BEAT_THE_CLOCK_TEMPLATE_ID,
+  };
+
+  it("ACCEPTS a powered Beat-the-Clock form and returns the SERVER-BUILT BTC spec", () => {
+    const res = handleStudioLaunch(BTC_FORM);
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.pass).toBe(true);
+    if (!res.pass) throw new Error("unreachable");
+    // The handler tags the paradigm so the route picks the BTC persistence path.
+    expect(res.paradigm).toBe("beatTheClock");
+    if (res.paradigm !== "beatTheClock") throw new Error("unreachable");
+    expect(res.spec.templateId).toBe(BEAT_THE_CLOCK_TEMPLATE_V1.id);
+    expect(res.spec.primaryOutcome).toBe("converted");
+    expect(res.spec.arms.map((a) => a.name)).toEqual(["control", "treatment"]);
+    expect(res.checks.every((c) => c.status === "pass")).toBe(true);
+  });
+
+  it("REFUSES an UNDERPOWERED BTC config server-side (422 blocked) — the power gate", () => {
+    const res = handleStudioLaunch({
+      ...BTC_FORM,
+      plannedN: 10,
+      reachableN: 10,
+    });
+    expect(res.status).toBe(422);
+    if (res.status !== 422) throw new Error("unreachable");
+    const power = res.body.checks.find((c) => c.id === "power");
+    expect(power?.status).toBe("block");
+  });
+
+  it("the CONTROL arm is the neutral lever server-side even if the client sends a manipulated one", () => {
+    // The control lever is never on the wire — the server fixes it neutral. A client
+    // can't author a manipulation onto the baseline arm.
+    const res = handleStudioLaunch(BTC_FORM);
+    expect(res.status).toBe(200);
+    if (res.status !== 200 || !res.pass || res.paradigm !== "beatTheClock") {
+      throw new Error("unreachable");
+    }
+    const control = res.spec.arms.find((a) => a.role === "baseline");
+    expect(control?.lever).toEqual({ sortMode: "value", timerStyle: "calm" });
+  });
+});
+
+describe("handleStudioLaunch — quality-as-eligibility (epic #115)", () => {
+  it("CLEANS + carries the eligibility minimums server-side for the route to persist", () => {
+    const res = handleStudioLaunch({
+      ...DEFAULT_STUDIO_FORM,
+      eligibilityMinimums: { protocol_adherence: 0.7, reliability: 0.6 },
+    });
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    // The server-cleaned minimums ride to the route (which persists the targeting
+    // spec); the gate result is unaffected by eligibility (it's a routing aid, not a
+    // pre-flight check), so the launch still passes.
+    expect(res.eligibilityMinimums).toEqual({
+      protocol_adherence: 0.7,
+      reliability: 0.6,
+    });
+  });
+
+  it("400s an off-spec eligibility body (junk threshold) rather than persisting garbage", () => {
+    // The request schema rejects an out-of-[0,1] threshold at the boundary.
+    const res = handleStudioLaunch({
+      ...DEFAULT_STUDIO_FORM,
+      eligibilityMinimums: { protocol_adherence: 5 },
+    });
+    expect(res.status).toBe(400);
+    if (res.status !== 400) throw new Error("unreachable");
+    expect(res.body.errors.join(" ")).toMatch(/protocol_adherence/);
+  });
+
+  it("an absent eligibility body is a valid no-gate (open to all)", () => {
+    const res = handleStudioLaunch(DEFAULT_STUDIO_FORM);
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.eligibilityMinimums).toEqual({});
   });
 });

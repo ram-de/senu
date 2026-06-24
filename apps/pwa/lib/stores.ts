@@ -2400,14 +2400,19 @@ function beatTheClockDealPool(): readonly BtcDeal[] {
 export async function resolveBeatTheClockSpec(
   studyId: string,
 ): Promise<BeatTheClockSpec | null> {
-  // DB-backed resolution (a `study_specs`-resolved Beat-the-Clock spec keyed by a
-  // UUID study id) is the DB-backed studio-launch ticket (#115) — it adds the
-  // `getCurrentBeatTheClockSpec` repo method + the studio authoring that writes the
-  // row. THIS ticket (#112) is the runtime + the no-DB fixture only: a DB-backed BTC
-  // study cannot exist yet (nothing persists one), so the DB path resolves nothing
-  // here. With a DB attached, the fixture is intentionally NOT served (mirrors the
-  // GTP / battery fixtures, so a dev fixture is never launchable in prod).
-  if (db()) return null;
+  const database = db();
+  if (database) {
+    // DB path (epic #115): the persisted CURRENT Beat-the-Clock spec a console
+    // launch wrote, re-validated against the template trust root on read. With a DB
+    // attached, the fixture is intentionally NOT served (mirrors the GTP / battery
+    // fixtures, so a dev fixture is never launchable in prod).
+    const current =
+      await createStudySpecRepo(database).getCurrentBeatTheClockSpec(studyId);
+    if (!current || current.templateId !== BEAT_THE_CLOCK_TEMPLATE_ID) {
+      return null;
+    }
+    return current.spec;
+  }
   // No-DB dev/CI: only the fixture slug renders, from the fixture spec.
   if (studyId !== BEAT_THE_CLOCK_STUDY_ID) return null;
   return buildDefaultBeatTheClockSpec();

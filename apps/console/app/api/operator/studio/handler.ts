@@ -2,11 +2,19 @@ import { z } from "zod";
 import {
   buildSpecFromForm,
   buildBatterySpecFromForm,
+  buildBeatTheClockSpecFromForm,
+  buildEligibilityMinimums,
   isBatteryForm,
+  isBtcForm,
   runPreFlightForForm,
   type StudioForm,
 } from "../../../../lib/studioSpec";
-import type { BatteryStudySpec, StudySpec } from "@senu/core/studio";
+import {
+  QUALITY_DIMENSIONS,
+  type BatteryStudySpec,
+  type BeatTheClockSpec,
+  type StudySpec,
+} from "@senu/core/studio";
 
 /**
  * Study Studio LAUNCH handler (epic #87, build 5/5). The studio builder POSTs the
@@ -26,6 +34,50 @@ import type { BatteryStudySpec, StudySpec } from "@senu/core/studio";
  * returns `{ ok, launched: true, studyId, specId }`. This handler stays pure so it
  * remains unit-testable with no DB.
  */
+
+/** A bilingual lever copy string (the urgency-badge label) on the wire. */
+const btcLocalizedTextSchema = z.object({
+  en: z.string(),
+  ta: z.string().optional(),
+});
+
+/** Zod shape for the Beat-the-Clock treatment lever on the wire (epic #115). All
+ * presentation-only — there is NO payout/deal-value field on a lever, so an arm
+ * cannot move money through it (the firewall is structural). Mirrors the core
+ * `leverSchema`; the spec validator (`preFlightCheckBeatTheClock`) is the authority
+ * that re-checks dealId references + the manipulation contrast. */
+const btcLeverSchema = z.object({
+  sortMode: z.enum(["value", "efficiency"]),
+  timerStyle: z.enum(["calm", "loud"]),
+  savingsFraming: z.boolean().optional(),
+  urgencyBadge: z
+    .object({ dealId: z.string().min(1), label: btcLocalizedTextSchema })
+    .optional(),
+  decoy: z
+    .object({ enabled: z.boolean(), targetDealId: z.string().min(1) })
+    .optional(),
+});
+
+/** A curated deal on the wire (value/time editable within bounds; id/copy pinned). */
+const btcDealSchema = z.object({
+  id: z.string().min(1),
+  name: btcLocalizedTextSchema,
+  emoji: z.string().min(1),
+  valuePaise: z.number().finite(),
+  timeCostS: z.number().finite(),
+});
+
+/** The quality-as-eligibility minimums on the wire (epic #115): a per-dimension
+ * threshold map. Keys MUST be real quality dimensions; values are thresholds in
+ * [0,1]. Defensively rejected at the boundary so a malformed eligibility body 400s
+ * rather than persisting a junk targeting spec; the gate-side `buildEligibilityMinimums`
+ * additionally drops anything off-spec. Defaults to `{}` (no eligibility gate). */
+const eligibilityMinimumsSchema = z
+  .record(
+    z.enum(QUALITY_DIMENSIONS as unknown as [string, ...string[]]),
+    z.number().gte(0).lte(1),
+  )
+  .default({});
 
 /** Zod shape for the studio form on the wire (the flat builder knobs). */
 export const studioLaunchSchema = z.object({
@@ -49,23 +101,48 @@ export const studioLaunchSchema = z.object({
   reachableN: z.number().finite(),
   hasComprehensionCheck: z.boolean(),
   copyStrings: z.array(z.string()).default([]),
+
+  // Beat the Clock (epic #115) — read only on the BTC paradigm; the GTP/battery
+  // forms omit them (the .default()s keep those bodies valid). The CONTROL arm's
+  // lever is never on the wire — it is always the neutral lever, fixed server-side
+  // in `buildBeatTheClockSpecFromForm`, so a client can't author a manipulation onto
+  // the baseline arm. Only the treatment lever + the arm-invariant payout/session/
+  // pool come from the wire, and the spec validator re-checks all of them.
+  btcTreatmentLever: btcLeverSchema.default({
+    sortMode: "value",
+    timerStyle: "loud",
+  }),
+  btcMinPaise: z.number().finite().default(2000),
+  btcMaxPaise: z.number().finite().default(6000),
+  btcSessionDurationS: z.number().finite().default(300),
+  btcDeals: z.array(btcDealSchema).default([]),
+
+  // Quality-as-eligibility (epic #115) — every paradigm. Persisted as the study's
+  // targeting-spec minimums; the §8 v0 task-list filter gates eligibility on them.
+  eligibilityMinimums: eligibilityMinimumsSchema,
 });
 
 export type StudioLaunchBody = z.infer<typeof studioLaunchSchema>;
 
 /** A passing launch carries the SERVER-BUILT, SERVER-GATED spec the route
  * persists — discriminated by `paradigm` so the route writes a single-outcome spec
- * via `launchStudySpec` or a battery spec via `launchBatterySpec`, never the wrong
- * persistence path. `spec` is internal to the route — not echoed to the client. */
+ * via `launchStudySpec`, a battery spec via `launchBatterySpec`, or a Beat-the-Clock
+ * spec via `launchBeatTheClockSpec`, never the wrong persistence path. `spec` is
+ * internal to the route — not echoed to the client. */
 export type StudioLaunchPass =
   | { paradigm: "single"; spec: StudySpec }
-  | { paradigm: "battery"; spec: BatteryStudySpec };
+  | { paradigm: "battery"; spec: BatteryStudySpec }
+  | { paradigm: "beatTheClock"; spec: BeatTheClockSpec };
 
 export type StudioLaunchResult =
   | ({
       status: 200;
       pass: true;
       checks: ReturnType<typeof runPreFlightForForm>["checks"];
+      /** The SERVER-CLEANED quality-as-eligibility minimums (epic #115) the route
+       * persists as the study's targeting spec. Empty ⇒ no eligibility gate. Built
+       * server-side from the gated form, never a client object. */
+      eligibilityMinimums: Record<string, number>;
     } & StudioLaunchPass)
   | {
       status: 422;
@@ -133,6 +210,21 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
   // the matching gate validated (each `run*PreFlight` builds the spec internally),
   // so the route persists what the gate approved, never a client object. The route
   // does the DB write (the paradigm-matched persistence path) + returns the ids.
+  //
+  // The quality-as-eligibility minimums are CLEANED server-side too (never the
+  // client's raw map) so the route persists exactly the validated targeting spec.
+  const eligibilityMinimums = buildEligibilityMinimums(form);
+
+  if (isBtcForm(form)) {
+    return {
+      status: 200,
+      pass: true,
+      paradigm: "beatTheClock",
+      spec: buildBeatTheClockSpecFromForm(form),
+      checks: result.checks,
+      eligibilityMinimums,
+    };
+  }
   if (isBatteryForm(form)) {
     return {
       status: 200,
@@ -140,6 +232,7 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
       paradigm: "battery",
       spec: buildBatterySpecFromForm(form),
       checks: result.checks,
+      eligibilityMinimums,
     };
   }
   return {
@@ -148,5 +241,6 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
     paradigm: "single",
     spec: buildSpecFromForm(form),
     checks: result.checks,
+    eligibilityMinimums,
   };
 }

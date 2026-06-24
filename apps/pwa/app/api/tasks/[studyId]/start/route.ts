@@ -1,6 +1,6 @@
 import { startTask } from "@senu/core";
 import { getSession } from "../../../../../lib/session";
-import { taskStore } from "../../../../../lib/stores";
+import { qualityStore, taskStore } from "../../../../../lib/stores";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,13 +35,24 @@ export async function POST(
 
   const { studyId } = await ctx.params;
 
+  // Pass the quality store so `startTask` enforces the study's quality-as-eligibility
+  // gate as a fail-CLOSED WRITE gate (epic #115) — a participant who doesn't meet a
+  // gated study's minimums can't mint an attempt even by POSTing the studyId directly
+  // (the task-list filter only HIDES the card; this refuses issuance). A study with
+  // no targeting spec gates no one, so the common path is unchanged.
   const result = await startTask(
     { participantId: session.participantId, studyId },
     taskStore(),
+    qualityStore(),
   );
 
   if (!result.ok) {
-    const status = result.reason === "study_not_found" ? 404 : 409;
+    const status =
+      result.reason === "study_not_found"
+        ? 404
+        : result.reason === "not_eligible"
+          ? 403
+          : 409;
     return Response.json({ ok: false, reason: result.reason }, { status });
   }
 

@@ -147,7 +147,14 @@ export type StartTaskReason =
   | "study_not_found"
   | "already_completed"
   | "study_full"
-  | "study_locked";
+  | "study_locked"
+  // The participant does not meet the study's quality-as-eligibility minimums
+  // (epic #115). UNLIKE the task-list filter (a fail-OPEN routing aid that only
+  // hides a card), this is a fail-CLOSED WRITE gate: a direct start of a gated
+  // study the participant isn't eligible for is refused here, so eligibility
+  // cannot be bypassed by POSTing the studyId. Only set when a `quality` store is
+  // injected AND the study carries a parsed targeting spec the participant fails.
+  | "not_eligible";
 
 export interface StartTaskFailure {
   ok: false;
@@ -193,6 +200,7 @@ export function buildLaunchUrl(
 export async function startTask(
   input: StartTaskInput,
   store: TaskStore,
+  quality?: TaskListQualityStore,
 ): Promise<StartTaskResult> {
   const now = input.now ?? (() => new Date());
   const completeBaseUrl = input.completeBaseUrl ?? DEFAULT_COMPLETE_BASE_URL;
@@ -208,6 +216,25 @@ export async function startTask(
   // Refuse a re-start of an already-completed study (one-per-task, §8.1).
   if (await store.hasCompletedStudy(input.participantId, input.studyId)) {
     return { ok: false, reason: "already_completed" };
+  }
+
+  // QUALITY-AS-ELIGIBILITY WRITE GATE (epic #115). When a quality store is injected
+  // AND the study carries a targeting spec, the participant must MEET its minimums to
+  // mint an attempt — the fail-CLOSED enforcement that the (fail-open, display-only)
+  // task-list filter is NOT. This closes the bypass where a participant POSTs a gated
+  // studyId directly: eligibility is checked at the write, not just the feed. It is
+  // NOT a payment authority (verifyCompletion stays the sole money gate); it only
+  // refuses ISSUANCE. A study with no spec / empty minimums gates no one. The check
+  // is fail-CLOSED on a quality-store ERROR (a participant whose eligibility cannot be
+  // confirmed is refused) — the opposite of the routing aid, because here an
+  // over-issue would actually mint a gated attempt rather than merely show a card.
+  if (quality) {
+    const eligible = await isEligibleForStudy(
+      input.participantId,
+      input.studyId,
+      quality,
+    );
+    if (!eligible) return { ok: false, reason: "not_eligible" };
   }
 
   // Reuse a live (issued + unexpired) attempt rather than minting a second token
@@ -518,6 +545,57 @@ export async function listAvailableTasks(
       err,
     );
     return cards;
+  }
+}
+
+/**
+ * Is a participant ELIGIBLE to START a study, per its quality-as-eligibility spec
+ * (epic #115)? The fail-CLOSED counterpart to the fail-open `listAvailableTasks`
+ * filter, used as a WRITE gate in `startTask` so eligibility can't be bypassed by
+ * POSTing the studyId directly.
+ *
+ *  - NO targeting spec / empty parsed minimums ⇒ TRUE (the study gates no one).
+ *  - A spec with minimums ⇒ `meetsTargetingMinimums` over the participant's profile
+ *    vector (`mean ≥ θ ∧ nEff ≥ 3` per required dim).
+ *
+ * FAIL-CLOSED on error (the opposite of the routing aid): if the quality store throws
+ * while resolving the spec or the profiles, the participant is treated as NOT eligible
+ * — a write that could not be confirmed safe is refused, never silently allowed. (For
+ * the display filter, over-showing a card is harmless; here, over-issuing would mint a
+ * gated attempt, so the safe default flips.)
+ */
+export async function isEligibleForStudy(
+  participantId: string,
+  studyId: string,
+  quality: TaskListQualityStore,
+): Promise<boolean> {
+  try {
+    const spec = await quality.getLatestTargetingSpec(studyId);
+    // No spec ⇒ no gate; eligible unconditionally (don't even read profiles).
+    if (!spec) return true;
+    const minimums = parseTargetingMinimums(spec.minimums);
+    // Empty/parsed-away minimums ⇒ no gate.
+    if (minimums.size === 0) return true;
+
+    const profiles = await quality.listProfiles(participantId);
+    const byDimension = new Map<
+      QualityDimension,
+      { mean: number; nEff: number }
+    >();
+    for (const p of profiles) {
+      byDimension.set(p.dimension, {
+        mean: p.mean,
+        nEff: effectiveSampleSize(p.alpha, p.beta),
+      });
+    }
+    return meetsTargetingMinimums(byDimension, minimums);
+  } catch (err) {
+    // FAIL-CLOSED: an unconfirmable eligibility on a WRITE path refuses issuance.
+    console.error(
+      "isEligibleForStudy: quality check failed, refusing start (fail-closed)",
+      err,
+    );
+    return false;
   }
 }
 
