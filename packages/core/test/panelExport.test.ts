@@ -158,6 +158,35 @@ describe("buildPanelExport — small-cell suppression (the crux)", () => {
     expect(belowK.rows).toHaveLength(0);
   });
 
+  it("#121: k-anonymity counts DISTINCT participants, not rows — a single repeat participant cannot satisfy k alone", () => {
+    // ONE participant contributes k completions to the same demographic cell (the
+    // repeat-participant case). Row-counting would (wrongly) emit all k; distinct-
+    // participant counting correctly sees a cell of size 1 < k and SUPPRESSES it.
+    const sameSalt = SALT;
+    const repeatRows: RawPanelRow[] = Array.from(
+      { length: DEFAULT_SUPPRESSION_K },
+      (_, i) =>
+        raw({ participantId: "solo", attemptId: `att_solo_${i}`, region: "x" }),
+    );
+    const res = buildPanelExport(repeatRows, { exportSalt: sameSalt });
+    expect(res.rows).toHaveLength(0);
+    expect(res.manifest.emittedRows).toBe(0);
+  });
+
+  it("#121: a cell of k DISTINCT participants survives even if some of them repeat", () => {
+    // k distinct people in the cell ⇒ the cell is k-anonymous; their repeat rows ride
+    // along (the privacy unit is the person, and k distinct persons are present).
+    const distinct: RawPanelRow[] = Array.from(
+      { length: DEFAULT_SUPPRESSION_K },
+      (_, i) => raw({ participantId: `pp${i}`, attemptId: `att_pp${i}` }),
+    );
+    // pp0 plays a second time (a repeat completion) in the SAME cell.
+    distinct.push(raw({ participantId: "pp0", attemptId: "att_pp0_again" }));
+    const res = buildPanelExport(distinct, { exportSalt: SALT });
+    // k distinct participants ⇒ cell passes ⇒ all k+1 rows (incl. the repeat) emit.
+    expect(res.rows).toHaveLength(DEFAULT_SUPPRESSION_K + 1);
+  });
+
   it("respects a configured higher k", () => {
     // 6 identical rows survive at k=5 but are suppressed at k=10.
     const rows = cohort(6);
@@ -272,12 +301,14 @@ describe("buildPanelExport — anonymization + carried fields", () => {
       expect(r.token).not.toMatch(/secret-uuid/);
     }
     // Two tasks by the SAME participant share a token (groupable), but each task
-    // gets its OWN distinct pseudonymized attempt ref.
+    // gets its OWN distinct pseudonymized attempt ref. The cell needs k DISTINCT
+    // participants to survive (#121: k-anon counts people, not rows), so dup + 4
+    // distinct fillers = 5 distinct participants clears k=5; dup's two rows ride along.
     const same = buildPanelExport(
       [
         raw({ participantId: "dup", attemptId: "att1" }),
         raw({ participantId: "dup", attemptId: "att2" }),
-        ...cohort(3, {}, "filler"),
+        ...cohort(4, {}, "filler"),
       ],
       { exportSalt: SALT },
     );

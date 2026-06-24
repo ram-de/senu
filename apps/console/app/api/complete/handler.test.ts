@@ -153,6 +153,10 @@ function fakeVerifyDeps(
       // handler tests assert money/leg behavior, not the borderline z-score.
       return { count: 0, mean: 0, stddev: 0 };
     },
+    // #121: no repeat studies in these handler tests ⇒ no prior arm to anchor to.
+    async getPriorArmForParticipantStudy() {
+      return null;
+    },
   };
 }
 

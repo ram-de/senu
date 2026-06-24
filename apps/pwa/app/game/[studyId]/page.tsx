@@ -17,6 +17,7 @@ import {
   batteryViews,
   resolveBeatTheClockSpec,
   beatTheClockView,
+  resolveArmSeed,
 } from "../../../lib/stores";
 import { getSession } from "../../../lib/session";
 import { GuessThePriceGame } from "../../../components/GuessThePriceGame";
@@ -71,11 +72,13 @@ export default async function GamePage({
 
     // SERVER-SIDE per-item arm resolution + per-participant shuffle: each item's
     // resolved arm copy + choices cross to the client — never the arm name. The
-    // submit route re-derives each arm from the same (token, item id) to sign.
-    // Copy renders in `en` (the authoritative locale); `batteryViews` is locale-
-    // parameterized for a future per-participant locale source — there is none yet
-    // (the splash language is a client UI choice, not persisted to the session).
-    const items = batteryViews(batterySpec, token);
+    // submit route re-derives each arm from the same SEED (+ item id) to sign.
+    // The arm SEED is sticky per participant on a repeat study (#121) and the token
+    // otherwise, computed identically here and at submit so render and signature
+    // agree. Copy renders in `en` (the authoritative locale); `batteryViews` is
+    // locale-parameterized for a future per-participant locale source.
+    const seed = await resolveArmSeed(token, session.participantId, studyId);
+    const items = batteryViews(batterySpec, seed);
     return (
       <CounterIntuitionBatteryGame
         studyId={studyId}
@@ -101,7 +104,9 @@ export default async function GamePage({
     }
     await recordGuessThePriceStart(token);
 
-    const view = beatTheClockView(beatTheClockSpec, token);
+    // STICKY arm seed (#121): per-participant on a repeat study, the token otherwise.
+    const seed = await resolveArmSeed(token, session.participantId, studyId);
+    const view = beatTheClockView(beatTheClockSpec, seed);
     return (
       <BeatTheClockGame
         studyId={studyId}
@@ -136,8 +141,11 @@ export default async function GamePage({
 
   // SERVER-SIDE arm resolution from the study's spec: only the trial view (anchor
   // shown or not) crosses to the client — never the arm's role/name (the participant
-  // can't infer the manipulation). The submit route re-derives the arm to sign.
-  const view = guessThePriceView(spec, token);
+  // can't infer the manipulation). The submit route re-derives the arm to sign from
+  // the SAME seed. The seed is sticky per participant on a repeat study (#121), the
+  // token otherwise — so a returning participant always lands in the SAME arm.
+  const seed = await resolveArmSeed(token, session.participantId, studyId);
+  const view = guessThePriceView(spec, seed);
 
   return (
     <GuessThePriceGame

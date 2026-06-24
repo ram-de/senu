@@ -161,6 +161,10 @@ describe("buildSenuExportEnvelope — battery rows carry scored + forward blocks
     }));
     return {
       studyId: "study_battery",
+      // #121: the per-participant id is REQUIRED — k-anonymity now counts distinct
+      // participants, so each fixture row must carry its own id (omitting it made all
+      // rows share one undefined-derived token ⇒ a 1-person cell ⇒ suppressed).
+      participantId,
       attemptId: `att_${participantId}`,
       collegeType: "tier1",
       region: "chennai",
@@ -212,6 +216,7 @@ describe("buildSenuExportEnvelope — battery rows carry scored + forward blocks
   it("does NOT stamp the battery label on a non-battery (Guess the Price) export", () => {
     const rows = Array.from({ length: 6 }, (_, i) => ({
       studyId: "study_gtp",
+      participantId: `g${i}`, // #121: distinct id per row (k-anon counts people)
       attemptId: `att_g${i}`,
       collegeType: "tier1",
       region: "chennai",
@@ -256,6 +261,7 @@ describe("buildSenuExportEnvelope — battery rows carry scored + forward blocks
     }));
     const rows = Array.from({ length: 6 }, (_, i) => ({
       studyId: "study_battery_subset",
+      participantId: `s${i}`, // #121: distinct id per row (k-anon counts people)
       attemptId: `att_s${i}`,
       collegeType: "tier1",
       region: "chennai",
@@ -296,6 +302,7 @@ describe("buildSenuExportEnvelope — battery rows carry scored + forward blocks
     ];
     const rows = Array.from({ length: 6 }, (_, p) => ({
       studyId: "study_battery_v1",
+      participantId: `v1_${p}`, // #121: distinct id per row (k-anon counts people)
       attemptId: `att_v1_${p}`,
       collegeType: "tier1",
       region: "chennai",

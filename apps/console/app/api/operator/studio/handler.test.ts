@@ -45,6 +45,30 @@ describe("handleStudioLaunch — server-side gate", () => {
     // It returns the SAME checklist the validator computed.
     expect(res.checks.length).toBeGreaterThan(0);
     expect(res.checks.every((c) => c.status === "pass")).toBe(true);
+    // #121: the default form is non-repeatable — the route persists false (no-op).
+    expect(res.allowRepeatParticipants).toBe(false);
+  });
+
+  it("#121: carries allowRepeatParticipants=true through to the route on a passing launch", () => {
+    const res = handleStudioLaunch({
+      ...DEFAULT_STUDIO_FORM,
+      allowRepeatParticipants: true,
+    });
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    expect(res.pass).toBe(true);
+    if (!res.pass) throw new Error("unreachable");
+    expect(res.allowRepeatParticipants).toBe(true);
+  });
+
+  it("#121: defaults allowRepeatParticipants to false when the form omits it", () => {
+    // A GTP/battery body that never sends the field stays valid + non-repeatable.
+    const { allowRepeatParticipants: _omit, ...formWithout } = DEFAULT_STUDIO_FORM;
+    const res = handleStudioLaunch(formWithout);
+    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("unreachable");
+    if (!res.pass) throw new Error("unreachable");
+    expect(res.allowRepeatParticipants).toBe(false);
   });
 
   it("REFUSES an underpowered form server-side (422 blocked), never launches", () => {

@@ -45,6 +45,15 @@ export interface StartTaskStudy {
    * payouts are untouched; clearing it back to `null` re-opens the study.
    */
   lockedAt: Date | null;
+  /**
+   * #121: when TRUE, a participant who already COMPLETED this study may start a
+   * fresh attempt and complete again (e.g. a recurring weekly game). DEFAULT
+   * FALSE (omitted ⇒ false) is the existing one-completion-per-participant
+   * behaviour — the `already_completed` gate stands. The budget reservation
+   * (`targetCompletions`) still applies per completion either way; this only
+   * relaxes WHO/WHEN a reservation is allowed.
+   */
+  allowRepeatParticipants?: boolean;
 }
 
 export interface LiveAttempt {
@@ -213,8 +222,16 @@ export async function startTask(
   // mint an attempt. Existing completions/payouts are untouched.
   if (study.lockedAt) return { ok: false, reason: "study_locked" };
 
-  // Refuse a re-start of an already-completed study (one-per-task, §8.1).
-  if (await store.hasCompletedStudy(input.participantId, input.studyId)) {
+  // Refuse a re-start of an already-completed study (one-per-task, §8.1) — UNLESS
+  // the study allows repeat participants (#121). When repeats are allowed, a
+  // returning participant who already completed MAY start a fresh attempt and
+  // complete again; the budget cap (`targetCompletions`) is still enforced per
+  // completion in `reserveAttempt`. Default-off (`allowRepeatParticipants` absent /
+  // false) keeps the exact existing gate — a strict no-op for every existing study.
+  if (
+    !study.allowRepeatParticipants &&
+    (await store.hasCompletedStudy(input.participantId, input.studyId))
+  ) {
     return { ok: false, reason: "already_completed" };
   }
 

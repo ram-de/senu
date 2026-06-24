@@ -218,6 +218,64 @@ describe("startTask — token issuance", () => {
     expect(created).toHaveLength(0);
   });
 
+  it("#121: allowRepeatParticipants=true lets an already-completed participant start AGAIN", async () => {
+    const REPEAT: StartTaskStudy = {
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/split-the-loot",
+      targetCompletions: null,
+      lockedAt: null,
+      allowRepeatParticipants: true,
+    };
+    const { store, created } = fakeTaskStore({
+      study: REPEAT,
+      // The participant ALREADY completed this study — would be blocked on a normal
+      // study, but the repeat flag skips the gate so a fresh attempt is minted.
+      completed: new Set(["p1:study_1"]),
+    });
+    const res = await startTask({ participantId: "p1", studyId: "study_1" }, store);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.reused).toBe(false);
+    // A fresh attempt WAS minted for the repeat play.
+    expect(created).toHaveLength(1);
+  });
+
+  it("#121: default-off (flag absent) STILL blocks an already-completed participant", async () => {
+    // STUDY carries no allowRepeatParticipants (undefined ⇒ false) — the strict
+    // no-op: byte-identical to the prior already_completed behaviour.
+    const { store, created } = fakeTaskStore({
+      study: STUDY,
+      completed: new Set(["p1:study_1"]),
+    });
+    const res = await startTask({ participantId: "p1", studyId: "study_1" }, store);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("already_completed");
+    expect(created).toHaveLength(0);
+  });
+
+  it("#121: a repeat study STILL refuses past the budget cap (target per completion)", async () => {
+    const REPEAT_CAPPED: StartTaskStudy = {
+      id: "study_1",
+      taskUrl: "https://decisionlab.click/split-the-loot",
+      targetCompletions: 2,
+      lockedAt: null,
+      allowRepeatParticipants: true,
+    };
+    // The study is already full (2 completions reserved) — the repeat flag relaxes
+    // the per-participant gate but NEVER the budget. A repeat start is refused full.
+    const { store, created } = fakeTaskStore({
+      study: REPEAT_CAPPED,
+      completed: new Set(["p1:study_1"]),
+      existingFill: 2,
+    });
+    const res = await startTask({ participantId: "p1", studyId: "study_1" }, store);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.reason).toBe("study_full");
+    expect(created).toHaveLength(0);
+  });
+
   it("refuses to start an operator-LOCKED study (study_locked), writing nothing", async () => {
     const LOCKED: StartTaskStudy = {
       id: "study_1",

@@ -88,6 +88,9 @@ export interface FakeWorldOptions {
   studyDurations?: number[];
   /** Inject the response-time aggregate directly (overrides `studyDurations`). */
   responseTimeStats?: { count: number; mean: number; stddev: number };
+  /** #121: the arm a PRIOR completion by this participant+study was recorded under
+   * (the sticky-arm anchor). Null/omitted ⇒ no prior completion (first attempt). */
+  priorArmForParticipantStudy?: string | null;
 }
 
 /** Sample (n−1) stats over durations, mirroring SQL `count/avg/stddev_samp`. */
@@ -140,6 +143,9 @@ export function createFakeVerifyDeps(
     },
     async getStudyResponseTimeStats() {
       return opts.responseTimeStats ?? sampleStats(opts.studyDurations ?? []);
+    },
+    async getPriorArmForParticipantStudy() {
+      return opts.priorArmForParticipantStudy ?? null;
     },
   };
 }

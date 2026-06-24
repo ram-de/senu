@@ -290,6 +290,19 @@ export const studies = pgTable("studies", {
   // student is told "full" BEFORE doing any work, never after. Budget in INK is
   // derived = target_completions × price_paise (no separate column needed).
   targetCompletions: integer("target_completions"),
+  // Repeat-participant option (#121). DEFAULT FALSE = the existing behaviour: one
+  // completion per participant per study (a returning participant who already
+  // COMPLETED is blocked from a second completion). When TRUE, a participant who
+  // already completed MAY start a fresh attempt and complete again (e.g. a recurring
+  // weekly game). NOT NULL DEFAULT false is safe on the existing non-empty `studies`
+  // table — every current study reads as non-repeatable, a strict no-op. The
+  // per-completion budget cap (`target_completions`) still applies to EACH completion;
+  // this only changes WHO/WHEN a reservation is allowed, and the arm a repeat lands
+  // in is STICKY per participant (see `assignArm`/`armSeed`) so a between-subject A/B
+  // is never contaminated within-subject.
+  allowRepeatParticipants: boolean("allow_repeat_participants")
+    .notNull()
+    .default(false),
   // Reference (e.g. a secret-manager key id), never the secret itself.
   hmacSecretRef: text("hmac_secret_ref").notNull(),
   // Lock (operator "close to new participants"). NULL = open; a timestamp = the
@@ -364,15 +377,29 @@ export const completions = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // #121: DENORMALIZED from the study at completion time so the partial unique
+    // index below can be SELF-CONTAINED (a Postgres partial-index predicate can only
+    // reference columns of its OWN table — it cannot reach into `studies`). Mirrors
+    // the existing identity denormalization (participant_id/study_id/device_fingerprint)
+    // whose comment notes dedup is enforced at the DB. DEFAULT false: every existing
+    // completion row reads as non-repeatable, so the unique constraint still covers it.
+    allowRepeatParticipants: boolean("allow_repeat_participants")
+      .notNull()
+      .default(false),
   },
   (t) => [
-    // P0-2: one completion per participant per study, enforced at the DB so a
-    // concurrent duplicate that beats verifyCompletion's read-before-write guard
-    // is rejected with a unique violation (→ duplicate_completion, no payout).
-    uniqueIndex("completions_participant_study_idx").on(
-      t.participantId,
-      t.studyId,
-    ),
+    // P0-2 + #121: one completion per participant per study — but ONLY for
+    // non-repeatable studies. The unique index is PARTIAL on
+    // `allow_repeat_participants = false`, so it still makes the DB the race-safe
+    // dedup arbiter for every existing (default-off) study (a concurrent duplicate
+    // that beats verifyCompletion's read-before-write guard is rejected with a unique
+    // violation → duplicate_completion, no payout), while a repeat-enabled study's
+    // rows are EXCLUDED from the constraint so the same participant can complete it
+    // again. Default-off behaviour is byte-identical (the predicate covers all
+    // existing rows); only an opt-in repeat study escapes the uniqueness.
+    uniqueIndex("completions_participant_study_idx")
+      .on(t.participantId, t.studyId)
+      .where(sql`${t.allowRepeatParticipants} = false`),
     // Supports the isDeviceSeen join (P1-4): device dups within a study.
     index("completions_device_study_idx").on(t.deviceFingerprint, t.studyId),
     // Supports the per-study response-time aggregate on the PAYMENT PATH (#45,

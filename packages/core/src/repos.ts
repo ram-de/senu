@@ -59,6 +59,16 @@ export interface StudyRecord {
   /** The study's discretionary EFFORT-BONUS in integer paise (build #7). 0/absent
    * ⇒ base-only. Source of truth for the bonus leg (env is only a fallback). */
   bonusPaise?: bigint;
+  /**
+   * #121: does this study allow a participant to complete it more than once?
+   * Optional (default/absent ⇒ false) so in-memory verify fakes may omit it. When
+   * FALSE (the default), `verifyCompletion`'s per-study identity dedup gates
+   * (participant/study, phone, device, vpa) stand — the existing one-completion-per-
+   * participant behaviour. When TRUE, those per-study gates are skipped so a returning
+   * participant can complete again; the per-ATTEMPT dedup (one completion per attempt)
+   * and every payout/quality gate are untouched (money path byte-identical).
+   */
+  allowRepeatParticipants?: boolean;
 }
 
 export interface AttemptRecord {
@@ -163,6 +173,20 @@ export interface VerifyCompletionDeps {
   getStudyResponseTimeStats(
     studyId: string,
   ): Promise<{ count: number; mean: number; stddev: number }>;
+  /**
+   * #121 STICKY-ARM AUTHORITY: the arm of any PRIOR completion by this participant
+   * for this study, or null if none exists. Used ONLY for a repeat-enabled experiment
+   * to ENFORCE the sticky invariant at the completion authority — a repeat attempt's
+   * declared arm MUST match the participant's first-recorded arm, so even a Mode-A /
+   * external task that self-declares its arm can never put the same person in two
+   * arms (within-subject contamination). For a non-repeat study this is never called
+   * (the per-study dedup already blocks a 2nd completion), so the default path is a
+   * strict no-op. Returns the arm string (e.g. "calm"/"urgent") or null.
+   */
+  getPriorArmForParticipantStudy(
+    participantId: string,
+    studyId: string,
+  ): Promise<string | null>;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +202,14 @@ export interface CompletionDedupKeys {
   deviceFingerprint: string | null;
   /** The completion token (denormalized from the attempt). */
   token: string;
+  /**
+   * #121: the study's repeat-participant flag, DENORMALIZED onto the completion row
+   * so the partial unique index (`completions_participant_study_idx WHERE
+   * allow_repeat_participants = false`) can be self-contained. Optional (default
+   * false) so existing callers/fakes that build a dedup key are untouched and keep
+   * the one-completion-per-participant constraint.
+   */
+  allowRepeatParticipants?: boolean;
 }
 
 export interface RecordCompletionInput {

@@ -454,6 +454,36 @@ export function StudioBuilder() {
               </span>
             </label>
           </div>
+
+          {/* Allow repeat participants (#121) — general study option, every paradigm.
+              Default OFF (one completion per participant). When on, the same
+              participant may play again; the arm stays STICKY per participant so a
+              between-subject A/B is never contaminated within-subject. */}
+          <div className="section-label" style={{ marginTop: 16 }}>
+            Participation
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label
+              htmlFor="allowRepeat"
+              style={{ display: "flex", alignItems: "center", gap: 8, textTransform: "none", letterSpacing: 0 }}
+            >
+              <input
+                id="allowRepeat"
+                data-testid="field-allow-repeat"
+                type="checkbox"
+                checked={form.allowRepeatParticipants}
+                onChange={(e) =>
+                  set("allowRepeatParticipants", e.target.checked)
+                }
+                style={{ width: "auto", height: "auto" }}
+              />
+              <span style={{ fontSize: 11 }}>Allow repeat participants</span>
+            </label>
+            <div className="hint" style={{ marginTop: 6, fontSize: 10 }}>
+              By default each participant can complete this study once. Enable to
+              let the same participant play again (e.g. a recurring weekly game).
+            </div>
+          </div>
         </div>
 
         {/* RIGHT COLUMN — live preview + quality eligibility + the real pre-flight gate */}

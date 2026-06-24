@@ -42,6 +42,43 @@ export function createCompletionRepo(db: SenuDatabase): CompletionServiceDeps {
       return db.transaction(async (txdb) => {
         const tx: CompletionTx = {
           async recordCompletion(input) {
+            // #121 STICKY-ARM, RACE-SAFE (codex P0). For a non-repeat study the partial
+            // unique index (participant_id, study_id) already serializes the single
+            // completion, so the sticky invariant is free. A REPEAT study has NO such
+            // index (by design — it must allow many completions), so two concurrent
+            // starts can mint two valid attempts and an external/Mode-A task can submit
+            // them with DIFFERENT declared arms; the pre-insert check in verifyCompletion
+            // runs OUTSIDE this transaction and could let both pass. We close that hole
+            // HERE, atomically: take a per-(participant, study) ADVISORY XACT LOCK (auto-
+            // released at commit/rollback), then re-read the participant's FIRST recorded
+            // arm INSIDE the transaction. A second concurrent completer blocks on the
+            // lock until the first commits, then sees its arm and is rejected on mismatch.
+            // This makes the completion AUTHORITY the structural guarantor of "one person,
+            // one arm" even for uncapped repeat studies. Non-repeat path: untouched.
+            const isRepeat = input.dedup.allowRepeatParticipants ?? false;
+            if (isRepeat && input.arm !== null) {
+              const lockKey = `${input.dedup.participantId}:${input.dedup.studyId}`;
+              await txdb.execute(
+                sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`,
+              );
+              const [priorRow] = await txdb
+                .select({ arm: completions.arm })
+                .from(completions)
+                .where(
+                  sql`${completions.participantId} = ${input.dedup.participantId} and ${completions.studyId} = ${input.dedup.studyId} and ${completions.arm} is not null`,
+                )
+                .orderBy(completions.verifiedAt)
+                .limit(1);
+              if (priorRow && priorRow.arm !== null && priorRow.arm !== input.arm) {
+                // The participant already has a recorded arm for this study and this
+                // completion declares a different one — refuse it (rolled back, NO
+                // payout). Reuses DuplicateCompletionError: from the money path's view
+                // this is a rejected completion with no ledger/payout effect, exactly
+                // like a duplicate. (Sequential mismatches are caught earlier with the
+                // cleaner `arm_mismatch` reason; this is the concurrency backstop.)
+                throw new DuplicateCompletionError();
+              }
+            }
             let inserted;
             try {
               inserted = await txdb
@@ -52,6 +89,12 @@ export function createCompletionRepo(db: SenuDatabase): CompletionServiceDeps {
                   studyId: input.dedup.studyId,
                   deviceFingerprint: input.dedup.deviceFingerprint,
                   token: input.dedup.token,
+                  // #121: denormalize the study's repeat flag so the partial unique
+                  // index (WHERE allow_repeat_participants = false) covers exactly the
+                  // non-repeat rows. Absent ⇒ false (the column default), so existing
+                  // callers/fakes keep the one-completion-per-participant constraint.
+                  allowRepeatParticipants:
+                    input.dedup.allowRepeatParticipants ?? false,
                   payloadChecksum: input.payloadChecksum,
                   durationS: input.durationS,
                   attentionPass: input.attentionPass,

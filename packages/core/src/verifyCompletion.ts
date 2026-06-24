@@ -60,7 +60,12 @@ export type VerifyReason =
   | "vpa_dup"
   | "missing_payload"
   | "checksum_mismatch"
-  | "arm_invalid";
+  | "arm_invalid"
+  // #121: a REPEAT participant's declared arm did not match the arm their FIRST
+  // completion was recorded under. The sticky-arm invariant is enforced at the
+  // authority so even a self-declaring (Mode-A/external) task cannot put the same
+  // person in two arms of a between-subject A/B. Only possible on a repeat study.
+  | "arm_mismatch";
 
 export interface VerifyFailure {
   ok: false;
@@ -107,6 +112,13 @@ export interface NormalizedCompletion {
   basePaise?: bigint;
   /** The study's EFFORT-BONUS in paise (build #7), when the study carries it. */
   bonusPaise?: bigint;
+  /**
+   * #121: the study's repeat-participant flag, carried through so `applyCompletion`
+   * can DENORMALIZE it onto the completion row (the partial unique index reads it).
+   * False/absent ⇒ the row participates in the one-completion-per-participant unique
+   * constraint exactly as today.
+   */
+  allowRepeatParticipants: boolean;
 }
 
 export interface VerifySuccess {
@@ -181,6 +193,16 @@ export async function verifyCompletion(
     };
   }
 
+  // #121: a study that allows repeat participants intentionally lets the SAME
+  // participant (same phone, same device, same VPA) complete it more than once, so
+  // the PER-STUDY identity dedup gates below (participant/study, phone, device, vpa)
+  // are SKIPPED for it. Default-off (`allowRepeatParticipants` absent/false — every
+  // existing study) keeps every gate exactly as before — a strict no-op. The
+  // per-ATTEMPT dedup (`getCompletionByAttemptId`) is NEVER relaxed: a single attempt
+  // token can still only ever produce one completion (replay protection), so a repeat
+  // ALWAYS requires a fresh `startTask`-issued attempt, never a re-POST of an old one.
+  const allowRepeat = study.allowRepeatParticipants ?? false;
+
   // Arm validation for experiments (DESIGN §7.3): the declared arm must be in
   // the allowed set. Data-collection studies have no arm.
   let arm: string | null = null;
@@ -189,55 +211,80 @@ export async function verifyCompletion(
     if (declared === null || !(study.armValues ?? []).includes(declared)) {
       return { ok: false, reason: "arm_invalid" };
     }
+    // #121 STICKY-ARM ENFORCEMENT (authority-side). On a repeat-enabled experiment a
+    // participant can complete more than once, so we must guarantee EVERY completion
+    // lands in the SAME arm — otherwise one person could appear in both arms (within-
+    // subject contamination of a between-subject test). The first-party PWA runtimes
+    // already re-derive a sticky arm server-side, but a Mode-A / external task self-
+    // declares its arm, so we enforce it HERE at the sole completion authority: a
+    // repeat attempt's declared arm MUST equal the arm the participant's FIRST
+    // completion was recorded under. Non-repeat studies never reach this (the per-
+    // study dedup blocks a 2nd completion), so the default path is a strict no-op.
+    if (allowRepeat) {
+      const priorArm = await deps.getPriorArmForParticipantStudy(
+        attempt.participantId,
+        attempt.studyId,
+      );
+      if (priorArm !== null && priorArm !== declared) {
+        return { ok: false, reason: "arm_mismatch" };
+      }
+    }
     arm = declared;
   }
 
-  // (4) one-per-task: no existing completion for this attempt, and none for this
-  // (participant, study) pair.
+  // (4) one-per-task: no existing completion for THIS attempt (always enforced —
+  // replay protection), and — for non-repeat studies — none for this (participant,
+  // study) pair.
   const existingForAttempt = await deps.getCompletionByAttemptId(attempt.id);
   if (existingForAttempt) {
     return { ok: false, reason: "duplicate_completion" };
   }
-  const dupParticipantStudy = await deps.hasCompletionForParticipantStudy(
-    attempt.participantId,
-    attempt.studyId,
-  );
-  if (dupParticipantStudy) {
-    return { ok: false, reason: "duplicate_completion" };
-  }
-
-  // (5) device / phone / VPA uniqueness via injected lookups.
-  const hashes = await deps.getParticipantHashes(attempt.participantId);
-  if (body.device_fingerprint) {
-    const seen = await deps.isDeviceSeen(
-      body.device_fingerprint,
+  if (!allowRepeat) {
+    const dupParticipantStudy = await deps.hasCompletionForParticipantStudy(
+      attempt.participantId,
       attempt.studyId,
     );
-    if (seen) {
-      return {
-        ok: false,
-        reason: "device_dup",
-        flag: { attemptId: attempt.id, kind: "device_dup" },
-      };
+    if (dupParticipantStudy) {
+      return { ok: false, reason: "duplicate_completion" };
     }
   }
-  if (hashes) {
-    if (await deps.isPhoneSeen(hashes.phoneHash, attempt.studyId)) {
-      return {
-        ok: false,
-        reason: "phone_dup",
-        flag: { attemptId: attempt.id, kind: "phone_dup" },
-      };
+
+  // (5) device / phone / VPA uniqueness via injected lookups — PER-STUDY identity
+  // dedup, skipped for a repeat-enabled study (the same person re-playing IS the
+  // intent). Unchanged for every default-off study.
+  if (!allowRepeat) {
+    const hashes = await deps.getParticipantHashes(attempt.participantId);
+    if (body.device_fingerprint) {
+      const seen = await deps.isDeviceSeen(
+        body.device_fingerprint,
+        attempt.studyId,
+      );
+      if (seen) {
+        return {
+          ok: false,
+          reason: "device_dup",
+          flag: { attemptId: attempt.id, kind: "device_dup" },
+        };
+      }
     }
-    if (
-      hashes.vpaHash &&
-      (await deps.isVpaSeen(hashes.vpaHash, attempt.studyId))
-    ) {
-      return {
-        ok: false,
-        reason: "vpa_dup",
-        flag: { attemptId: attempt.id, kind: "vpa_dup" },
-      };
+    if (hashes) {
+      if (await deps.isPhoneSeen(hashes.phoneHash, attempt.studyId)) {
+        return {
+          ok: false,
+          reason: "phone_dup",
+          flag: { attemptId: attempt.id, kind: "phone_dup" },
+        };
+      }
+      if (
+        hashes.vpaHash &&
+        (await deps.isVpaSeen(hashes.vpaHash, attempt.studyId))
+      ) {
+        return {
+          ok: false,
+          reason: "vpa_dup",
+          flag: { attemptId: attempt.id, kind: "vpa_dup" },
+        };
+      }
     }
   }
 
@@ -282,6 +329,9 @@ export async function verifyCompletion(
       // study distribution ⇒ WITHHOLD the effort-bonus for operator review (base
       // still pays). Pre-warmup / degenerate-stddev / not-fast ⇒ false ⇒ clean.
       borderline,
+      // #121: carried through so applyCompletion denormalizes it onto the row (the
+      // partial unique index predicate reads it). False for every default-off study.
+      allowRepeatParticipants: allowRepeat,
       // Per-study economics (build #7): the completion pays THIS study's base +
       // bonus. Undefined when a (test) study record omits them → handler falls
       // back to the env amounts.

@@ -136,6 +136,16 @@ export interface StudioForm {
    * quality dimension before a participant is eligible. Empty ⇒ the study gates no
    * one (an un-spec'd study is open to all). */
   eligibilityMinimums: Partial<Record<QualityDimension, number>>;
+
+  // -------------------------------------------------------------------------
+  // Allow repeat participants (#121) — applies to EVERY paradigm. DEFAULT FALSE:
+  // each participant can complete the study once (the current behaviour). When true,
+  // the same participant may play again (e.g. a recurring weekly game); the arm is
+  // STICKY per participant so a repeat never contaminates a between-subject A/B. The
+  // launch persists it on the study row; the start/reservation + verify paths read it.
+  // -------------------------------------------------------------------------
+  /** Allow the same participant to complete this study more than once (#121). */
+  allowRepeatParticipants: boolean;
 }
 
 /** The sensible Guess-the-Price defaults the builder opens on — the canonical
@@ -169,6 +179,9 @@ export const DEFAULT_STUDIO_FORM: StudioForm = {
   // No eligibility gate by default — an un-spec'd study is open to all (the
   // operator opts INTO a quality threshold; the absence of one gates no one).
   eligibilityMinimums: {},
+  // #121: default OFF — one completion per participant (the current behaviour). The
+  // operator opts INTO repeats for a recurring-game study.
+  allowRepeatParticipants: false,
 };
 
 /**

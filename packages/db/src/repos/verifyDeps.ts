@@ -43,6 +43,9 @@ export function createVerifyDeps(
         // pays the STUDY's base + bonus, not a global env amount.
         pricePaise: row.pricePaise,
         bonusPaise: row.bonusPaise,
+        // #121: the repeat flag drives both verifyCompletion's per-study identity
+        // dedup skip AND the completion-row denormalization (the partial unique index).
+        allowRepeatParticipants: row.allowRepeatParticipants,
       };
     },
 
@@ -151,6 +154,25 @@ export function createVerifyDeps(
         .where(eq(participants.id, participantId));
       if (!row) return null;
       return { phoneHash: row.phoneHash, vpaHash: row.vpaHash };
+    },
+
+    async getPriorArmForParticipantStudy(participantId, studyId) {
+      // #121: the arm of ANY prior completion by this participant for this study (the
+      // sticky-arm anchor). Earliest wins — order by verifiedAt so the FIRST recorded
+      // arm is authoritative; all later repeats must match it. Null when none exists
+      // (the first attempt — no constraint yet). Only called for repeat experiments.
+      const [row] = await db
+        .select({ arm: completions.arm, verifiedAt: completions.verifiedAt })
+        .from(completions)
+        .where(
+          and(
+            eq(completions.participantId, participantId),
+            eq(completions.studyId, studyId),
+          ),
+        )
+        .orderBy(completions.verifiedAt)
+        .limit(1);
+      return row?.arm ?? null;
     },
 
     async getStudyResponseTimeStats(studyId) {
