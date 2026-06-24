@@ -236,9 +236,122 @@ export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
   },
 };
 
+/**
+ * `counter_intuition_battery.v1` — the Counter-Intuition Battery template's
+ * codebook (epic #98). The battery runs 6 INDEPENDENT within-subject mini-A/Bs
+ * (see `COUNTER_INTUITION_BATTERY_ITEMS_V1` in `templates.ts`); per item the
+ * participant is randomized `control` vs `treatment` and a binary `outcome` is
+ * recorded. The export carries, PER ITEM, the assigned arm + the item's outcome
+ * (keyed by item id so PR B can emit one `ab_outcome` block per item with its
+ * `trueDirection`), plus a pre-battery persona profile collected once.
+ *
+ * Each per-item arm field allows ONLY the role-named `control`/`treatment` values
+ * (an off-list arm is dropped, never leaked). Outcomes are binary booleans.
+ *
+ * PROVISIONAL source paths: the live battery completion payload shape must be
+ * confirmed against the real runner before the console export is wired — the
+ * field set + types are the contract; the `source` paths are the only thing that
+ * may shift when grounded on live data. (The per-item paths assume an
+ * `items.<itemId>.{arm,outcome}` payload shape.)
+ */
+export const COUNTER_INTUITION_BATTERY_V1: BehaviorExportSchema = {
+  id: "counter_intuition_battery.v1",
+  fields: [
+    // --- pre-battery persona profile (collected BEFORE the items) ---
+    {
+      name: "riskAppetite",
+      source: "persona.risk_appetite",
+      type: "string",
+      allow: ["low", "medium", "high"],
+    },
+    {
+      name: "shoppingFrequency",
+      source: "persona.shopping_frequency",
+      type: "string",
+      allow: ["rarely", "sometimes", "often"],
+    },
+    {
+      name: "languagePreference",
+      source: "persona.language_preference",
+      type: "string",
+      allow: ["english", "tamil", "bilingual"],
+    },
+    // --- per-item arm + outcome (one pair per battery item, keyed by item id) ---
+    {
+      name: "decoy_app_plan.arm",
+      source: "items.decoy_app_plan.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "decoy_app_plan.outcome",
+      source: "items.decoy_app_plan.outcome",
+      type: "boolean",
+    },
+    {
+      name: "choice_overload_biscuits.arm",
+      source: "items.choice_overload_biscuits.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "choice_overload_biscuits.outcome",
+      source: "items.choice_overload_biscuits.outcome",
+      type: "boolean",
+    },
+    {
+      name: "zero_price_chocolate.arm",
+      source: "items.zero_price_chocolate.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "zero_price_chocolate.outcome",
+      source: "items.zero_price_chocolate.outcome",
+      type: "boolean",
+    },
+    {
+      name: "default_charity_addon.arm",
+      source: "items.default_charity_addon.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "default_charity_addon.outcome",
+      source: "items.default_charity_addon.outcome",
+      type: "boolean",
+    },
+    {
+      name: "payout_format_novel.arm",
+      source: "items.payout_format_novel.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "payout_format_novel.outcome",
+      source: "items.payout_format_novel.outcome",
+      type: "boolean",
+    },
+    {
+      name: "language_framing_novel.arm",
+      source: "items.language_framing_novel.arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    {
+      name: "language_framing_novel.outcome",
+      source: "items.language_framing_novel.outcome",
+      type: "boolean",
+    },
+    // Free text the runner may collect — EXCLUDED by default (A7 §6).
+    { name: "reasonText", source: "reason", type: "freeText" },
+  ],
+};
+
 const DEFAULT_REGISTRY: ReadonlyMap<string, BehaviorExportSchema> = new Map([
   [SPLIT_THE_LOOT_V1.id, SPLIT_THE_LOOT_V1],
   [GUESS_THE_PRICE_V1.id, GUESS_THE_PRICE_V1],
+  [COUNTER_INTUITION_BATTERY_V1.id, COUNTER_INTUITION_BATTERY_V1],
 ]);
 
 /** Look up a registered behavior schema by id. Returns undefined if unknown. */

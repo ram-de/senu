@@ -68,8 +68,10 @@ export interface PreFlightResult {
  * `alpha === 0.05`; other alphas are handled by `zUpperTail` (Acklam below).
  */
 const Z_0975 = 1.959963985;
-/** z_{0.80} — the 80%-power critical value (P(Z ≤ z) = 0.80). */
-const Z_080 = 0.841621234;
+/** z_{0.80} — the 80%-power critical value (P(Z ≤ z) = 0.80). Exported so the
+ * battery validator (`batteryValidator.ts`) sizes power on the SAME 80%-power
+ * constant — the two validators must never fork their statistics (epic #98). */
+export const Z_080 = 0.841621234;
 
 /**
  * Inverse standard-normal CDF (quantile) via the Acklam rational approximation.
@@ -139,7 +141,7 @@ function invNormalCdf(p: number): number {
  * which keeps the argument in the LOWER tail (α/2 stays strictly > 0 for any
  * representable α, down to ~1e-300), so the validator never throws AND a tinier α
  * yields a genuinely larger critical value (no flat cap — codex P2). */
-function zTwoSided(alpha: number): number {
+export function zTwoSided(alpha: number): number {
   if (alpha === 0.05) return Z_0975;
   // `alpha/2` can UNDERFLOW to 0 for an extremely small α (e.g. Number.MIN_VALUE),
   // and invNormalCdf(0) throws. Floor the tail probability at the smallest positive
@@ -258,7 +260,7 @@ function stableStringify(value: unknown): string {
  * behavioral readout. Documented + intentionally small; matched case-insensitively
  * as substrings. Not exhaustive — a launch lint, not a linguistic model.
  */
-const DEMAND_CUE_PHRASES = [
+export const DEMAND_CUE_PHRASES = [
   "most people",
   "obviously",
   "everyone agrees",
@@ -271,8 +273,10 @@ const DEMAND_CUE_PHRASES = [
   "as you know",
 ];
 
-/** The first demand-cue phrase found across the copy strings, or undefined. */
-function findDemandCue(copyStrings: string[]): string | undefined {
+/** The first demand-cue phrase found across the copy strings, or undefined.
+ * Exported so the battery validator lints item copy against the SAME phrase list
+ * — the demand-cue heuristic must never fork (epic #98). */
+export function findDemandCue(copyStrings: string[]): string | undefined {
   for (const raw of copyStrings) {
     const hay = raw.toLowerCase();
     for (const phrase of DEMAND_CUE_PHRASES) {
