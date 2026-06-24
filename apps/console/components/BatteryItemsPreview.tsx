@@ -3,6 +3,7 @@
 import {
   COUNTER_INTUITION_BATTERY_ITEMS_V1,
   type BatteryItem,
+  type LocalizedText,
   type TrueDirection,
 } from "@senu/core/studio";
 import type { StudioForm } from "../lib/studioSpec";
@@ -84,7 +85,7 @@ function ItemRow({ item }: { item: BatteryItem }) {
           className="mono"
           style={{ fontSize: 12, fontWeight: 600, color: "var(--senu-ink)" }}
         >
-          {item.effect}
+          {item.mechanism}
         </span>
         <DirectionChip direction={item.trueDirection} itemId={item.id} />
       </div>
@@ -96,15 +97,23 @@ function ItemRow({ item }: { item: BatteryItem }) {
       </div>
 
       <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
-        <ArmCopy label="control" copy={item.controlCopy} />
-        <ArmCopy label="treatment" copy={item.treatmentCopy} />
+        {item.kind === "ab" ? (
+          <>
+            <ArmCopy label="control" copy={item.controlCopy} />
+            <ArmCopy label="treatment" copy={item.treatmentCopy} />
+          </>
+        ) : (
+          <ArmCopy label="prompt" copy={item.copy} />
+        )}
       </div>
     </li>
   );
 }
 
-/** One arm's copy line (control / treatment), with an ink role tag. */
-function ArmCopy({ label, copy }: { label: string; copy: string }) {
+/** One arm's copy line (control / treatment / prompt), with an ink role tag.
+ * Renders the English copy; the participant-facing runtime (D2) selects the
+ * locale — this read-only console preview shows the authoritative `en` text. */
+function ArmCopy({ label, copy }: { label: string; copy: LocalizedText }) {
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
       <span
@@ -131,7 +140,7 @@ function ArmCopy({ label, copy }: { label: string; copy: string }) {
           minWidth: 0,
         }}
       >
-        {copy}
+        {copy.en}
       </span>
     </div>
   );

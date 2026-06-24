@@ -334,10 +334,27 @@ describe("buildSenuExportEnvelope — battery rows carry scored + forward blocks
       // two NOVEL nulls) — proving the legacy contract, not the v2 directions.
       expect(byId.get("decoy_app_plan")!.trueDirection).toBe("treatment_higher");
       expect(byId.get("choice_overload_biscuits")!.trueDirection).toBe("control_higher");
-      // The two NOVEL v1 items had null trueDirection ⇒ the block OMITS the field
-      // (a scored block never carries a null trueDirection — see splitBatteryDataProducts).
-      expect(byId.get("payout_format_novel")!.trueDirection).toBeUndefined();
+      // The two NOVEL v1 items had a null trueDirection (scored A/Bs with no prior).
+      // The block carries `trueDirection: null` VERBATIM — the field is PRESENT with a
+      // null value, NOT omitted — so downstream tells "novel/no prior" (null) apart
+      // from "not a battery item" (field absent), preserving the v1 contract (codex P2).
+      const novel = byId.get("payout_format_novel")!;
+      expect("trueDirection" in novel).toBe(true);
+      expect(novel.trueDirection).toBeNull();
+      expect(byId.get("language_framing_novel")!.trueDirection).toBeNull();
     }
+  });
+
+  it("does NOT stamp meta.battery when k-anonymity suppresses every battery row (codex P3)", () => {
+    // A single battery row in a unique demographic cell is suppressed by small-cell
+    // k-anon (k=5) → no battery data product is emitted → the sign-check label must
+    // NOT be stamped (it describes the EMITTED rows, not the suppressed inputs).
+    const env = buildSenuExportEnvelope([batteryRow("solo")], {
+      exportSalt: SALT,
+      k: 5,
+    });
+    expect(env.rows).toHaveLength(0);
+    expect(env.meta.battery).toBeUndefined();
   });
 });
 

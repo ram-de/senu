@@ -146,12 +146,18 @@ export interface AbOutcomeBlock {
   /**
    * For a SCORED BATTERY item (epic #98): the hand-vetted ground-truth direction
    * the literature gives (`treatment_higher` / `control_higher`). Carried VERBATIM
-   * so Sidira gets a predicted-vs-measured-vs-truth row per item. Absent for
-   * single-outcome tasks (which carry no per-item ground truth). A scored battery
-   * item's `trueDirection` is NON-null — a directionless item is a FORWARD
-   * preference item, exported as a `ForwardOutcomeBlock`, never here.
+   * so Sidira gets a predicted-vs-measured-vs-truth row per item. Absent (the field
+   * is missing) for single-outcome tasks, which carry no per-item ground truth.
+   *
+   * For a LIVE v2 scored item this is always NON-null (a directionless item is a
+   * FORWARD preference item, exported as a `ForwardOutcomeBlock`, never here). But
+   * an explicit `null` IS a valid value here for a LEGACY v1 row: the frozen v1
+   * catalog has two NOVEL items that were scored A/Bs (real arm) with NO predicted
+   * direction. They emit `trueDirection: null` VERBATIM so downstream can tell
+   * "known novel / no prior" (null) apart from "not a battery item" (field absent) —
+   * the v1 contract carried the null explicitly and must keep doing so (codex P2).
    */
-  trueDirection?: "treatment_higher" | "control_higher";
+  trueDirection?: "treatment_higher" | "control_higher" | null;
   /**
    * For a BATTERY item (epic #107/#108): the cognitive MECHANISM class the item
    * probes (e.g. `context_comparison`, `framing`, `sunk_cost`). Carried so
@@ -717,8 +723,12 @@ export function splitBatteryDataProducts(
       arm: typeof armRaw === "string" ? armRaw : null,
       outcome,
       itemId: it.id,
-      // A scored item's trueDirection is non-null; coalesce defensively away from null.
-      ...(it.trueDirection !== null ? { trueDirection: it.trueDirection } : {}),
+      // Carry the descriptor's trueDirection VERBATIM — non-null for a live v2 scored
+      // item, but an explicit `null` for the frozen v1 NOVEL items (a scored A/B with
+      // no prior). Emitting null (rather than omitting the field) preserves the v1
+      // contract so downstream distinguishes "novel/no prior" from "field absent"
+      // (codex P2).
+      trueDirection: it.trueDirection,
       mechanism: it.mechanism,
       bucket: "scored",
     });
@@ -1006,10 +1016,13 @@ export function buildSenuExportEnvelope(
   const studyId = firstRow ? firstRow.studyId : null;
 
   // HONEST SIGN-CHECK LABEL (epic #107/#108): stamp the directional-sign-check
-  // disclaimer on the meta whenever ANY row is a battery row, so downstream/
-  // customers can never over-read a sign-match as behavioral validation.
-  const hasBatteryRow = rows.some((r) =>
-    BATTERY_SCHEMA_ITEMS.has(r.behaviorSchemaId),
+  // disclaimer on the meta whenever the export ACTUALLY EMITS battery data products,
+  // so downstream/customers can never over-read a sign-match as behavioral validation.
+  // Derived from the SURVIVING envelope rows (not raw input): if k-anonymity suppresses
+  // every battery row, no battery block is emitted, so the label must not be stamped
+  // (codex P3 — the flag describes the emitted rows, not the inputs).
+  const hasBatteryRow = envRows.some(
+    (r) => r.abOutcomes !== undefined || r.forwardOutcomes !== undefined,
   );
 
   return {

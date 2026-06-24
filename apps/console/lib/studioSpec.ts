@@ -313,7 +313,13 @@ export function recommendedSampleSize(form: StudioForm): {
     Number.isFinite(mde) &&
     mde > 0;
   if (isBatteryForm(form)) {
-    const k = COUNTER_INTUITION_BATTERY_ITEMS_V1.length;
+    // The Bonferroni family is the SCORED (kind:"ab") items only — preference
+    // items test no hypothesis, so they don't enter the correction (this mirrors
+    // `requiredBatterySampleSize`'s k exactly, so the placeholder label can't drift
+    // from the gate's α/k).
+    const k = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+      (i) => i.kind === "ab",
+    ).length;
     if (!powerInputsValid) return { requiredN: null, bonferroniK: k };
     const { requiredN, k: itemsK } = requiredBatterySampleSize(
       buildBatterySpecFromForm(form),
