@@ -1,14 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { GUESS_THE_PRICE_TEMPLATE_V1 } from "@senu/core/studio";
+import {
+  GUESS_THE_PRICE_TEMPLATE_V1,
+  COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
+} from "@senu/core/studio";
 import {
   DEFAULT_STUDIO_FORM,
   buildSpecFromForm,
-  runStudioPreFlight,
+  isBatteryForm,
+  runPreFlightForForm,
+  recommendedSampleSize,
   type StudioForm,
 } from "../lib/studioSpec";
 import { StudioPreview } from "./StudioPreview";
+import { BatteryItemsPreview } from "./BatteryItemsPreview";
 import { StudioPreFlightGate } from "./StudioPreFlightGate";
 
 /**
@@ -41,6 +47,14 @@ const PARADIGMS: {
     metric: GUESS_THE_PRICE_TEMPLATE_V1.metric,
     active: true,
   },
+  {
+    // Counter-Intuition Battery (epic #98): a multi-A/B-item battery — selectable,
+    // switches the form into battery mode (curated item preview, Bonferroni power).
+    id: COUNTER_INTUITION_BATTERY_TEMPLATE_V1.id,
+    name: COUNTER_INTUITION_BATTERY_TEMPLATE_V1.name,
+    metric: COUNTER_INTUITION_BATTERY_TEMPLATE_V1.metric,
+    active: true,
+  },
   { id: "family_feud.v1", name: "Family Feud", metric: "conversion", active: false },
   {
     id: "deal_or_no_deal.v1",
@@ -57,11 +71,21 @@ export function StudioBuilder() {
     { kind: "ok" | "err"; text: string } | null
   >(null);
 
-  // Recompute the spec + the REAL gate on every form change. `preFlightCheck` is
+  const battery = isBatteryForm(form);
+
+  // Recompute the spec + the REAL gate on every form change. The gate is dispatched
+  // by paradigm (`runPreFlightForForm` → battery `preFlightCheckBattery` or the
+  // single-outcome `preFlightCheck`), the SAME dispatch the server launch re-runs —
   // pure + cheap, so deriving it on render is the single source of truth (no
-  // duplicated check state to drift).
+  // duplicated check state to drift). The GTP spec is only built for the GTP preview.
   const spec = useMemo(() => buildSpecFromForm(form), [form]);
-  const preflight = useMemo(() => runStudioPreFlight(form), [form]);
+  const preflight = useMemo(() => runPreFlightForForm(form), [form]);
+
+  // The DERIVED required N for the current paradigm, from the SAME core helper the
+  // gate's power check enforces (`requiredBatterySampleSize` Bonferroni-corrected
+  // for the battery, else `requiredSampleSize`). Displayed next to the power inputs
+  // and used to prefill the panel-size fields — the UI never re-derives the math.
+  const recommended = useMemo(() => recommendedSampleSize(form), [form]);
 
   function set<K extends keyof StudioForm>(key: K, value: StudioForm[K]) {
     setLaunchNote(null);
@@ -72,6 +96,18 @@ export function StudioBuilder() {
     const n = Number(raw);
     if (Number.isNaN(n)) return;
     set(key, n as StudioForm[K]);
+  }
+
+  /** Prefill BOTH panel-size fields to the derived required N. The fields stay
+   * editable afterward — this replaces the silent static 800 default with a visible
+   * derived target, computed from the SAME validator helper that gates the launch.
+   * A no-op when the power inputs are out of range (required N is undefined) — the
+   * gate's checklist surfaces the real reason instead. */
+  function useRecommendedN() {
+    const n = recommended.requiredN;
+    if (n === null) return;
+    setLaunchNote(null);
+    setForm((f) => ({ ...f, plannedN: n, reachableN: n }));
   }
 
   async function launch() {
@@ -164,28 +200,55 @@ export function StudioBuilder() {
         }}
       >
         <div className="form-card" style={{ maxWidth: "none" }}>
-          <div className="section-label" style={{ marginTop: 0 }}>
-            Manipulation (urgent arm)
-          </div>
-          <div className="field">
-            <label htmlFor="anchorLabel">Price anchor (urgent arm)</label>
-            <input
-              id="anchorLabel"
-              data-testid="field-anchorLabel"
-              value={form.anchorLabel}
-              onChange={(e) => set("anchorLabel", e.target.value)}
-              placeholder="₹2,999"
-            />
-            <div className="hint">
-              the anchor shown before the buy decision in the manipulation arm;
-              the baseline (calm) arm shows none.
+          {battery ? (
+            // BATTERY MODE: the 6 items are CODE-OWNED (the template's trust root),
+            // not authored here (configurator-not-generator). There is no per-arm
+            // anchor / intro-copy to author; the manipulation IS each curated item's
+            // control-vs-treatment copy. The shared knobs below (randomization, power)
+            // still apply to every item.
+            <div
+              data-testid="battery-mode-banner"
+              className="mono"
+              style={{
+                fontSize: 11,
+                lineHeight: 1.6,
+                color: "var(--senu-ink-muted)",
+                marginTop: 0,
+                marginBottom: 4,
+              }}
+            >
+              Counter-Intuition Battery — 6 hand-vetted items (curated below). The
+              items are code-owned and not editable here; you set the shared
+              randomization, power, and comprehension knobs.
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="section-label" style={{ marginTop: 0 }}>
+                Manipulation (urgent arm)
+              </div>
+              <div className="field">
+                <label htmlFor="anchorLabel">Price anchor (urgent arm)</label>
+                <input
+                  id="anchorLabel"
+                  data-testid="field-anchorLabel"
+                  value={form.anchorLabel}
+                  onChange={(e) => set("anchorLabel", e.target.value)}
+                  placeholder="₹2,999"
+                />
+                <div className="hint">
+                  the anchor shown before the buy decision in the manipulation arm;
+                  the baseline (calm) arm shows none.
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="section-label">Randomization</div>
           <div className="form-row">
             <div className="field">
-              <label htmlFor="baselineShare">Baseline (calm) share</label>
+              <label htmlFor="baselineShare">
+                {battery ? "Control share (per item)" : "Baseline (calm) share"}
+              </label>
               <input
                 id="baselineShare"
                 data-testid="field-baselineShare"
@@ -196,7 +259,11 @@ export function StudioBuilder() {
                 value={form.baselineShare}
                 onChange={(e) => setNum("baselineShare", e.target.value)}
               />
-              <div className="hint">urgent gets the remainder (sums to 1).</div>
+              <div className="hint">
+                {battery
+                  ? "treatment gets the remainder, per item (sums to 1)."
+                  : "urgent gets the remainder (sums to 1)."}
+              </div>
             </div>
             <div className="field">
               <label htmlFor="blockSize">Block size</label>
@@ -273,21 +340,74 @@ export function StudioBuilder() {
             </div>
           </div>
 
-          <div className="section-label">Participant copy</div>
-          <div className="field">
-            <label htmlFor="copy">Intro copy (linted for demand cues)</label>
-            <input
-              id="copy"
-              data-testid="field-copy"
-              value={form.copyStrings.join(" ")}
-              onChange={(e) => set("copyStrings", e.target.value ? [e.target.value] : [])}
-            />
-            <div className="hint">
-              avoid leading phrases (“most people”, “the right answer”) — the gate
-              lints for demand cues.
+          {/* PANEL-SIZE AUTO-FILL (all paradigms): the DERIVED required N, from the
+              SAME core helper the gate's power check enforces — Bonferroni-corrected
+              (α/k over the k items) for the battery, the single-comparison power calc
+              otherwise. Displaying + prefilling from the validator's own figure keeps
+              the target visible (not a silent static 800) and impossible to drift. */}
+          <div
+            data-testid="recommended-n"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              marginTop: 4,
+              padding: "8px 10px",
+              border: "1px solid var(--senu-hairline)",
+              borderRadius: "var(--senu-r-admin)",
+              background: "var(--senu-surface-sunk)",
+            }}
+          >
+            <div
+              className="mono tnum"
+              style={{ fontSize: 11, color: "var(--senu-ink-muted)", lineHeight: 1.5 }}
+            >
+              needs ≥{" "}
+              <span data-testid="recommended-n-value" style={{ color: "var(--senu-ink)", fontWeight: 600 }}>
+                {recommended.requiredN ?? "—"}
+              </span>{" "}
+              completions
+              {recommended.bonferroniK !== undefined
+                ? ` (Bonferroni α/${recommended.bonferroniK}, ${recommended.bonferroniK} items)`
+                : ""}
             </div>
+            <button
+              type="button"
+              className="btn"
+              data-testid="use-recommended-n"
+              onClick={useRecommendedN}
+              // Disabled when the power inputs are out of range (no derived N to
+              // prefill) — the gate's checklist explains why; this isn't the place.
+              disabled={recommended.requiredN === null}
+              style={{ height: "auto", padding: "5px 10px", fontSize: 11 }}
+            >
+              use recommended
+            </button>
           </div>
 
+          {!battery && (
+            <>
+              <div className="section-label">Participant copy</div>
+              <div className="field">
+                <label htmlFor="copy">Intro copy (linted for demand cues)</label>
+                <input
+                  id="copy"
+                  data-testid="field-copy"
+                  value={form.copyStrings.join(" ")}
+                  onChange={(e) =>
+                    set("copyStrings", e.target.value ? [e.target.value] : [])
+                  }
+                />
+                <div className="hint">
+                  avoid leading phrases (“most people”, “the right answer”) — the
+                  gate lints for demand cues.
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className="section-label">Comprehension</div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label
               htmlFor="comprehension"
@@ -310,7 +430,11 @@ export function StudioBuilder() {
 
         {/* RIGHT COLUMN — live preview + the real pre-flight gate */}
         <div style={{ display: "grid", gap: 16 }}>
-          <StudioPreview form={form} spec={spec} />
+          {battery ? (
+            <BatteryItemsPreview form={form} />
+          ) : (
+            <StudioPreview form={form} spec={spec} />
+          )}
           <StudioPreFlightGate
             result={preflight}
             onLaunch={launch}

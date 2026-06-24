@@ -76,8 +76,14 @@ export interface BatteryPreFlightOpts {
  * (enrollment happens in whole randomization blocks — same rule the single-
  * outcome path enforces). Allocation/blockSize are read defensively (schema_valid
  * owns their validity); fall back to a balanced two-arm split / one-per-arm block.
+ *
+ * EXPORTED (epic #98, build C/3) so the studio builder can DISPLAY the derived
+ * required N and prefill the panel-size inputs from the SAME figure the `power`
+ * gate below enforces — the UI never re-derives the Bonferroni math, so the
+ * "needs ≥ N" line + the "use recommended" auto-fill can never drift from the
+ * validator that blocks the launch.
  */
-function requiredBatterySampleSize(spec: BatteryStudySpec): {
+export function requiredBatterySampleSize(spec: BatteryStudySpec): {
   requiredN: number;
   k: number;
 } {

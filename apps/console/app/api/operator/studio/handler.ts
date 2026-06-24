@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
   buildSpecFromForm,
-  runStudioPreFlight,
+  buildBatterySpecFromForm,
+  isBatteryForm,
+  runPreFlightForForm,
   type StudioForm,
 } from "../../../../lib/studioSpec";
-import type { StudySpec } from "@senu/core/studio";
+import type { BatteryStudySpec, StudySpec } from "@senu/core/studio";
 
 /**
  * Study Studio LAUNCH handler (epic #87, build 5/5). The studio builder POSTs the
@@ -51,24 +53,29 @@ export const studioLaunchSchema = z.object({
 
 export type StudioLaunchBody = z.infer<typeof studioLaunchSchema>;
 
+/** A passing launch carries the SERVER-BUILT, SERVER-GATED spec the route
+ * persists — discriminated by `paradigm` so the route writes a single-outcome spec
+ * via `launchStudySpec` or a battery spec via `launchBatterySpec`, never the wrong
+ * persistence path. `spec` is internal to the route — not echoed to the client. */
+export type StudioLaunchPass =
+  | { paradigm: "single"; spec: StudySpec }
+  | { paradigm: "battery"; spec: BatteryStudySpec };
+
 export type StudioLaunchResult =
-  | {
+  | ({
       status: 200;
-      /** The gate PASSED. The route persists `spec` (never a client object) and
-       * returns the launched ids. `spec` is internal to the route — not echoed
-       * back to the client. */
       pass: true;
-      spec: StudySpec;
-      checks: ReturnType<typeof runStudioPreFlight>["checks"];
-    }
+      checks: ReturnType<typeof runPreFlightForForm>["checks"];
+    } & StudioLaunchPass)
   | {
       status: 422;
       pass: false;
       body: {
         ok: false;
         reason: "blocked";
-        /** The server-computed checklist — the SAME `preFlightCheck` the UI ran. */
-        checks: ReturnType<typeof runStudioPreFlight>["checks"];
+        /** The server-computed checklist — the SAME pre-flight gate the UI ran
+         * (single-outcome OR battery, per the posted paradigm). */
+        checks: ReturnType<typeof runPreFlightForForm>["checks"];
       };
     }
   | {
@@ -107,7 +114,11 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
   }
 
   const form: StudioForm = parsed.data;
-  const result = runStudioPreFlight(form);
+  // DISPATCH on the posted paradigm: a battery is gated by `preFlightCheckBattery`,
+  // everything else by the single-outcome `preFlightCheck`. `runPreFlightForForm`
+  // is the SAME dispatch the client preview uses, so the displayed gate and this
+  // server re-run agree per paradigm (no client/server gate divergence).
+  const result = runPreFlightForForm(form);
 
   // SERVER-SIDE GATE: never trust the client. Recompute, and refuse on a block.
   if (result.blocked) {
@@ -118,13 +129,23 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
     };
   }
 
-  // Gate passed. Build the spec server-side from the gated form — this is the
-  // exact object `runStudioPreFlight` validated (it calls `buildSpecFromForm`
-  // internally), so the route persists what the gate approved, never a client
-  // object. The route does the DB write + returns the launched ids.
+  // Gate passed. Build the spec server-side from the gated form — the EXACT object
+  // the matching gate validated (each `run*PreFlight` builds the spec internally),
+  // so the route persists what the gate approved, never a client object. The route
+  // does the DB write (the paradigm-matched persistence path) + returns the ids.
+  if (isBatteryForm(form)) {
+    return {
+      status: 200,
+      pass: true,
+      paradigm: "battery",
+      spec: buildBatterySpecFromForm(form),
+      checks: result.checks,
+    };
+  }
   return {
     status: 200,
     pass: true,
+    paradigm: "single",
     spec: buildSpecFromForm(form),
     checks: result.checks,
   };
