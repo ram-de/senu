@@ -322,4 +322,68 @@ describe("beatTheClockRuntime — completion payload", () => {
     // The rich per-deal trace (order/timing) is still NOT in the signed payload.
     expect(payload).not.toHaveProperty("claims");
   });
+
+  it("#114 audit path: carries the READ-ONLY payout audit block when supplied", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      claimedDealIds: ["data", "mega"],
+      payout: {
+        payoutPaise: 5500 as never,
+        rawClaimedPaise: 5500,
+        countedDealIds: ["mega", "data"],
+        droppedDealIds: ["ghost", "combo"],
+        countedTimeCostS: 240,
+        flooredUp: false,
+        cappedDown: false,
+        sessionDurationS: 300,
+      },
+    });
+    // ONLY the explicit, allowlisted audit fields ride — counted ids sorted, dropped
+    // claims carried as a COUNT (never the raw rejected strings — codex HIGH).
+    expect(payload.payout).toEqual({
+      countedDealIds: ["data", "mega"],
+      droppedDealCount: 2,
+      rawClaimedPaise: 5500,
+      payoutPaise: 5500,
+      countedTimeCostS: 240,
+      flooredUp: false,
+      cappedDown: false,
+      sessionDurationS: 300,
+    });
+  });
+
+  it("#114 audit: dropped ids are reduced to a COUNT, never carried verbatim", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      payout: {
+        payoutPaise: 2000 as never,
+        rawClaimedPaise: 0,
+        countedDealIds: [],
+        // Identity-shaped strings a hostile client could POST as unknown claims.
+        droppedDealIds: ["+919876543210", "cust_streamly"],
+        countedTimeCostS: 0,
+        flooredUp: true,
+        cappedDown: false,
+        sessionDurationS: 300,
+      },
+    });
+    const audit = payload.payout as Record<string, unknown>;
+    expect(audit).not.toHaveProperty("droppedDealIds");
+    expect(audit.droppedDealCount).toBe(2);
+    expect(JSON.stringify(payload)).not.toContain("+919876543210");
+    expect(JSON.stringify(payload)).not.toContain("cust_streamly");
+  });
+
+  it("#114 audit path is OPT-IN: omitting `payout` leaves the flat shape unchanged", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "control",
+      persona: { budgetPressure: "ok", shoppingStyle: "compare", riskAppetite: "safe" },
+      converted: false,
+    });
+    expect(payload).not.toHaveProperty("payout");
+  });
 });

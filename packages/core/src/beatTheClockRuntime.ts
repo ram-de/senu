@@ -46,6 +46,7 @@ import type {
   BtcLever,
   BtcLocalizedText,
 } from "./beatTheClock.js";
+import type { BeatTheClockPayoutResult } from "./beatTheClockPayout.js";
 import { effectiveLever } from "./beatTheClock.js";
 
 // ---------------------------------------------------------------------------
@@ -411,6 +412,15 @@ export type BeatTheClockPersona = Record<string, string>;
  * The full per-deal trace (order, timing) stays client-side for the export envelope
  * (#114); only the banked ids — the payout's invariant input — are signed here.
  *
+ * CHOICE AUDIT for export (#114): when the server's already-computed
+ * `BeatTheClockPayoutResult` is supplied (`payout`), a READ-ONLY audit block rides the
+ * signed payload — the counted/dropped deal ids, the raw vs clamped paise, the counted
+ * time, the floor/cap clamp flags, and the session duration the payout was computed
+ * against. This is the data the #114 behavior-export schema allowlists; it CHANGES
+ * NOTHING about the realized ₹ (that is `payout.payoutPaise`, computed independently in
+ * `beatTheClockPayout.ts` — this only records what was already produced). Omitted ⇒ no
+ * audit block (back-compat with the flat / pre-#114 path).
+ *
  * `arm` is verbatim so a later export reflects the actual assignment; "which arm is
  * control" is the role name (§11), never inferred. The payout is ARM-INVARIANT: the
  * arm rides the payload for the EXPORT/analysis, NEVER as an input to the ₹.
@@ -424,6 +434,10 @@ export function buildBeatTheClockPayload(input: {
    * #113). Omitted on the flat path. The server re-derives ₹ from these + the spec;
    * it is NEVER an amount the client controls. */
   claimedDealIds?: readonly string[];
+  /** The server's already-computed choice-linked payout RESULT + the session duration
+   * it was computed against (#114 export audit). Read-only — recording it here NEVER
+   * changes the realized ₹ (`computeBeatTheClockPayout` derived it independently). */
+  payout?: BeatTheClockPayoutResult & { sessionDurationS: number };
 }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     persona: { ...input.persona },
@@ -433,6 +447,32 @@ export function buildBeatTheClockPayload(input: {
   if (input.claimedDealIds !== undefined) {
     // Carried in a stable order so the canonical checksum/signature is deterministic.
     payload.claimedDealIds = [...input.claimedDealIds].sort();
+  }
+  if (input.payout !== undefined) {
+    // The READ-ONLY choice audit the #114 export allowlists. Explicit, primitive
+    // fields ONLY (no spread of an unknown shape) so nothing un-permitted leaks; the
+    // realized payout is recorded, never re-computed here.
+    //
+    // SECURITY (#114 codex HIGH): `countedDealIds` are PROVEN curated-pool members
+    // (computeBeatTheClockPayout admits an id only if it resolves in the arm-invariant
+    // pool), so they are safe pool-choice ids — carried sorted (deterministic checksum).
+    // `droppedDealIds`, by contrast, contains UNTRUSTED, UNRESOLVED client strings
+    // (unknown ids / decoys / dupes the participant POSTed verbatim) — a hostile client
+    // could stuff a phone / VPA / customer id in there. We therefore carry ONLY the
+    // COUNT of dropped claims (the analytic signal — "how many claims were rejected"),
+    // NEVER the raw dropped strings, so no participant-controlled free string can ride
+    // the export through this field.
+    const p = input.payout;
+    payload.payout = {
+      countedDealIds: [...p.countedDealIds].sort(),
+      droppedDealCount: p.droppedDealIds.length,
+      rawClaimedPaise: p.rawClaimedPaise,
+      payoutPaise: p.payoutPaise,
+      countedTimeCostS: p.countedTimeCostS,
+      flooredUp: p.flooredUp,
+      cappedDown: p.cappedDown,
+      sessionDurationS: p.sessionDurationS,
+    };
   }
   return payload;
 }

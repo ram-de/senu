@@ -2525,6 +2525,11 @@ function buildBeatTheClockCompletion(
     // Carry only the COUNTED (real, claimable, de-duplicated) ids — the exact set the
     // payout derives from — so the signed payload + the export reflect the truth.
     claimedDealIds: payout.countedDealIds,
+    // The READ-ONLY choice audit for the #114 export (counted/dropped ids, raw vs
+    // clamped paise, counted time, clamp flags) + the time budget it was computed
+    // against. This records the payout module's ALREADY-COMPUTED result; it changes
+    // nothing about `choicePaise` below (still `payout.payoutPaise`).
+    payout: { ...payout, sessionDurationS: timeBudgetS },
   });
   const attention =
     sub.comprehensionChoice === BEAT_THE_CLOCK_COMPREHENSION.correctValue;

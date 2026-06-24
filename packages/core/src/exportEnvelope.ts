@@ -50,6 +50,22 @@ export type BehaviorFieldSpec =
   | { name: string; source: string; type: "string"; allow: string[] }
   /** An array of allow-listed enum strings; non-allowed elements are dropped. */
   | { name: string; source: string; type: "enumArray"; allow: string[] }
+  /** A controlled array of NON-EMPTY string IDS (e.g. deal-pool ids that identify
+   * CHOICES, not participants — they are not quasi-identifiers and carry no PII).
+   * Unlike `enumArray` there is no fixed `allow` set (the ids are template-defined,
+   * not a closed enum), but it is STILL an allowlist projection, not a passthrough:
+   * the field must be DECLARED to emit, only string elements survive (non-strings and
+   * empties are dropped, never the row), and free text is NEVER declared this way
+   * (declare participant prose as `freeText`).
+   *
+   * ⚠️ DECLARE THIS ONLY FOR A SOURCE OF PROVEN, SERVER-RESOLVED IDS (codex HIGH).
+   * Because there is no `allow` set, an `idArray` cannot tell a real id from an
+   * arbitrary participant-supplied string — so it must NEVER point at a field that can
+   * hold UNRESOLVED client input (e.g. Beat-the-Clock's `droppedDealIds`, which are
+   * raw rejected client strings — those are exported as a COUNT instead). Used for the
+   * Beat-the-Clock payout audit's `countedDealIds` (#114), which are proven curated-
+   * pool members. */
+  | { name: string; source: string; type: "idArray" }
   /** A number coarsened into a bucket label (e.g. "1000-1500") from ascending
    * edges. Never emits the raw number. */
   | { name: string; source: string; type: "numberBucket"; buckets: number[] }
@@ -294,6 +310,132 @@ export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
 };
 
 /**
+ * `beat_the_clock.v1` — the Study Studio "Beat the Clock" template's codebook
+ * (epic #114; sidira#484). A single-session timed-deal game: the participant first
+ * answers a sealed PERSONA block (collected BEFORE the timed session, so persona is
+ * measured INDEPENDENT of the manipulation, §11 firewall), then plays a 5-minute
+ * session under one of two arms (`control` = neutral presentation, `treatment` =
+ * one presentation lever set). The PRIMARY OUTCOME is the binary `converted`; the
+ * metric is `conversion`.
+ *
+ * THE PAYOUT FIREWALL HOLDS HERE TOO: the realized ₹ is choice-linked + ARM-INVARIANT
+ * (`beatTheClockPayout.ts`) — this schema only READS the payout module's already-
+ * computed audit (which deals counted/dropped, the raw-vs-clamped sum, the clamp
+ * flags, the counted time, the session duration). NONE of these is an input to the ₹,
+ * and this schema NEVER alters the money path; it allowlists what was produced.
+ *
+ * The allowlist carries EXACTLY: the 3 pre-trial persona covariates; the assigned
+ * `arm` (control/treatment, the role-named binding §11); the binary `converted`
+ * outcome; and the server-side CHOICE AUDIT (`payout.*`): the COUNTED deal ids, the
+ * COUNT of dropped claims, the pre-clamp raw sum + the clamped realized payout in
+ * paise, the counted time cost, the floor/cap clamp flags, and the session duration.
+ * NO raw identity, NO phone/VPA, NO customer field — those are not in the completion
+ * payload and are not declared here. Any free text the runner collects is EXCLUDED by
+ * default (recorded as a redaction), like every other task.
+ *
+ * THE COUNTED-vs-DROPPED ASYMMETRY (codex HIGH): `payout.countedDealIds` are PROVEN
+ * curated-pool members — `computeBeatTheClockPayout` admits an id ONLY if it resolves
+ * to a real deal in the arm-invariant pool — so they identify CHOICES (e.g.
+ * `data`/`mega`), never participants, and carry no PII. They ride as an `idArray` (a
+ * controlled non-empty-string array; un-stringy elements dropped — never free text).
+ * `droppedDealIds`, by contrast, are UNTRUSTED, UNRESOLVED client strings (unknown /
+ * decoy / duplicate ids the participant POSTed verbatim) — a hostile client could
+ * stuff a phone / VPA / customer id in there. Exporting them as an open id array would
+ * breach the allowlist, so they are NOT emitted as ids at all: only the COUNT of
+ * dropped claims (`payout.droppedDealCount`, the analytic "how many were rejected"
+ * signal) crosses, and no participant-controlled string can ride this field.
+ */
+export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
+  id: "beat_the_clock.v1",
+  fields: [
+    // --- pre-session persona profile (collected BEFORE the timed session) ---
+    {
+      name: "budgetPressure",
+      source: "persona.budgetPressure",
+      type: "string",
+      allow: ["tight", "ok", "relaxed"],
+    },
+    {
+      name: "shoppingStyle",
+      source: "persona.shoppingStyle",
+      type: "string",
+      allow: ["fast", "compare"],
+    },
+    {
+      name: "riskAppetite",
+      source: "persona.riskAppetite",
+      type: "string",
+      allow: ["safe", "balanced", "bold"],
+    },
+    // --- the A/B trial outcome + assigned arm ---
+    { name: "converted", source: "converted", type: "boolean" },
+    {
+      name: "arm",
+      source: "arm",
+      type: "string",
+      allow: ["control", "treatment"],
+    },
+    // --- the server-side CHOICE AUDIT (the payout module's already-computed result,
+    // beatTheClockPayout.ts). Read-only — none of these is a payout input. The deal
+    // id arrays identify CHOICES (pool ids), not participants. ---
+    {
+      name: "payout.countedDealIds",
+      source: "payout.countedDealIds",
+      type: "idArray",
+    },
+    // The DROPPED claims are carried as a COUNT, NEVER the raw ids: dropped ids are
+    // UNTRUSTED, UNRESOLVED client strings (unknown / decoy / duplicate ids the
+    // participant POSTed verbatim) — a hostile client could stuff a phone / VPA in
+    // there, so exporting them as an open id array would breach the allowlist (codex
+    // HIGH). The count is the analytic signal ("how many claims were rejected"); the
+    // carrier already replaces the strings with this number (beatTheClockRuntime.ts).
+    {
+      name: "payout.droppedDealCount",
+      source: "payout.droppedDealCount",
+      type: "number",
+    },
+    {
+      name: "payout.rawClaimedPaise",
+      source: "payout.rawClaimedPaise",
+      type: "number",
+    },
+    {
+      name: "payout.payoutPaise",
+      source: "payout.payoutPaise",
+      type: "number",
+    },
+    {
+      name: "payout.countedTimeCostS",
+      source: "payout.countedTimeCostS",
+      type: "number",
+    },
+    { name: "payout.flooredUp", source: "payout.flooredUp", type: "boolean" },
+    { name: "payout.cappedDown", source: "payout.cappedDown", type: "boolean" },
+    {
+      name: "payout.sessionDurationS",
+      source: "payout.sessionDurationS",
+      type: "number",
+    },
+    // Free text the runner may collect — EXCLUDED by default (A7 §6).
+    { name: "reasonText", source: "reason", type: "freeText" },
+  ],
+  // DUAL DATA PRODUCTS (mirrors Guess the Price): the pre-trial persona profile and
+  // the A/B outcome (`converted` under one of two arms). `metric` is `conversion`,
+  // carried verbatim — never relabelled. The payout-audit fields stay in the flat
+  // `behavior` block (they are CHOICE behavior, not a covariate nor the A/B outcome
+  // metric) and ride neither data product, so Sidira #478 reads `ab_outcome`
+  // uniformly with Guess the Price (arm + conversion outcome, nothing else).
+  dataProducts: {
+    personaProfile: ["budgetPressure", "shoppingStyle", "riskAppetite"],
+    abOutcome: {
+      metric: "conversion",
+      primaryOutcome: "converted",
+      armField: "arm",
+    },
+  },
+};
+
+/**
  * `counter_intuition_battery.v1` — the ORIGINAL (v1) Counter-Intuition Battery
  * codebook (epic #98), kept REGISTERED as a LEGACY contract. The behavior schema
  * id is the VERSIONED export contract: completions already recorded under v1 carry
@@ -450,6 +592,7 @@ export const COUNTER_INTUITION_BATTERY_V2: BehaviorExportSchema = {
 const DEFAULT_REGISTRY: ReadonlyMap<string, BehaviorExportSchema> = new Map([
   [SPLIT_THE_LOOT_V1.id, SPLIT_THE_LOOT_V1],
   [GUESS_THE_PRICE_V1.id, GUESS_THE_PRICE_V1],
+  [BEAT_THE_CLOCK_V1.id, BEAT_THE_CLOCK_V1],
   // Both battery schema versions stay registered: v1 (legacy rows) + v2 (new item set).
   [COUNTER_INTUITION_BATTERY_V1.id, COUNTER_INTUITION_BATTERY_V1],
   [COUNTER_INTUITION_BATTERY_V2.id, COUNTER_INTUITION_BATTERY_V2],
@@ -521,6 +664,15 @@ function coerceField(
       // Keep only allow-listed string elements; drop the rest (never the row).
       return raw.filter(
         (x): x is string => typeof x === "string" && spec.allow.includes(x),
+      );
+    }
+    case "idArray": {
+      if (!Array.isArray(raw)) return undefined;
+      // Keep only non-empty string ids; drop non-strings / empties (never the row).
+      // No `allow` set (ids are template-defined), but still strings-only — a payload
+      // can never smuggle an object / free text through an id array.
+      return raw.filter(
+        (x): x is string => typeof x === "string" && x.length > 0,
       );
     }
     case "numberBucket":

@@ -6,6 +6,7 @@ import {
   sanitizeBehavior,
   splitDataProducts,
   GUESS_THE_PRICE_V1,
+  BEAT_THE_CLOCK_V1,
   SENU_EXPORT_ENVELOPE_VERSION,
   SPLIT_THE_LOOT_V1,
   type BehaviorExportSchema,
@@ -399,5 +400,253 @@ describe("buildSenuExportEnvelope — dual data products on each row", () => {
     expect(env.rows[0]!.abOutcome).toBeUndefined();
     // …but the flat behavior block is still present.
     expect(env.rows[0]!.behavior.schema).toBe("split_the_loot.v1");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BEAT THE CLOCK (epic #114; sidira#484) — behavior schema + dual data products
+// ---------------------------------------------------------------------------
+
+/**
+ * A Beat-the-Clock-shaped raw completion payload: the pre-session persona block,
+ * the assigned arm, the binary `converted` outcome, the banked claimed ids, and the
+ * server-side READ-ONLY payout audit (`payout.*`). Plus identity-ish noise the
+ * allowlist must DROP (raw phone, customer id, the runner's free-text reason).
+ */
+function btcPayload(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    persona: {
+      budgetPressure: "tight",
+      shoppingStyle: "fast",
+      riskAppetite: "bold",
+    },
+    arm: "treatment",
+    converted: true,
+    claimedDealIds: ["combo", "data", "mega"],
+    // The carrier (buildBeatTheClockPayload) emits a COUNT of dropped claims, NOT the
+    // raw dropped ids (those are untrusted client strings — codex HIGH).
+    payout: {
+      countedDealIds: ["data", "mega"],
+      droppedDealCount: 3,
+      rawClaimedPaise: 5500,
+      payoutPaise: 5500,
+      countedTimeCostS: 240,
+      flooredUp: false,
+      cappedDown: false,
+      sessionDurationS: 300,
+    },
+    // ---- NONE of the following may EVER appear in the projection ----
+    reason: "I grabbed the big one — my sister Anjali said go for it",
+    phone: "+919876543210",
+    phone_hash: "deadbeefdeadbeef",
+    customer_id: "cust_streamly",
+    upi_vpa: "anjali@upi",
+    ...over,
+  };
+}
+
+function btcCohort(n: number, over: Partial<RawEnvelopeRow> = {}): RawEnvelopeRow[] {
+  return Array.from({ length: n }, (_, i) =>
+    row({
+      participantId: `b${i}`,
+      behaviorSchemaId: BEAT_THE_CLOCK_V1.id,
+      arm: "treatment",
+      rawPayload: btcPayload(),
+      ...over,
+    }),
+  );
+}
+
+describe("beat_the_clock.v1 behavior schema (allowlist projection)", () => {
+  it("is registered in the default registry", () => {
+    expect(getBehaviorSchema("beat_the_clock.v1")).toBe(BEAT_THE_CLOCK_V1);
+  });
+
+  it("allowlists EXACTLY the permitted fields, dropping everything else", () => {
+    const behavior = sanitizeBehavior(btcPayload(), BEAT_THE_CLOCK_V1);
+    expect(behavior.schema).toBe("beat_the_clock.v1");
+    // The permitted fields are present + correctly typed.
+    expect(behavior.values).toEqual({
+      budgetPressure: "tight",
+      shoppingStyle: "fast",
+      riskAppetite: "bold",
+      converted: true,
+      arm: "treatment",
+      // countedDealIds are PROVEN pool members (server-resolved) — safe to ride.
+      "payout.countedDealIds": ["data", "mega"],
+      // Dropped claims ride as a COUNT, never raw ids (untrusted client strings).
+      "payout.droppedDealCount": 3,
+      "payout.rawClaimedPaise": 5500,
+      "payout.payoutPaise": 5500,
+      "payout.countedTimeCostS": 240,
+      "payout.flooredUp": false,
+      "payout.cappedDown": false,
+      "payout.sessionDurationS": 300,
+    });
+    // The free-text reason is EXCLUDED by default (recorded as a redaction).
+    expect(behavior.values).not.toHaveProperty("reasonText");
+    expect(behavior.redactions).toContainEqual({
+      field: "reasonText",
+      reason: "free_text_excluded",
+    });
+  });
+
+  it("never leaks raw identity / customer / un-permitted payload keys (k-anon)", () => {
+    const behavior = sanitizeBehavior(btcPayload(), BEAT_THE_CLOCK_V1);
+    const serialized = JSON.stringify(behavior);
+    // No raw identity, no customer field, no free-text content.
+    expect(serialized).not.toContain("+919876543210"); // phone
+    expect(serialized).not.toContain("deadbeefdeadbeef"); // phone_hash
+    expect(serialized).not.toContain("cust_streamly"); // customer id
+    expect(serialized).not.toContain("anjali@upi"); // VPA
+    expect(serialized).not.toContain("Anjali"); // free-text content
+    // No undeclared key survived the allowlist.
+    expect(behavior.values).not.toHaveProperty("phone");
+    expect(behavior.values).not.toHaveProperty("phone_hash");
+    expect(behavior.values).not.toHaveProperty("customer_id");
+    expect(behavior.values).not.toHaveProperty("upi_vpa");
+  });
+
+  it("idArray (countedDealIds) drops non-string elements, never the row", () => {
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        payout: {
+          ...((btcPayload().payout as Record<string, unknown>) ?? {}),
+          // A hostile payload sneaks an object + an empty string into the id array.
+          countedDealIds: ["data", { phone: "+91999" }, "", "mega"],
+        },
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    // Only the non-empty STRING ids survive — the object + empty are dropped.
+    expect(behavior.values["payout.countedDealIds"]).toEqual(["data", "mega"]);
+    expect(JSON.stringify(behavior)).not.toContain("+91999");
+  });
+
+  it("NEVER exports raw dropped deal ids — only the count (closes the leak, codex HIGH)", () => {
+    // Even if a hostile payload puts identity-shaped strings in droppedDealIds, the
+    // export schema declares NO id field for them — only `payout.droppedDealCount`.
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        payout: {
+          ...((btcPayload().payout as Record<string, unknown>) ?? {}),
+          droppedDealIds: ["+919876543210", "cust_streamly", "anjali@upi"],
+          droppedDealCount: 3,
+        },
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    // The raw dropped strings never cross — no id field is declared for them.
+    expect(behavior.values).not.toHaveProperty("payout.droppedDealIds");
+    expect(behavior.values["payout.droppedDealCount"]).toBe(3);
+    const serialized = JSON.stringify(behavior);
+    expect(serialized).not.toContain("+919876543210");
+    expect(serialized).not.toContain("cust_streamly");
+    expect(serialized).not.toContain("anjali@upi");
+  });
+
+  it("redacts (never fabricates) an absent/invalid permitted field", () => {
+    const behavior = sanitizeBehavior(
+      // arm off-allowlist + payoutPaise missing.
+      btcPayload({
+        arm: "sneaky",
+        payout: {
+          ...((btcPayload().payout as Record<string, unknown>) ?? {}),
+          payoutPaise: undefined,
+        },
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    expect(behavior.values).not.toHaveProperty("arm");
+    expect(behavior.values).not.toHaveProperty("payout.payoutPaise");
+    expect(behavior.redactions).toContainEqual({
+      field: "arm",
+      reason: "invalid_or_missing",
+    });
+  });
+});
+
+describe("beat_the_clock.v1 dual data products (persona_profile + ab_outcome)", () => {
+  it("partitions persona profile vs A/B outcome, shaped like Guess the Price", () => {
+    const behavior = sanitizeBehavior(btcPayload(), BEAT_THE_CLOCK_V1);
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split).not.toBeNull();
+    if (!split) throw new Error("unreachable");
+
+    // (a) PERSONA PROFILE — the 3 pre-trial covariates only.
+    expect(split.personaProfile.kind).toBe("persona_profile");
+    expect(split.personaProfile.values).toEqual({
+      budgetPressure: "tight",
+      shoppingStyle: "fast",
+      riskAppetite: "bold",
+    });
+    // The persona block carries NEITHER the arm, the outcome, NOR the payout audit.
+    expect(split.personaProfile.values).not.toHaveProperty("converted");
+    expect(split.personaProfile.values).not.toHaveProperty("arm");
+    expect(split.personaProfile.values).not.toHaveProperty(
+      "payout.payoutPaise",
+    );
+
+    // (b) A/B OUTCOME — SAME shape as Guess the Price (arm + conversion outcome,
+    // metric verbatim). Sidira #478 reads it uniformly across both task types.
+    expect(split.abOutcome.kind).toBe("ab_outcome");
+    expect(split.abOutcome.metric).toBe("conversion");
+    expect(split.abOutcome.metric).not.toBe("retention");
+    expect(split.abOutcome.primaryOutcome).toBe("converted");
+    expect(split.abOutcome.arm).toBe("treatment");
+    expect(split.abOutcome.outcome).toBe(true);
+    // The ab_outcome carries no persona covariate and no payout-audit field.
+    expect(split.abOutcome).not.toHaveProperty("budgetPressure");
+    expect(split.abOutcome).not.toHaveProperty("payout.payoutPaise");
+  });
+
+  it("a dropped/absent outcome reads as null, never fabricated", () => {
+    const behavior = sanitizeBehavior(
+      btcPayload({ converted: undefined }),
+      BEAT_THE_CLOCK_V1,
+    );
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.outcome).toBeNull();
+  });
+});
+
+describe("buildSenuExportEnvelope — Beat the Clock dual products per row", () => {
+  it("attaches labelled personaProfile + abOutcome blocks for a BTC study", () => {
+    const env = buildSenuExportEnvelope(btcCohort(5), { exportSalt: SALT });
+    expect(env.rows).toHaveLength(5);
+    const r = env.rows[0]!;
+    // Both products present + distinctly labelled (mirrors the GTP envelope shape).
+    expect(r.personaProfile?.kind).toBe("persona_profile");
+    expect(r.abOutcome?.kind).toBe("ab_outcome");
+    expect(r.personaProfile?.values.budgetPressure).toBe("tight");
+    expect(r.abOutcome?.metric).toBe("conversion");
+    expect(r.abOutcome?.primaryOutcome).toBe("converted");
+    expect(r.abOutcome?.arm).toBe("treatment");
+    expect(r.abOutcome?.outcome).toBe(true);
+    // The flat behavior block still carries the choice audit (payout.* fields).
+    expect(r.behavior.schema).toBe("beat_the_clock.v1");
+    expect(r.behavior.values["payout.payoutPaise"]).toBe(5500);
+    expect(r.behavior.values["payout.countedDealIds"]).toEqual(["data", "mega"]);
+    // It is NOT a battery — no per-item block arrays.
+    expect(r.abOutcomes).toBeUndefined();
+    expect(r.forwardOutcomes).toBeUndefined();
+    // Identity / free text NEVER leaks through any block of the emitted row.
+    const serialized = JSON.stringify(r);
+    expect(serialized).not.toContain("Anjali");
+    expect(serialized).not.toContain("+919876543210");
+    expect(serialized).not.toContain("cust_streamly");
+    expect(serialized).toContain("budgetPressure"); // sanity (permitted key present)
+  });
+
+  it("the pseudonymous participant ref is the existing k-anon HMAC ref (no raw id)", () => {
+    const env = buildSenuExportEnvelope(btcCohort(5), { exportSalt: SALT });
+    const r = env.rows[0]!;
+    // Same pseudonym contract every product uses (per-export HMAC), enabling repeat
+    // dedup (#121 precursor) WITHOUT leaking the raw participant id / attempt id.
+    expect(typeof r.subject.token).toBe("string");
+    expect(r.subject.token).toMatch(/^[0-9a-f]{64}$/); // HMAC-SHA256 hex
+    expect(r.subject.attemptRef).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.subject.token).not.toBe("b0"); // not the raw participantId
+    expect(env.meta.privacy.pseudonym).toBe("per_export_hmac_sha256");
   });
 });
