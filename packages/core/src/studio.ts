@@ -14,3 +14,11 @@
 export * from "./studySpec.js";
 export * from "./templates.js";
 export * from "./gameValidator.js";
+// Counter-Intuition Battery (epic #98): the PURE, crypto-free battery surface a
+// client builder needs — the spec types + validator (`battery.ts`), and the
+// battery pre-flight gate + the exported `requiredBatterySampleSize` helper
+// (`batteryValidator.ts`). NEITHER imports `node:crypto` (the server-only battery
+// RUNTIME, `batteryRuntime.ts` — `assignBatteryItemArm`, `signCompletion`, … —
+// stays behind the main barrel, exactly like `gameRuntime.ts`).
+export * from "./battery.js";
+export * from "./batteryValidator.js";

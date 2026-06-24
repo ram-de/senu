@@ -190,8 +190,14 @@ export function zTwoSided(alpha: number): number {
  * full-block enrollment that meets the requirement (e.g. balanced `[0.5,0.5]` /
  * blockSize 4: perArm-total 786 ⇒ rounded to 788, since 786 isn't a multiple of 4).
  * blockSize is read defensively too (fallback: a one-per-arm block).
+ *
+ * EXPORTED (epic #98, build C/3) so the studio builder can DISPLAY the derived
+ * required N and prefill the panel-size inputs from the SAME figure the `power`
+ * gate below enforces — the UI never re-derives the power math, so the single-
+ * outcome "needs ≥ N" line + the "use recommended" auto-fill can never drift from
+ * the validator that blocks the launch.
  */
-function requiredSampleSize(spec: StudySpec): { requiredN: number } {
+export function requiredSampleSize(spec: StudySpec): { requiredN: number } {
   const { mde, alpha } = spec.power;
   const z = zTwoSided(alpha) + Z_080;
 

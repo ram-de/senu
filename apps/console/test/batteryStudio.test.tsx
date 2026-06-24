@@ -1,0 +1,231 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  COUNTER_INTUITION_BATTERY_ITEMS_V1,
+  COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
+} from "@senu/core/studio";
+import { StudioBuilder } from "../components/StudioBuilder.js";
+import {
+  DEFAULT_STUDIO_FORM,
+  BATTERY_TEMPLATE_ID,
+  isBatteryForm,
+  runBatteryPreFlight,
+  recommendedSampleSize,
+  buildBatterySpecFromForm,
+  type StudioForm,
+} from "../lib/studioSpec.js";
+
+afterEach(cleanup);
+
+/**
+ * Counter-Intuition Battery in the Studio (epic #98, build C/3). The battery must
+ * be SELECTABLE in the paradigm picker, switch the form into battery mode (the 6
+ * curated items render with correct `trueDirection` chips), the panel-size auto-fill
+ * must derive the right required N from the SAME Bonferroni helper the gate enforces
+ * (the 1212 case), and "use recommended" must prefill both N fields. An underpowered
+ * battery BLOCKS Launch (client) — the server 422 is covered in handler.test.ts.
+ *
+ * The single-outcome Studio path stays byte-identical (its own studioGate.test +
+ * handler.test cover it); these tests only add the battery surface.
+ */
+
+const BATTERY_FORM: StudioForm = {
+  ...DEFAULT_STUDIO_FORM,
+  templateId: BATTERY_TEMPLATE_ID,
+};
+
+describe("studioSpec bridge — battery dispatch & required-N", () => {
+  it("isBatteryForm flips on the battery template id", () => {
+    expect(isBatteryForm(DEFAULT_STUDIO_FORM)).toBe(false);
+    expect(isBatteryForm(BATTERY_FORM)).toBe(true);
+  });
+
+  it("recommendedSampleSize is the Bonferroni 1212 case for the curated battery", () => {
+    // 6 items, mde 0.1, alpha 0.05, blockSize 2, 50/50 → Bonferroni α/6 → N≥1212.
+    const rec = recommendedSampleSize(BATTERY_FORM);
+    expect(rec.requiredN).toBe(1212);
+    expect(rec.bonferroniK).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
+  });
+
+  it("the default 800 N underpowers the battery → the power row blocks", () => {
+    // The static default (800) is BELOW the Bonferroni requirement (1212), so the
+    // battery gate's power row blocks until the operator uses the recommended N.
+    const result = runBatteryPreFlight(BATTERY_FORM);
+    expect(result.blocked).toBe(true);
+    const power = result.checks.find((c) => c.id === "power");
+    expect(power?.status).toBe("block");
+    expect(power?.detail).toContain("1212");
+  });
+
+  it("prefilling both N fields to the recommended value clears the power block", () => {
+    const powered: StudioForm = {
+      ...BATTERY_FORM,
+      plannedN: 1212,
+      reachableN: 1212,
+    };
+    const result = runBatteryPreFlight(powered);
+    const power = result.checks.find((c) => c.id === "power");
+    expect(power?.status).toBe("pass");
+    expect(result.blocked).toBe(false);
+  });
+
+  it("recommendedSampleSize NEVER throws on an out-of-range alpha (codex P2 guard)", () => {
+    // The alpha input isn't structurally constrained — an operator can type 2.
+    // `zTwoSided` throws for alpha≥1; the display helper must NOT crash the render,
+    // it returns a null placeholder and lets the gate report the schema block.
+    for (const templateId of [DEFAULT_STUDIO_FORM.templateId, BATTERY_TEMPLATE_ID]) {
+      const bad: StudioForm = { ...DEFAULT_STUDIO_FORM, templateId, alpha: 2 };
+      expect(() => recommendedSampleSize(bad)).not.toThrow();
+      expect(recommendedSampleSize(bad).requiredN).toBeNull();
+      // A non-positive MDE is equally out of domain.
+      const badMde: StudioForm = { ...DEFAULT_STUDIO_FORM, templateId, mde: 0 };
+      expect(() => recommendedSampleSize(badMde)).not.toThrow();
+      expect(recommendedSampleSize(badMde).requiredN).toBeNull();
+    }
+  });
+
+  it("buildBatterySpecFromForm authors the curated items verbatim + comprehension", () => {
+    const spec = buildBatterySpecFromForm(BATTERY_FORM);
+    expect(spec.templateId).toBe(BATTERY_TEMPLATE_ID);
+    expect(spec.items.map((i) => i.id)).toEqual(
+      COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => i.id),
+    );
+    expect(spec.comprehensionRequired).toBe(true);
+    expect(spec.behaviorSchema).toBe(
+      COUNTER_INTUITION_BATTERY_TEMPLATE_V1.behaviorSchemaId,
+    );
+  });
+});
+
+describe("StudioBuilder — battery paradigm", () => {
+  it("offers the battery as a SELECTABLE (active) paradigm", () => {
+    render(<StudioBuilder />);
+    const btn = screen.getByTestId(
+      `paradigm-${BATTERY_TEMPLATE_ID}`,
+    ) as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+    expect(btn.disabled).toBe(false);
+  });
+
+  it("selecting the battery switches into battery mode (item preview, no anchor field)", () => {
+    render(<StudioBuilder />);
+    // Single-outcome default: the anchor field is present, no battery preview.
+    expect(screen.queryByTestId("field-anchorLabel")).toBeTruthy();
+    expect(screen.queryByTestId("battery-items-preview")).toBeNull();
+
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+
+    // Battery mode: the items preview appears; the GTP-only anchor + copy fields go.
+    expect(screen.getByTestId("battery-items-preview")).toBeTruthy();
+    expect(screen.getByTestId("battery-mode-banner")).toBeTruthy();
+    expect(screen.queryByTestId("field-anchorLabel")).toBeNull();
+    expect(screen.queryByTestId("field-copy")).toBeNull();
+  });
+
+  it("renders all 6 curated items with the correct trueDirection chips", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+
+    const rows = screen
+      .getByTestId("battery-items-list")
+      .querySelectorAll("li");
+    expect(rows.length).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
+
+    for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
+      // Each item row + its control/treatment copy renders.
+      const row = screen.getByTestId(`battery-item-${item.id}`);
+      expect(row.textContent).toContain(item.controlCopy.split("\n")[0]);
+      expect(row.textContent).toContain(item.treatmentCopy.split("\n")[0]);
+
+      // The chip carries the right ground-truth label + data attribute.
+      const chip = screen.getByTestId(`direction-chip-${item.id}`);
+      const expectedLabel =
+        item.trueDirection === "treatment_higher"
+          ? "treatment ↑"
+          : item.trueDirection === "control_higher"
+            ? "control ↑"
+            : "novel — open";
+      expect(chip.textContent).toBe(expectedLabel);
+      expect(chip.getAttribute("data-direction")).toBe(
+        item.trueDirection ?? "novel",
+      );
+    }
+  });
+
+  it("§9: the battery preview uses NO payout-green / lime fills", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+    const html = screen.getByTestId("battery-items-preview").innerHTML;
+    expect(html).not.toContain("var(--senu-payout)");
+    expect(html).not.toContain("#1B7A4B"); // payout-green literal
+    expect(html).not.toContain("#C8FF3D"); // lime literal — never a fill
+  });
+
+  it("DISPLAYS the derived required N (Bonferroni) next to the power inputs", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+    const value = screen.getByTestId("recommended-n-value");
+    expect(value.textContent).toBe("1212");
+    // The label notes the Bonferroni correction across the 6 items.
+    expect(screen.getByTestId("recommended-n").textContent).toContain(
+      "Bonferroni α/6",
+    );
+  });
+
+  it("an underpowered battery (default 800) DISABLES Launch", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+    // The default planned/reachable 800 < 1212 → power blocks → Launch disabled.
+    const launch = screen.getByTestId("launch-button") as HTMLButtonElement;
+    expect(launch.disabled).toBe(true);
+    const power = screen.getByTestId("check-power");
+    expect(power.getAttribute("data-status")).toBe("block");
+  });
+
+  it("'use recommended' prefills both N fields → power passes → Launch enabled", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+
+    fireEvent.click(screen.getByTestId("use-recommended-n"));
+
+    // Both fields are now the derived required N (and stay editable).
+    const planned = screen.getByTestId("field-plannedN") as HTMLInputElement;
+    const reachable = screen.getByTestId("field-reachableN") as HTMLInputElement;
+    expect(planned.value).toBe("1212");
+    expect(reachable.value).toBe("1212");
+
+    // The power row now passes; Launch is enabled.
+    const power = screen.getByTestId("check-power");
+    expect(power.getAttribute("data-status")).toBe("pass");
+    expect(
+      (screen.getByTestId("launch-button") as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it("an out-of-range alpha does NOT crash the builder (shows '—', button disabled)", () => {
+    render(<StudioBuilder />);
+    fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
+    // Type an out-of-range alpha (2) — `zTwoSided` would throw; the render must not.
+    fireEvent.change(screen.getByTestId("field-alpha"), {
+      target: { value: "2" },
+    });
+    expect(screen.getByTestId("recommended-n-value").textContent).toBe("—");
+    expect(
+      (screen.getByTestId("use-recommended-n") as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("the auto-fill applies to the single-outcome paradigm too", () => {
+    render(<StudioBuilder />);
+    // GTP default: 800 already passes, but the recommended figure is shown + usable.
+    const value = screen.getByTestId("recommended-n-value");
+    expect(Number(value.textContent)).toBeGreaterThan(0);
+    // Single-outcome: no Bonferroni note.
+    expect(screen.getByTestId("recommended-n").textContent).not.toContain(
+      "Bonferroni",
+    );
+    fireEvent.click(screen.getByTestId("use-recommended-n"));
+    const planned = screen.getByTestId("field-plannedN") as HTMLInputElement;
+    expect(planned.value).toBe(value.textContent);
+  });
+});

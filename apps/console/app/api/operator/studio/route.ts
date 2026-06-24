@@ -1,4 +1,8 @@
-import { enqueueNewStudyAlerts, getGameTemplate } from "@senu/core";
+import {
+  enqueueNewStudyAlerts,
+  getGameTemplate,
+  BATTERY_ARM_VALUES,
+} from "@senu/core";
 import { createDb, createNotificationStore, seedDemo } from "@senu/db";
 import { requireOperatorApi } from "../../../../lib/auth";
 import { pwaBaseUrl } from "../../../../lib/env";
@@ -40,6 +44,26 @@ const GTP_LAUNCH_DEFAULTS = {
   hmacSecretRef: "GUESS_THE_PRICE_HMAC",
 } as const;
 
+/**
+ * Default payout/lifecycle knobs a Counter-Intuition Battery launch (epic #98)
+ * mints its study row with — mirrors the PWA's in-memory battery fixture (₹40 base
+ * + ₹10 bonus, 30s min-time — a slightly higher floor than GTP for the six choices
+ * + persona block). The arm set is the constant `["battery"]` top-level arm
+ * (`BATTERY_ARM_VALUES`); the per-item arms live in the signed payload. The battery
+ * resolves its OWN HMAC secret ref, never the GTP/Split-the-Loot secret.
+ */
+const BATTERY_LAUNCH_DEFAULTS = {
+  pricePaise: 4000n,
+  bonusPaise: 1000n,
+  minTimeS: 30,
+  /** Env-var REF (not the secret) — MUST match the PWA battery submit route's
+   * `COUNTER_INTUITION_BATTERY_HMAC` (the constant the battery runtime signs under),
+   * so `/api/complete` resolves the same secret a DB-backed battery completion is
+   * signed with. A literal (mirrors `GTP_LAUNCH_DEFAULTS.hmacSecretRef`); core does
+   * not export the ref name — the PWA owns it. */
+  hmacSecretRef: "COUNTER_INTUITION_BATTERY_HMAC",
+} as const;
+
 export async function POST(request: Request): Promise<Response> {
   const auth = await requireOperatorApi();
   if (!auth.ok) return auth.response;
@@ -77,28 +101,49 @@ export async function POST(request: Request): Promise<Response> {
   const dbUrlForSeed = process.env.DATABASE_URL;
   if (dbUrlForSeed) await seedDemo(createDb(dbUrlForSeed));
 
-  const launched = await studySpecRepo().launchStudySpec(
-    {
-      name: launchName,
-      title: template.name,
-      // The first-party runtime URL for the freshly-minted study id.
-      buildTaskUrl: (studyId) => new URL(`/game/${studyId}`, origin).toString(),
-      pricePaise: GTP_LAUNCH_DEFAULTS.pricePaise,
-      bonusPaise: GTP_LAUNCH_DEFAULTS.bonusPaise,
-      minTimeS: GTP_LAUNCH_DEFAULTS.minTimeS,
-      // The study's task-type codebook — enables the senu.export.v1 envelope.
-      behaviorSchemaId: template.behaviorSchemaId,
-      armField: "arm",
-      armValues: template.capabilities.arms.map((a) => a.name),
-      // CAP at the PREREGISTERED sample size (`spec.power.n` = the gate's plannedN):
-      // the budget cap the operator was shown + powered for. Without it the study
-      // would reserve/pay attempts past N (uncapped), overrunning the experiment +
-      // payout budget. The task issuer stops issuing once `completed + live ≥ cap`.
-      targetCompletions: spec.power.n,
-      hmacSecretRef: GTP_LAUNCH_DEFAULTS.hmacSecretRef,
-    },
-    spec,
-  );
+  // The fields the `studies` table owns differ by paradigm: a battery signs under
+  // the constant `["battery"]` arm + its own HMAC ref, while GTP uses its
+  // role-named calm/urgent arms + the GTP HMAC ref. The spec's `power.n` (the
+  // gate's plannedN) is the preregistered cap for BOTH. `targetCompletions` caps
+  // issuance at N so the study never reserves/pays attempts past the powered budget.
+  const launchInputCommon = {
+    name: launchName,
+    title: template.name,
+    // The first-party runtime URL for the freshly-minted study id.
+    buildTaskUrl: (studyId: string) =>
+      new URL(`/game/${studyId}`, origin).toString(),
+    // The study's task-type codebook — enables the senu.export.v1 envelope.
+    behaviorSchemaId: template.behaviorSchemaId,
+    armField: "arm",
+    targetCompletions: spec.power.n,
+  };
+
+  const launched =
+    result.paradigm === "battery"
+      ? await studySpecRepo().launchBatterySpec(
+          {
+            ...launchInputCommon,
+            pricePaise: BATTERY_LAUNCH_DEFAULTS.pricePaise,
+            bonusPaise: BATTERY_LAUNCH_DEFAULTS.bonusPaise,
+            minTimeS: BATTERY_LAUNCH_DEFAULTS.minTimeS,
+            // The battery signs under the constant top-level `["battery"]` arm; the
+            // per-item arms live in the payload (not the study's headline arm set).
+            armValues: [...BATTERY_ARM_VALUES],
+            hmacSecretRef: BATTERY_LAUNCH_DEFAULTS.hmacSecretRef,
+          },
+          result.spec,
+        )
+      : await studySpecRepo().launchStudySpec(
+          {
+            ...launchInputCommon,
+            pricePaise: GTP_LAUNCH_DEFAULTS.pricePaise,
+            bonusPaise: GTP_LAUNCH_DEFAULTS.bonusPaise,
+            minTimeS: GTP_LAUNCH_DEFAULTS.minTimeS,
+            armValues: template.capabilities.arms.map((a) => a.name),
+            hmacSecretRef: GTP_LAUNCH_DEFAULTS.hmacSecretRef,
+          },
+          result.spec,
+        );
 
   // Build #8: fan out opt-in WhatsApp "new study available" alerts — mirror the
   // `/api/operator/studies` create path so a Studio-launched study isn't silently

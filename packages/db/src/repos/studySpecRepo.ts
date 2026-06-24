@@ -90,6 +90,23 @@ export interface StudySpecRepo {
   ): Promise<LaunchStudySpecResult>;
 
   /**
+   * Launch a BATTERY study (epic #98, build C/3) from a SERVER-VALIDATED
+   * `BatteryStudySpec`: mint the study row, insert its first `study_specs` row
+   * (version 1) under the battery template id, and point `studies.current_spec_id`
+   * at it — all in ONE transaction, exactly like `launchStudySpec`. The persisted
+   * `config` is the battery shape, so the study resolves on read via
+   * `getCurrentBatterySpec` (whose `parseBatterySpec` re-validates it against the
+   * curated trust root) and renders through the battery runtime — never the
+   * single-outcome `getCurrentStudySpec`. The caller MUST have re-run
+   * `preFlightCheckBattery` server-side (never trust the client); this layer
+   * persists, it does not re-gate the design.
+   */
+  launchBatterySpec(
+    study: LaunchStudyInput,
+    spec: BatteryStudySpec,
+  ): Promise<LaunchStudySpecResult>;
+
+  /**
    * Resolve a study's CURRENT spec by following `studies.current_spec_id`. Returns
    * null when the study is unknown or has no spec bound (the legacy/non-studio
    * path). The persisted `config` is re-validated through `parseStudySpec` on read
@@ -148,58 +165,79 @@ function batterySpecTemplate(): BatterySpecTemplate | undefined {
 }
 
 export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
+  /**
+   * The shared launch transaction for BOTH the single-outcome and battery paths:
+   * mint the study row, insert its first `study_specs` row (version 1) with the
+   * given config + template id, and point `studies.current_spec_id` at it. The
+   * config is persisted verbatim (jsonb) and re-validated on READ against its
+   * shape (`parseStudySpec` / `parseBatterySpec`), so the single insert path is
+   * spec-shape-agnostic. The caller passes the already-gated config + its template
+   * id; this layer persists, it does not re-gate.
+   */
+  async function launch(
+    study: LaunchStudyInput,
+    templateId: string,
+    config: StudySpec | BatteryStudySpec,
+  ): Promise<LaunchStudySpecResult> {
+    return db.transaction(async (tx) => {
+      const [studyRow] = await tx
+        .insert(studies)
+        .values({
+          name: study.name,
+          title: study.title,
+          mode: "experiment",
+          // Placeholder; rewritten to `<origin>/game/<id>` below once the DB has
+          // minted the id. NOT NULL, so it can't be inserted empty.
+          taskUrl: "about:blank",
+          pricePaise: study.pricePaise,
+          bonusPaise: study.bonusPaise,
+          behaviorSchemaId: study.behaviorSchemaId,
+          // The studio launch denormalizes the template id onto the study row;
+          // `current_spec_id` (set below) is the authoritative pointer.
+          studyTemplateId: templateId,
+          armField: study.armField,
+          armValues: study.armValues,
+          minTimeS: study.minTimeS,
+          targetCompletions: study.targetCompletions,
+          hmacSecretRef: study.hmacSecretRef,
+        })
+        .returning({ id: studies.id });
+      if (!studyRow) throw new Error("failed to insert study");
+      const studyId = studyRow.id;
+
+      // First launched version of a freshly-minted study is version 1.
+      const version = 1;
+      const [specRow] = await tx
+        .insert(studySpecs)
+        .values({
+          studyId,
+          templateId,
+          version,
+          config,
+        })
+        .returning({ id: studySpecs.id });
+      if (!specRow) throw new Error("failed to insert study spec");
+
+      // Point the study at its live spec AND set the now-known task URL.
+      await tx
+        .update(studies)
+        .set({
+          currentSpecId: specRow.id,
+          taskUrl: study.buildTaskUrl(studyId),
+        })
+        .where(eq(studies.id, studyId));
+
+      return { studyId, specId: specRow.id, version };
+    });
+  }
+
   return {
     async launchStudySpec(study, spec) {
-      return db.transaction(async (tx) => {
-        const [studyRow] = await tx
-          .insert(studies)
-          .values({
-            name: study.name,
-            title: study.title,
-            mode: "experiment",
-            // Placeholder; rewritten to `<origin>/game/<id>` below once the DB has
-            // minted the id. NOT NULL, so it can't be inserted empty.
-            taskUrl: "about:blank",
-            pricePaise: study.pricePaise,
-            bonusPaise: study.bonusPaise,
-            behaviorSchemaId: study.behaviorSchemaId,
-            // The studio launch denormalizes the template id onto the study row;
-            // `current_spec_id` (set below) is the authoritative pointer.
-            studyTemplateId: spec.templateId,
-            armField: study.armField,
-            armValues: study.armValues,
-            minTimeS: study.minTimeS,
-            targetCompletions: study.targetCompletions,
-            hmacSecretRef: study.hmacSecretRef,
-          })
-          .returning({ id: studies.id });
-        if (!studyRow) throw new Error("failed to insert study");
-        const studyId = studyRow.id;
+      return launch(study, spec.templateId, spec);
+    },
 
-        // First launched version of a freshly-minted study is version 1.
-        const version = 1;
-        const [specRow] = await tx
-          .insert(studySpecs)
-          .values({
-            studyId,
-            templateId: spec.templateId,
-            version,
-            config: spec,
-          })
-          .returning({ id: studySpecs.id });
-        if (!specRow) throw new Error("failed to insert study spec");
-
-        // Point the study at its live spec AND set the now-known task URL.
-        await tx
-          .update(studies)
-          .set({
-            currentSpecId: specRow.id,
-            taskUrl: study.buildTaskUrl(studyId),
-          })
-          .where(eq(studies.id, studyId));
-
-        return { studyId, specId: specRow.id, version };
-      });
+    async launchBatterySpec(study, spec) {
+      return launch(study, spec.templateId, spec);
     },
 
     async getCurrentStudySpec(studyId) {
