@@ -634,12 +634,14 @@ describe("TaskRunner — finish CTA gating until the study signals completion (#
       />,
     );
     const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
-    // Disabled + de-emphasised (ghost, NOT primary) + a helper hint telling the
-    // participant the button isn't dead — it un-locks when the task is finishable.
+    // Disabled + de-emphasised (ghost, NOT primary/secondary) + a helper hint telling
+    // the participant the button isn't dead — it un-locks when the task is finishable.
     expect(cta.disabled).toBe(true);
     expect(cta.getAttribute("data-ready")).toBe("false");
+    expect(cta.getAttribute("data-ready-reason")).toBe("locked");
     expect(cta.className).toContain("btn-ghost");
     expect(cta.className).not.toContain("btn-primary");
+    expect(cta.className).not.toContain("btn-secondary");
     expect(screen.getByTestId("runner-finish-hint").textContent).toContain(
       "Finish the task above to unlock",
     );
@@ -667,11 +669,16 @@ describe("TaskRunner — finish CTA gating until the study signals completion (#
 
     // Auto-advance (the existing return signal) still fires...
     await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
-    // ...and the CTA is now the un-locked PRIMARY, no longer disabled/hinted.
+    // ...and the CTA is now the un-locked PRIMARY (reason "completed"), no longer
+    // disabled/hinted, with the genuine-completion copy (NOT the fallback copy).
     const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
     expect(cta.disabled).toBe(false);
     expect(cta.getAttribute("data-ready")).toBe("true");
+    expect(cta.getAttribute("data-ready-reason")).toBe("completed");
     expect(cta.className).toContain("btn-primary");
+    expect(cta.className).not.toContain("btn-secondary");
+    expect(cta.textContent).toContain("I've finished — check my work");
+    expect(cta.textContent).not.toContain("another tab");
     expect(screen.queryByTestId("runner-finish-hint")).toBeNull();
   });
 
@@ -694,7 +701,7 @@ describe("TaskRunner — finish CTA gating until the study signals completion (#
     );
   });
 
-  it("the FALLBACK grace timer un-locks the CTA with NO signal (unknown host never soft-locks)", () => {
+  it("the FALLBACK grace timer un-locks a SECONDARY new-tab CTA with NO signal (unknown host never soft-locks)", () => {
     vi.useFakeTimers();
     try {
       render(
@@ -717,8 +724,54 @@ describe("TaskRunner — finish CTA gating until the study signals completion (#
         vi.advanceTimersByTime(20_000);
       });
       const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+      // Enabled, but reason "fallback": SECONDARY (NOT primary, NOT the locked ghost)
+      // with the new-tab-framed copy — never the confident genuine-completion CTA.
       expect(cta.disabled).toBe(false);
       expect(cta.getAttribute("data-ready")).toBe("true");
+      expect(cta.getAttribute("data-ready-reason")).toBe("fallback");
+      expect(cta.className).toContain("btn-secondary");
+      expect(cta.className).not.toContain("btn-primary");
+      expect(cta.textContent).toContain("Finished in another tab?");
+      expect(cta.textContent).not.toContain("I've finished — check my work");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a `task_completed` arriving AFTER the fallback UPGRADES fallback → completed (primary, never downgrades)", () => {
+    vi.useFakeTimers();
+    try {
+      const onFinished = vi.fn();
+      render(
+        <TaskRunner
+          tr={tr}
+          title="Split the Loot"
+          reward="₹50.00"
+          launchUrl="https://decisionlab.click/x?participant_id=TOK"
+          readyAfterMs={20_000}
+          onClose={() => {}}
+          onFinished={onFinished}
+        />,
+      );
+      // Fallback elapses first → secondary new-tab CTA.
+      act(() => {
+        vi.advanceTimersByTime(20_000);
+      });
+      let cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+      expect(cta.getAttribute("data-ready-reason")).toBe("fallback");
+      // Then a genuine completion arrives → UPGRADE to primary (also auto-advances).
+      act(() => {
+        fireEvent(
+          window,
+          new MessageEvent("message", { data: { type: "task_completed" } }),
+        );
+      });
+      cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+      expect(cta.getAttribute("data-ready-reason")).toBe("completed");
+      expect(cta.className).toContain("btn-primary");
+      expect(cta.className).not.toContain("btn-secondary");
+      expect(cta.textContent).toContain("I've finished — check my work");
+      expect(onFinished).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

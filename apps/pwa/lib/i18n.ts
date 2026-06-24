@@ -161,6 +161,13 @@ const en: Dict = {
   runner_progress_saved: "PROGRESS SAVED BY SENU",
   runner_close: "Close task",
   runner_done_cta: "I've finished — check my work",
+  // FALLBACK finish CTA (#103 follow-up): shown when the grace timer un-locks the
+  // button WITHOUT a `task_completed` message — the legit "iframe blocked → open in
+  // a new tab → finish there" path, where the parent never hears completion. Framed
+  // for that case and styled SECONDARY (subordinate to the genuine-completion
+  // primary), so it never reads as a confident "you're done" CTA mid-task. Still
+  // only POLLS (§8.1) — distinct copy from runner_done_cta on purpose.
+  runner_done_cta_fallback: "Finished in another tab? Check my work",
   // Shown beneath the de-emphasised finish CTA while it is still locked (the task
   // hasn't signalled completion yet). Affordance only — the server stays the sole
   // payout authority (§8.1); this just tells the participant the button isn't dead.
@@ -378,6 +385,9 @@ const ta: Dict = {
   runner_progress_saved: "முன்னேற்றம் SENU-வால் சேமிக்கப்பட்டது",
   runner_close: "பணியை மூடு",
   runner_done_cta: "முடித்துவிட்டேன் — என் வேலையைச் சரிபார்",
+  // DRAFT Tamil translation — needs native-speaker review (matches the en authority
+  // "Finished in another tab? Check my work"; the new-tab fallback finish CTA, #103).
+  runner_done_cta_fallback: "வேறு தாவலில் முடித்தீர்களா? என் வேலையைச் சரிபார்",
   runner_finish_locked_hint: "திறக்க மேலே உள்ள பணியை முடியுங்கள்",
   runner_trouble_loading: "பணி தெரியவில்லையா? புதிய தாவலில் திற ↗",
   runner_quality_note:

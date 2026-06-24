@@ -16,14 +16,25 @@ import type { StringKey } from "../lib/i18n";
  *
  * Finish-CTA gating (#103): the "I've finished" CTA is held DE-EMPHASISED + disabled
  * until the study signals it is genuinely finishable, so a participant can't dead-end
- * by tapping it after only the persona phase. It un-locks on EITHER signal:
+ * by tapping it after only the persona phase. It un-locks on EITHER signal — but the
+ * REASON it un-locked is tracked (`readyReason`) and the button is styled by it, so
+ * the two un-locks read differently (#103 follow-up):
  *   (a) the task posts `{type:"task_completed"}` (our first-party games do this AFTER
- *       a server-confirmed submit — never before), OR
- *   (b) a FALLBACK grace timer elapses, so an unknown/third-party host that never
- *       posts the message can NEVER soft-lock the button.
- * This is affordance only: even un-locked, the CTA still merely POLLS — the server
- * remains the sole payout authority (§8.1). A faked `task_completed` from a hostile
- * iframe only un-greys a button whose poll then finds no completion.
+ *       a server-confirmed submit — never before) → reason "completed": the strong
+ *       PRIMARY CTA, genuine-completion copy, and (as before) ALSO auto-advances
+ *       (calls onFinished as a return signal), OR
+ *   (b) a FALLBACK grace timer elapses with NO completion message → reason "fallback":
+ *       an ENABLED but SECONDARY button with new-tab-framed copy ("Finished in
+ *       another tab?"), for the legit "iframe blocked → finished in a new tab" path
+ *       where the parent never hears completion. Without it the button would
+ *       soft-lock forever; with the secondary styling it never masquerades as a
+ *       confident "you're done" CTA mid-task.
+ * Precedence: "completed" outranks "fallback" — a `task_completed` arriving AFTER the
+ * timer UPGRADES fallback → completed (promote to primary), and once "completed" the
+ * reason never downgrades; the fallback timer must never overwrite it.
+ * This is affordance only: in EVERY state the CTA still merely POLLS (onFinished) —
+ * the server remains the sole payout authority (§8.1). A faked `task_completed` from a
+ * hostile iframe only un-greys a button whose poll then finds no completion.
  */
 
 /** Fallback un-lock when the host never posts `task_completed` and no effort floor
@@ -58,8 +69,15 @@ export function TaskRunner({
 }) {
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef(Date.now());
-  // The finish CTA is gated until the study signals it is finishable (#103).
-  const [ready, setReady] = useState(false);
+  // The finish CTA is gated until the study signals it is finishable (#103), and we
+  // track WHY it un-locked so the button can be styled by reason (#103 follow-up):
+  //   null        → no signal yet: disabled + de-emphasised (locked look).
+  //   "fallback"  → grace timer elapsed, NO completion message: enabled but SECONDARY,
+  //                 new-tab-framed copy.
+  //   "completed" → got `task_completed`: the strong PRIMARY CTA (also auto-advances).
+  // "completed" outranks "fallback" and never downgrades (see setters below).
+  const [readyReason, setReadyReason] = useState<null | "completed" | "fallback">(null);
+  const ready = readyReason !== null;
 
   // Calm count-up timer (instant tick, no spring — §5 frequency-gated).
   useEffect(() => {
@@ -77,7 +95,10 @@ export function TaskRunner({
     function onMessage(e: MessageEvent) {
       const d = e.data as { type?: string } | undefined;
       if (d?.type === "task_completed") {
-        setReady(true);
+        // Genuine completion → reason "completed" (PRIMARY). This is the only path
+        // that auto-advances (return signal). Setting it after a prior "fallback"
+        // UPGRADES the button to primary.
+        setReadyReason("completed");
         onFinished();
       }
     }
@@ -92,7 +113,12 @@ export function TaskRunner({
   useEffect(() => {
     const delay =
       readyAfterMs && readyAfterMs > 0 ? readyAfterMs : DEFAULT_READY_FALLBACK_MS;
-    const id = setTimeout(() => setReady(true), delay);
+    const id = setTimeout(
+      // Only flip to "fallback" if no completion message has already arrived —
+      // "completed" outranks "fallback" and must never be overwritten by the timer.
+      () => setReadyReason((prev) => (prev === "completed" ? prev : "fallback")),
+      delay,
+    );
     return () => clearTimeout(id);
   }, [readyAfterMs]);
 
@@ -152,19 +178,32 @@ export function TaskRunner({
           <span className="amt">{reward}</span>{" "}
           <span className="lab">{tr("runner_reward_reminder")}</span>
         </div>
-        {/* Finish CTA — gated until the study signals completion (#103). While
-            locked it is disabled + de-emphasised (ghost) with a helper hint, so a
-            participant can't dead-end by tapping it mid-task. Un-locked, it is the
-            primary CTA exactly as before. Either way it only POLLS (§8.1). */}
+        {/* Finish CTA — gated until the study signals completion (#103), styled by
+            WHY it un-locked (#103 follow-up):
+              • null      → disabled + de-emphasised (ghost) + helper hint, so a
+                            participant can't dead-end by tapping it mid-task.
+              • "completed" → strong PRIMARY CTA (genuine-completion copy).
+              • "fallback"  → ENABLED but SECONDARY (subordinate, visually distinct
+                            from the disabled-locked state) + new-tab-framed copy.
+            Either way it only POLLS (§8.1) — never a payout shortcut. */}
         <button
-          className={`btn ${ready ? "btn-primary" : "btn-ghost"}`}
+          className={`btn ${
+            readyReason === "completed"
+              ? "btn-primary"
+              : readyReason === "fallback"
+                ? "btn-secondary"
+                : "btn-ghost"
+          }`}
           onClick={onFinished}
           disabled={!ready}
           aria-disabled={!ready}
           data-testid="runner-done-cta"
           data-ready={ready ? "true" : "false"}
+          data-ready-reason={readyReason ?? "locked"}
         >
-          {tr("runner_done_cta")}
+          {readyReason === "fallback"
+            ? tr("runner_done_cta_fallback")
+            : tr("runner_done_cta")}
         </button>
         {!ready && (
           <p className="runner-finish-hint" data-testid="runner-finish-hint">
