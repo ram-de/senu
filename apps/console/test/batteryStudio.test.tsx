@@ -22,7 +22,7 @@ afterEach(cleanup);
  * be SELECTABLE in the paradigm picker, switch the form into battery mode (the 6
  * curated items render with correct `trueDirection` chips), the panel-size auto-fill
  * must derive the right required N from the SAME Bonferroni helper the gate enforces
- * (the 1212 case), and "use recommended" must prefill both N fields. An underpowered
+ * (the 1116 case), and "use recommended" must prefill both N fields. An underpowered
  * battery BLOCKS Launch (client) — the server 422 is covered in handler.test.ts.
  *
  * The single-outcome Studio path stays byte-identical (its own studioGate.test +
@@ -40,28 +40,32 @@ describe("studioSpec bridge — battery dispatch & required-N", () => {
     expect(isBatteryForm(BATTERY_FORM)).toBe(true);
   });
 
-  it("recommendedSampleSize is the Bonferroni 1212 case for the curated battery", () => {
-    // 6 items, mde 0.1, alpha 0.05, blockSize 2, 50/50 → Bonferroni α/6 → N≥1212.
+  it("recommendedSampleSize is the Bonferroni 1116 case for the curated battery", () => {
+    // 4 SCORED items (of 6 total), mde 0.1, alpha 0.05, blockSize 2, 50/50 →
+    // Bonferroni α/4 → N≥1116. The correction family is the scored items ONLY;
+    // the 2 forward preference items test no hypothesis and are exempt.
     const rec = recommendedSampleSize(BATTERY_FORM);
-    expect(rec.requiredN).toBe(1212);
-    expect(rec.bonferroniK).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
+    expect(rec.requiredN).toBe(1116);
+    expect(rec.bonferroniK).toBe(
+      COUNTER_INTUITION_BATTERY_ITEMS_V1.filter((i) => i.kind === "ab").length,
+    ); // 4 scored
   });
 
   it("the default 800 N underpowers the battery → the power row blocks", () => {
-    // The static default (800) is BELOW the Bonferroni requirement (1212), so the
+    // The static default (800) is BELOW the Bonferroni requirement (1116), so the
     // battery gate's power row blocks until the operator uses the recommended N.
     const result = runBatteryPreFlight(BATTERY_FORM);
     expect(result.blocked).toBe(true);
     const power = result.checks.find((c) => c.id === "power");
     expect(power?.status).toBe("block");
-    expect(power?.detail).toContain("1212");
+    expect(power?.detail).toContain("1116");
   });
 
   it("prefilling both N fields to the recommended value clears the power block", () => {
     const powered: StudioForm = {
       ...BATTERY_FORM,
-      plannedN: 1212,
-      reachableN: 1212,
+      plannedN: 1116,
+      reachableN: 1116,
     };
     const result = runBatteryPreFlight(powered);
     const power = result.checks.find((c) => c.id === "power");
@@ -132,10 +136,16 @@ describe("StudioBuilder — battery paradigm", () => {
     expect(rows.length).toBe(COUNTER_INTUITION_BATTERY_ITEMS_V1.length); // 6
 
     for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
-      // Each item row + its control/treatment copy renders.
+      // Each item row + its (English) copy renders. AB items show control +
+      // treatment copy; preference items show their single prompt copy.
       const row = screen.getByTestId(`battery-item-${item.id}`);
-      expect(row.textContent).toContain(item.controlCopy.split("\n")[0]);
-      expect(row.textContent).toContain(item.treatmentCopy.split("\n")[0]);
+      const firstLine = (t: { en: string }) => t.en.split("\n")[0];
+      if (item.kind === "ab") {
+        expect(row.textContent).toContain(firstLine(item.controlCopy));
+        expect(row.textContent).toContain(firstLine(item.treatmentCopy));
+      } else {
+        expect(row.textContent).toContain(firstLine(item.copy));
+      }
 
       // The chip carries the right ground-truth label + data attribute.
       const chip = screen.getByTestId(`direction-chip-${item.id}`);
@@ -165,17 +175,17 @@ describe("StudioBuilder — battery paradigm", () => {
     render(<StudioBuilder />);
     fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
     const value = screen.getByTestId("recommended-n-value");
-    expect(value.textContent).toBe("1212");
-    // The label notes the Bonferroni correction across the 6 items.
+    expect(value.textContent).toBe("1116");
+    // The label notes the Bonferroni correction across the 4 scored items.
     expect(screen.getByTestId("recommended-n").textContent).toContain(
-      "Bonferroni α/6",
+      "Bonferroni α/4",
     );
   });
 
   it("an underpowered battery (default 800) DISABLES Launch", () => {
     render(<StudioBuilder />);
     fireEvent.click(screen.getByTestId(`paradigm-${BATTERY_TEMPLATE_ID}`));
-    // The default planned/reachable 800 < 1212 → power blocks → Launch disabled.
+    // The default planned/reachable 800 < 1116 → power blocks → Launch disabled.
     const launch = screen.getByTestId("launch-button") as HTMLButtonElement;
     expect(launch.disabled).toBe(true);
     const power = screen.getByTestId("check-power");
@@ -191,8 +201,8 @@ describe("StudioBuilder — battery paradigm", () => {
     // Both fields are now the derived required N (and stay editable).
     const planned = screen.getByTestId("field-plannedN") as HTMLInputElement;
     const reachable = screen.getByTestId("field-reachableN") as HTMLInputElement;
-    expect(planned.value).toBe("1212");
-    expect(reachable.value).toBe("1212");
+    expect(planned.value).toBe("1116");
+    expect(reachable.value).toBe("1116");
 
     // The power row now passes; Launch is enabled.
     const power = screen.getByTestId("check-power");

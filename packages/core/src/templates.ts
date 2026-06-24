@@ -131,143 +131,341 @@ export const GUESS_THE_PRICE_TEMPLATE_V1: GameTemplate = {
 // ---------------------------------------------------------------------------
 
 /**
- * The 6 hand-vetted battery items, declared IN CODE (the trust root — content
- * lives here so it is reviewable and version-pinned, never authored at runtime).
- * Each is an independent within-subject mini-A/B: `control` (calm/baseline) vs
- * `treatment` (urgent/manipulation), differing only in the copy shown. Copy is
- * India-localized, ₹-denominated, and deliberately DEMAND-CUE-FREE (no "most
- * people", "obviously", "you should", …). Four items carry a documented
- * `trueDirection` ground truth from the behavioral-economics literature; two are
- * NOVEL (`trueDirection: null`) — real A/Bs whose direction is an open question.
+ * The 6 hand-vetted battery items (battery v2 — epic #107 / #108), declared IN
+ * CODE (the trust root — content lives here so it is reviewable and version-
+ * pinned, never authored at runtime). The set is a DISCRIMINATED UNION on `kind`:
  *
- * The role-named mapping (§11), applied per item: `control` === calm === baseline,
- * `treatment` === urgent === manipulation.
+ *   - 4 SCORED items (`kind: "ab"`) — a control-vs-treatment contrast each, with a
+ *     hand-vetted NON-null `trueDirection` (the sign the literature predicts). These
+ *     are what Sidira's directional sign-check scores.
+ *   - 2 FORWARD items (`kind: "preference"`) — single-condition HONEST preference
+ *     questions, NO arms, `trueDirection: null`. They test no hypothesis and are
+ *     never scored; they are NOT promises of real delivery (the copy is deliberately
+ *     plain — payout routing / next-task language are separate operational steps).
+ *
+ * Copy is plain, concrete, ₹-denominated, and deliberately DEMAND-CUE-FREE (no
+ * "most people", "obviously", "you should", …). `en` is AUTHORITATIVE.
+ *
+ * ⚠️  BILINGUAL `ta` STRINGS ARE DRAFT TRANSLATIONS — every Tamil string below
+ *     needs a NATIVE-SPEAKER REVIEW PASS before it is shown to participants (see
+ *     the warning on `LocalizedText` in `battery.ts`). They are NOT final copy.
+ *
+ * The role-named mapping (§11) applies per AB item: `control` === baseline,
+ * `treatment` === manipulation.
  */
 export const COUNTER_INTUITION_BATTERY_ITEMS_V1: BatteryItem[] = [
+  // ── SCORED (kind: "ab") ──────────────────────────────────────────────────
   {
-    // Asymmetric dominance / decoy: adding a dominated option (web-only at the
-    // same ₹299) shifts share toward the target (mobile+web). DOCUMENTED.
+    // Context / asymmetric-dominance decoy: adding a dominated ₹299/1.5GB option
+    // shifts share toward the ₹299/2GB target. The manipulation = the decoy's
+    // presence. SCORED — treatment_higher.
+    kind: "ab",
     id: "decoy_app_plan",
-    effect: "decoy",
-    controlCopy:
-      "Pick a plan for the app:\n• ₹149 — mobile only\n• ₹299 — mobile + web",
-    treatmentCopy:
-      "Pick a plan for the app:\n• ₹149 — mobile only\n• ₹299 — web only\n• ₹299 — mobile + web",
-    // The two REAL plans both arms share (the export/outcome is keyed on these).
+    mechanism: "context_comparison",
+    // Setup copy is IDENTICAL across arms — the manipulation lives entirely in the
+    // choice SET (treatment adds the dominated decoy), not in the copy.
+    controlCopy: {
+      en: "You're picking a 28-day mobile recharge. Which one?",
+      ta: "நீங்கள் 28 நாள் மொபைல் ரீசார்ஜ் ஒன்றைத் தேர்ந்தெடுக்கிறீர்கள். எது?",
+    },
+    treatmentCopy: {
+      en: "You're picking a 28-day mobile recharge. Which one?",
+      ta: "நீங்கள் 28 நாள் மொபைல் ரீசார்ஜ் ஒன்றைத் தேர்ந்தெடுக்கிறீர்கள். எது?",
+    },
+    // Documentation-level superset (the two real plans the outcome is keyed on).
     choices: [
-      { label: "₹149 — mobile only", value: "mobile_only" },
-      { label: "₹299 — mobile + web", value: "mobile_web" },
+      {
+        label: {
+          en: "₹179 — 1 GB/day, unlimited calls",
+          ta: "₹179 — தினமும் 1 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_179",
+      },
+      {
+        label: {
+          en: "₹299 — 2 GB/day, unlimited calls",
+          ta: "₹299 — தினமும் 2 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_299_2gb",
+      },
     ],
-    // CONTROL sees only the two real plans (no decoy) — so a control participant
-    // never sees the treatment-only dominated option (codex P2).
+    // CONTROL: only the two real plans — no decoy.
     controlChoices: [
-      { label: "₹149 — mobile only", value: "mobile_only" },
-      { label: "₹299 — mobile + web", value: "mobile_web" },
+      {
+        label: {
+          en: "₹179 — 1 GB/day, unlimited calls",
+          ta: "₹179 — தினமும் 1 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_179",
+      },
+      {
+        label: {
+          en: "₹299 — 2 GB/day, unlimited calls",
+          ta: "₹299 — தினமும் 2 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_299_2gb",
+      },
     ],
-    // TREATMENT adds the dominated ₹299 web-only decoy — the manipulation under test.
+    // TREATMENT: adds the dominated ₹299/1.5GB decoy (the manipulation under test).
     treatmentChoices: [
-      { label: "₹149 — mobile only", value: "mobile_only" },
-      { label: "₹299 — web only", value: "web_only" },
-      { label: "₹299 — mobile + web", value: "mobile_web" },
+      {
+        label: {
+          en: "₹179 — 1 GB/day, unlimited calls",
+          ta: "₹179 — தினமும் 1 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_179",
+      },
+      {
+        label: {
+          en: "₹299 — 1.5 GB/day, unlimited calls",
+          ta: "₹299 — தினமும் 1.5 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_299_1_5gb",
+      },
+      {
+        label: {
+          en: "₹299 — 2 GB/day, unlimited calls",
+          ta: "₹299 — தினமும் 2 GB, வரம்பற்ற அழைப்புகள்",
+        },
+        value: "plan_299_2gb",
+      },
     ],
-    outcomeField: "chose_premium",
+    outcomeField: "chose_target_plan",
     trueDirection: "treatment_higher",
   },
   {
-    // Choice overload: a larger assortment (24 vs 6) lowers the rate of buying
-    // anything. DOCUMENTED.
-    id: "choice_overload_biscuits",
-    effect: "choice_overload",
-    controlCopy:
-      "Choose a biscuit flavour to buy (6 flavours on the shelf), or skip buying.",
-    treatmentCopy:
-      "Choose a biscuit flavour to buy (24 flavours on the shelf), or skip buying.",
+    // Attribute framing: the same snack described as "Contains 10% fat" vs
+    // "90% fat-free". Only the NAMKEEN label differs by arm. SCORED — treatment_higher.
+    kind: "ab",
+    id: "attribute_framing",
+    mechanism: "framing",
+    // Identical setup copy — only the NAMKEEN label differs by arm (10% fat vs
+    // 90% fat-free); the manipulation lives in the choice labels.
+    controlCopy: {
+      en: "Pick ONE snack to take — you can choose only one.",
+      ta: "எடுத்துச் செல்ல ஒரு சிற்றுண்டியைத் தேர்ந்தெடுங்கள் — ஒன்றை மட்டுமே தேர்வு செய்யலாம்.",
+    },
+    treatmentCopy: {
+      en: "Pick ONE snack to take — you can choose only one.",
+      ta: "எடுத்துச் செல்ல ஒரு சிற்றுண்டியைத் தேர்ந்தெடுங்கள் — ஒன்றை மட்டுமே தேர்வு செய்யலாம்.",
+    },
     choices: [
-      { label: "Buy a flavour", value: "bought" },
-      { label: "Skip buying", value: "skip" },
+      {
+        label: {
+          en: "Roasted namkeen — ₹20",
+          ta: "வறுத்த நம்கீன் — ₹20",
+        },
+        value: "namkeen",
+      },
+      {
+        label: {
+          en: "Marie biscuits — ₹20",
+          ta: "மரி பிஸ்கட் — ₹20",
+        },
+        value: "marie",
+      },
     ],
-    outcomeField: "bought",
-    trueDirection: "control_higher",
-  },
-  {
-    // Zero-price effect: dropping the cheaper option to free (₹0) lifts its share
-    // beyond what a same-size price cut predicts. DOCUMENTED.
-    id: "zero_price_chocolate",
-    effect: "zero_price",
-    controlCopy: "Pick one:\n• Eclairs — ₹2\n• Dairy Milk — ₹15",
-    treatmentCopy: "Pick one:\n• Eclairs — free\n• Dairy Milk — ₹13",
-    choices: [
-      { label: "Eclairs", value: "eclairs" },
-      { label: "Dairy Milk", value: "dairy_milk" },
+    // CONTROL: the namkeen is framed by its fat content ("Contains 10% fat").
+    controlChoices: [
+      {
+        label: {
+          en: "Roasted namkeen — ₹20 · Contains 10% fat",
+          ta: "வறுத்த நம்கீன் — ₹20 · 10% கொழுப்பு உள்ளது",
+        },
+        value: "namkeen",
+      },
+      {
+        label: {
+          en: "Marie biscuits — ₹20",
+          ta: "மரி பிஸ்கட் — ₹20",
+        },
+        value: "marie",
+      },
     ],
-    outcomeField: "chose_cheaper",
+    // TREATMENT: the SAME namkeen framed as "90% fat-free" (the manipulation).
+    treatmentChoices: [
+      {
+        label: {
+          en: "Roasted namkeen — ₹20 · 90% fat-free",
+          ta: "வறுத்த நம்கீன் — ₹20 · 90% கொழுப்பு இல்லாதது",
+        },
+        value: "namkeen",
+      },
+      {
+        label: {
+          en: "Marie biscuits — ₹20",
+          ta: "மரி பிஸ்கட் — ₹20",
+        },
+        value: "marie",
+      },
+    ],
+    outcomeField: "chose_namkeen",
     trueDirection: "treatment_higher",
   },
   {
-    // Default effect: a pre-checked (opt-out) add-on lifts take-up over an
-    // unchecked (opt-in) one. DOCUMENTED.
-    id: "default_charity_addon",
-    effect: "default",
-    controlCopy:
-      "At checkout, an add-on to support cancer care is shown:\n☐ Add ₹20 to support cancer care",
-    treatmentCopy:
-      "At checkout, an add-on to support cancer care is shown:\n☑ Add ₹20 to support cancer care",
+    // Ratio bias / denominator neglect: the same odds shown as percentages
+    // (10% vs 9%) vs frequencies (1/10 vs 9/100). The worse-odds raffle (B = 9%)
+    // is chosen more under the frequency framing. SCORED — treatment_higher.
+    kind: "ab",
+    id: "ratio_bias",
+    mechanism: "denominator_neglect",
+    // Identical setup copy — the manipulation is the choice FRAMING (percentages
+    // vs frequencies), carried in the per-arm choice labels.
+    controlCopy: {
+      en: "One ₹500 shopping voucher is being raffled. You may enter ONE raffle. Which?",
+      ta: "₹500 ஷாப்பிங் வவுச்சர் ஒன்று குலுக்கல் மூலம் வழங்கப்படுகிறது. நீங்கள் ஒரு குலுக்கலில் மட்டுமே சேரலாம். எது?",
+    },
+    treatmentCopy: {
+      en: "One ₹500 shopping voucher is being raffled. You may enter ONE raffle. Which?",
+      ta: "₹500 ஷாப்பிங் வவுச்சர் ஒன்று குலுக்கல் மூலம் வழங்கப்படுகிறது. நீங்கள் ஒரு குலுக்கலில் மட்டுமே சேரலாம். எது?",
+    },
     choices: [
-      { label: "Add the ₹20 donation", value: "added" },
-      { label: "No donation", value: "none" },
+      { label: { en: "Raffle A", ta: "குலுக்கல் A" }, value: "raffle_a" },
+      { label: { en: "Raffle B", ta: "குலுக்கல் B" }, value: "raffle_b" },
     ],
-    outcomeField: "added_donation",
+    // CONTROL: percentages.
+    controlChoices: [
+      {
+        label: {
+          en: "Raffle A — 10% chance to win",
+          ta: "குலுக்கல் A — வெல்ல 10% வாய்ப்பு",
+        },
+        value: "raffle_a",
+      },
+      {
+        label: {
+          en: "Raffle B — 9% chance to win",
+          ta: "குலுக்கல் B — வெல்ல 9% வாய்ப்பு",
+        },
+        value: "raffle_b",
+      },
+    ],
+    // TREATMENT: frequencies (the manipulation under test).
+    treatmentChoices: [
+      {
+        label: {
+          en: "Raffle A — 1 winner for every 10 people",
+          ta: "குலுக்கல் A — ஒவ்வொரு 10 பேருக்கும் 1 வெற்றியாளர்",
+        },
+        value: "raffle_a",
+      },
+      {
+        label: {
+          en: "Raffle B — 9 winners for every 100 people",
+          ta: "குலுக்கல் B — ஒவ்வொரு 100 பேருக்கும் 9 வெற்றியாளர்கள்",
+        },
+        value: "raffle_b",
+      },
+    ],
+    outcomeField: "chose_worse_odds",
     trueDirection: "treatment_higher",
   },
   {
-    // NOVEL — payout format: does framing the same ₹40 as a mobile recharge vs a
-    // UPI/bank transfer change willingness to start? Open question.
-    id: "payout_format_novel",
-    effect: "payout_format",
-    controlCopy: "Finish the task to get ₹40 to your UPI / bank account.",
-    treatmentCopy: "Finish the task to get ₹40 as a mobile recharge.",
+    // Sunk cost: a FREE ticket (control) vs a ₹200 PAID ticket (treatment) for the
+    // same movie on a rainy night. The paid ticket pulls people to go despite not
+    // wanting to. SCORED — treatment_higher.
+    kind: "ab",
+    id: "sunk_cost",
+    mechanism: "sunk_cost",
+    controlCopy: {
+      en: "A friend gave you a free ticket to a movie tonight. Now it's raining and you don't feel like going out. The ticket can't be refunded or given to anyone else. Do you go, or stay home?",
+      ta: "இன்று இரவு திரைப்படத்திற்கு ஒரு நண்பர் உங்களுக்கு இலவச டிக்கெட் கொடுத்தார். இப்போது மழை பெய்கிறது, வெளியே செல்ல உங்களுக்கு விருப்பம் இல்லை. டிக்கெட்டை திருப்பிக் கொடுக்கவோ யாருக்கும் கொடுக்கவோ முடியாது. நீங்கள் செல்வீர்களா, வீட்டில் இருப்பீர்களா?",
+    },
+    treatmentCopy: {
+      en: "You paid ₹200 for a ticket to a movie tonight. Now it's raining and you don't feel like going out. The ticket can't be refunded or given to anyone else. Do you go, or stay home?",
+      ta: "இன்று இரவு திரைப்படத்திற்கு ஒரு டிக்கெட்டுக்கு நீங்கள் ₹200 செலுத்தினீர்கள். இப்போது மழை பெய்கிறது, வெளியே செல்ல உங்களுக்கு விருப்பம் இல்லை. டிக்கெட்டை திருப்பிக் கொடுக்கவோ யாருக்கும் கொடுக்கவோ முடியாது. நீங்கள் செல்வீர்களா, வீட்டில் இருப்பீர்களா?",
+    },
     choices: [
-      { label: "Start the task", value: "start" },
-      { label: "Not now", value: "skip" },
+      {
+        label: { en: "Go to the movie", ta: "திரைப்படத்திற்குச் செல்" },
+        value: "go",
+      },
+      { label: { en: "Stay home", ta: "வீட்டில் இரு" }, value: "stay" },
     ],
-    outcomeField: "would_start",
+    outcomeField: "chose_go",
+    trueDirection: "treatment_higher",
+  },
+  // ── FORWARD (kind: "preference", trueDirection: null) ────────────────────
+  {
+    // HONEST preference: how would you like to receive ₹40 you've earned? No arms,
+    // no hypothesis. NOT a promise of real delivery — payout routing is a separate
+    // operational step, so the copy makes no delivery guarantee.
+    kind: "preference",
+    id: "payout_format",
+    mechanism: "preference",
+    copy: {
+      en: "You've earned ₹40. How would you like to receive it?",
+      ta: "நீங்கள் ₹40 சம்பாதித்துள்ளீர்கள். அதை எப்படிப் பெற விரும்புகிறீர்கள்?",
+    },
+    choices: [
+      {
+        label: { en: "To your UPI / bank", ta: "உங்கள் UPI / வங்கிக்கு" },
+        value: "upi_bank",
+      },
+      {
+        label: { en: "As a mobile recharge", ta: "மொபைல் ரீசார்ஜ் ஆக" },
+        value: "recharge",
+      },
+    ],
+    outcomeField: "chose_recharge",
     trueDirection: null,
   },
   {
-    // NOVEL — language framing: does showing the same offer Tamil-first (with
-    // English subtext) vs English-first change willingness to start? Open question.
-    id: "language_framing_novel",
-    effect: "language_framing",
-    controlCopy:
-      "A task offer is shown English-first:\n“Answer 5 short questions — ₹40”",
-    treatmentCopy:
-      "A task offer is shown Tamil-first (English subtext):\n“5 சிறிய கேள்விகளுக்கு பதில் சொல்லுங்கள் — ₹40”\n(Answer 5 short questions — ₹40)",
+    // HONEST preference: which language would you prefer for tasks like this? No
+    // arms, no hypothesis, no false next-task-delivery promise.
+    kind: "preference",
+    id: "language_choice",
+    mechanism: "preference",
+    copy: {
+      en: "For tasks like this, which language would you prefer?",
+      ta: "இது போன்ற பணிகளுக்கு, நீங்கள் எந்த மொழியை விரும்புவீர்கள்?",
+    },
     choices: [
-      { label: "Start the task", value: "start" },
-      { label: "Not now", value: "skip" },
+      { label: { en: "தமிழ் Tamil", ta: "தமிழ் Tamil" }, value: "tamil" },
+      { label: { en: "English", ta: "English" }, value: "english" },
     ],
-    outcomeField: "would_start",
+    outcomeField: "chose_tamil",
     trueDirection: null,
   },
 ];
 
 /**
  * `COUNTER_INTUITION_BATTERY_TEMPLATE_V1` (id `counter_intuition_battery.v1`) —
- * the multi-A/B-item battery template (epic #98). Unlike `GUESS_THE_PRICE_V1`
- * (one trial under two arms), it runs a SET of independent within-subject mini-
- * A/Bs (`COUNTER_INTUITION_BATTERY_ITEMS_V1`), each control-vs-treatment, so
- * Sidira can be validated against a battery of counter-intuitive decisions.
+ * the multi-item battery template (epic #98; v2 item set = epic #107/#108). It runs
+ * a SET of independent within-subject items (`COUNTER_INTUITION_BATTERY_ITEMS_V1`):
+ * 4 SCORED control-vs-treatment mini-A/Bs + 2 FORWARD preference questions, so
+ * Sidira can be sign-checked against counter-intuitive decisions while the forward
+ * questions elicit honest preferences (never scored).
  *
- * The `capabilities` envelope describes the per-item two-arm structure (calm/
- * urgent, §11). `measures` lists every item's `outcomeField` (the only valid
- * per-item outcomes); the persona block is collected pre-battery as covariates.
- * `metric` is `conversion` (each item rolls up to a binary choice rate).
+ * The `capabilities` envelope describes the per-AB-item two-arm structure
+ * (control/treatment, §11). `measures` lists every item's `outcomeField` (the
+ * valid per-item outcomes, AB + preference); the persona block is collected
+ * pre-battery as covariates. `metric` is `conversion` (each item rolls up to a
+ * binary choice rate).
+ *
+ * VERSIONING (codex P1) — two contracts move at different speeds:
+ *   - DATA-BEARING export schema: VERSIONED. The v2 item set projects through the
+ *     NEW `counter_intuition_battery.v2` behavior schema; the original
+ *     `counter_intuition_battery.v1` schema (+ its frozen item catalog) stays
+ *     REGISTERED so any historical v1 completion still exports its structured
+ *     per-item blocks instead of silently degrading to a flat behavior block.
+ *   - TEMPLATE id: kept `counter_intuition_battery.v1`, revised IN PLACE. Safe
+ *     because the battery has NEVER been launched (epic #107/#108 is in-progress
+ *     D1/D2/D3 — no runtime/DB wiring, no seed, no migration persists a battery
+ *     `study_specs.config`), so there is NO persisted v1 spec for
+ *     `getCurrentBatterySpec`→`parseBatterySpec` to revalidate and break. Bumping
+ *     the template id is a cross-package (db/pwa/console) migration that belongs to
+ *     the D2/D3 wiring work, not this core-only D1. If a battery is ever launched
+ *     BEFORE the id is bumped, freeze this template and add a v2 template id then.
  */
 export const COUNTER_INTUITION_BATTERY_TEMPLATE_V1: GameTemplate = {
   id: "counter_intuition_battery.v1",
   name: "Counter-Intuition Battery",
   metric: "conversion",
-  behaviorSchemaId: "counter_intuition_battery.v1",
+  // Data-bearing contract IS versioned: the v2 item set projects through the v2
+  // behavior schema (`exportEnvelope.ts`); the frozen v1 schema + catalog stay
+  // registered for old rows (codex P1). See the versioning note above.
+  behaviorSchemaId: "counter_intuition_battery.v2",
   personaSchemaId: "counter_intuition_battery.persona.v1",
   capabilities: {
     // Each item is a two-arm A/B (control vs treatment).

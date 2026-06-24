@@ -7,12 +7,12 @@ import {
 } from "../../../../lib/studioSpec.js";
 
 /** A battery form: the default knobs on the battery paradigm, powered to the
- * Bonferroni requirement (N≥1212) so it PASSES unless a test perturbs it. */
+ * Bonferroni requirement (N≥1116) so it PASSES unless a test perturbs it. */
 const POWERED_BATTERY_FORM = {
   ...DEFAULT_STUDIO_FORM,
   templateId: BATTERY_TEMPLATE_ID,
-  plannedN: 1212,
-  reachableN: 1212,
+  plannedN: 1116,
+  reachableN: 1116,
 };
 
 /**
@@ -147,7 +147,7 @@ describe("handleStudioLaunch — Counter-Intuition Battery (epic #98)", () => {
   });
 
   it("REFUSES an UNDERPOWERED battery server-side (422 blocked) — the real Bonferroni gate", () => {
-    // The static 800 default underpowers the 6-item Bonferroni battery (needs 1212).
+    // The static 800 default underpowers the 4-scored-item Bonferroni battery (needs 1116).
     const res = handleStudioLaunch({
       ...DEFAULT_STUDIO_FORM,
       templateId: BATTERY_TEMPLATE_ID,
@@ -159,8 +159,8 @@ describe("handleStudioLaunch — Counter-Intuition Battery (epic #98)", () => {
     expect(res.body.reason).toBe("blocked");
     const power = res.body.checks.find((c) => c.id === "power");
     expect(power?.status).toBe("block");
-    // The battery power detail names the Bonferroni requirement (1212).
-    expect(power?.detail).toContain("1212");
+    // The battery power detail names the Bonferroni requirement (1116).
+    expect(power?.detail).toContain("1116");
   });
 
   it("REFUSES even if the client lies — the server recomputes the battery gate", () => {
