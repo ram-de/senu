@@ -14,9 +14,12 @@
  *     heuristic — the lint list is single-sourced.
  *
  * THE BONFERRONI CHOICE (the one statistical difference from the single-outcome
- * path): a battery tests k items at once, so to hold the FAMILY-WISE error rate
- * at the authored `alpha`, each item is sized at the corrected per-item level
- * `alpha / k`. A smaller per-comparison alpha means a LARGER two-sided critical
+ * path): a battery tests k SCORED items at once, so to hold the FAMILY-WISE error
+ * rate at the authored `alpha`, each scored item is sized at the corrected per-item
+ * level `alpha / k`. k is the count of SCORED (kind:"ab") items ONLY — FORWARD
+ * preference items test no hypothesis, so they are NOT comparisons and must NOT
+ * inflate the correction (counting them would over-correct and demand a needlessly
+ * larger panel). A smaller per-comparison alpha means a LARGER two-sided critical
  * value `z_{1 − alpha/(2k)}`, which means a LARGER required N than the same item
  * tested alone — this is the price of running a battery, and it is the figure the
  * power gate enforces. (Bonferroni is conservative; it never under-corrects, so a
@@ -27,8 +30,8 @@
  * the result-type discipline of the single-outcome validator.
  */
 
-import { safeParseBatterySpec } from "./battery.js";
-import type { BatteryStudySpec } from "./battery.js";
+import { safeParseBatterySpec, abItemHasManipulation } from "./battery.js";
+import type { BatteryStudySpec, LocalizedText } from "./battery.js";
 import {
   zTwoSided,
   Z_080,
@@ -60,7 +63,7 @@ export interface BatteryPreFlightOpts {
  * p(1−p)=0.25 is maximal — never under-powers), BONFERRONI-corrected across the
  * k = number-of-items so the family-wise error rate stays at the authored alpha.
  *
- *   k         = spec.items.length                       (the number of comparisons)
+ *   k         = count of kind==="ab" items               (the number of SCORED comparisons)
  *   alphaCorr = alpha / k                                (per-item Bonferroni level)
  *   z         = z_{1 − alphaCorr/2} + z_{0.8}            (LARGER than the uncorrected z)
  *   perArm    = ceil( z² · (0.25 + 0.25) / mde² )        (count EACH arm needs, per item)
@@ -88,11 +91,15 @@ export function requiredBatterySampleSize(spec: BatteryStudySpec): {
   k: number;
 } {
   const { mde, alpha } = spec.power;
-  const k = Math.max(1, spec.items.length);
+  // k = the number of SCORED (kind:"ab") comparisons ONLY. Preference items test no
+  // hypothesis and are exempt from the correction (counting them would over-correct).
+  // Floor at 1 so a degenerate all-preference spec (schema_valid blocks it anyway)
+  // never divides by zero.
+  const k = Math.max(1, spec.items.filter((i) => i.kind === "ab").length);
 
   // BONFERRONI: hold the family-wise error at `alpha` by testing each of the k
-  // items at `alpha / k`. A smaller per-item alpha ⇒ a larger critical value ⇒ a
-  // larger required N than the uncorrected single-comparison case.
+  // SCORED items at `alpha / k`. A smaller per-item alpha ⇒ a larger critical value
+  // ⇒ a larger required N than the uncorrected single-comparison case.
   const alphaCorr = alpha / k;
   const z = zTwoSided(alphaCorr) + Z_080;
 
@@ -168,22 +175,22 @@ export function preFlightCheckBattery(
       : `invalid battery spec: ${parsed.issues.join("; ")}`,
   });
 
-  // 2. MANIPULATION_PRESENT — EVERY item must have a real manipulation: its
-  // control copy must differ from its treatment copy. (Parse already enforces
-  // this, but the battery surfaces it as its own row so an author sees which
-  // invariant a fix targets.) Reads the VALIDATED spec.
+  // 2. MANIPULATION_PRESENT — every SCORED (AB) item must have a real manipulation:
+  // control and treatment must differ in copy OR choice set. FORWARD preference
+  // items have no arms and are EXEMPT from this row (they test no hypothesis).
+  // (Parse already enforces this for AB items, but the battery surfaces it as its
+  // own row so an author sees which invariant a fix targets.) Reads the VALIDATED spec.
   if (parsed.ok) {
-    const noManip = parsed.spec.items.filter(
-      (i) => i.controlCopy === i.treatmentCopy,
-    );
+    const abItems = parsed.spec.items.filter((i) => i.kind === "ab");
+    const noManip = abItems.filter((i) => !abItemHasManipulation(i));
     const ok = noManip.length === 0;
     checks.push({
       id: "manipulation_present",
-      label: "Manipulation present (every item)",
+      label: "Manipulation present (every scored item)",
       status: ok ? "pass" : "block",
       detail: ok
-        ? `all ${parsed.spec.items.length} items have distinct control vs treatment copy`
-        : `items with no manipulation (identical control/treatment copy): ${noManip
+        ? `all ${abItems.length} scored (A/B) items have a distinct control vs treatment manipulation (preference items exempt)`
+        : `scored items with no manipulation (identical control/treatment copy + choices): ${noManip
             .map((i) => i.id)
             .join(", ")}`,
     });
@@ -221,18 +228,31 @@ export function preFlightCheckBattery(
 
   // 4. DEMAND_CUE_LINT — scan ALL participant-facing text for leading/demand
   // phrases, using the SAME `findDemandCue` heuristic the single-outcome validator
-  // uses. That means BOTH the item copy (control + treatment) AND every choice
-  // LABEL (the shared `choices` plus any per-arm `controlChoices`/`treatmentChoices`)
-  // — a demand cue in a choice label like "Obviously pick premium" is just as
-  // biasing as one in the copy (codex P2). Only meaningful when the spec parsed.
+  // uses. For an AB item that means BOTH copies (control + treatment) AND every
+  // choice LABEL (shared + per-arm); for a preference item, its single `copy` + its
+  // `choices` labels. A cue in a choice label like "Obviously pick premium" is just
+  // as biasing as one in the copy (codex P2). BILINGUAL: the authoritative `en` is
+  // always linted; the DRAFT `ta` is linted too (the heuristic is English phrases,
+  // so this catches any English a Tamil draft embeds — harmless on pure Tamil).
+  // Only meaningful when the spec parsed.
   if (parsed.ok) {
-    const copyStrings = parsed.spec.items.flatMap((i) => [
-      i.controlCopy,
-      i.treatmentCopy,
-      ...i.choices.map((c) => c.label),
-      ...(i.controlChoices ?? []).map((c) => c.label),
-      ...(i.treatmentChoices ?? []).map((c) => c.label),
-    ]);
+    const fromLocalized = (t: LocalizedText): string[] =>
+      t.ta === undefined ? [t.en] : [t.en, t.ta];
+    const copyStrings = parsed.spec.items.flatMap((i) => {
+      const choiceLabels = (i.choices ?? []).flatMap((c) =>
+        fromLocalized(c.label),
+      );
+      if (i.kind === "ab") {
+        return [
+          ...fromLocalized(i.controlCopy),
+          ...fromLocalized(i.treatmentCopy),
+          ...choiceLabels,
+          ...(i.controlChoices ?? []).flatMap((c) => fromLocalized(c.label)),
+          ...(i.treatmentChoices ?? []).flatMap((c) => fromLocalized(c.label)),
+        ];
+      }
+      return [...fromLocalized(i.copy), ...choiceLabels];
+    });
     const cue = findDemandCue(copyStrings);
     checks.push({
       id: "demand_cue_lint",

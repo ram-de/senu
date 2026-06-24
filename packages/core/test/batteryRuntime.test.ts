@@ -15,12 +15,13 @@ import {
   COUNTER_INTUITION_BATTERY_PERSONA_ALLOW,
   COUNTER_INTUITION_BATTERY_COMPREHENSION,
 } from "../src/batteryRuntime.js";
-import { parseBatterySpec } from "../src/battery.js";
+import { parseBatterySpec, localized } from "../src/battery.js";
+import type { BatteryAbItem } from "../src/battery.js";
 import {
   COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
   COUNTER_INTUITION_BATTERY_ITEMS_V1,
 } from "../src/templates.js";
-import { COUNTER_INTUITION_BATTERY_V1 } from "../src/exportEnvelope.js";
+import { COUNTER_INTUITION_BATTERY_V2 } from "../src/exportEnvelope.js";
 import { checksumPayload, signPayload, verifySignature } from "../src/crypto.js";
 
 const ITEM_IDS = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => i.id);
@@ -41,11 +42,11 @@ describe("batteryRuntime — default fixture spec", () => {
     expect(spec.items.map((i) => i.id)).toEqual(ITEM_IDS);
   });
 
-  it("persona item ids + option values match the COUNTER_INTUITION_BATTERY_V1 covariate allow-lists", () => {
+  it("persona item ids + option values match the COUNTER_INTUITION_BATTERY_V2 covariate allow-lists", () => {
     // The runtime must only offer values the export schema accepts, else the
     // covariate is silently dropped at export. Cross-check field by field.
     const allowByPath = new Map(
-      COUNTER_INTUITION_BATTERY_V1.fields
+      COUNTER_INTUITION_BATTERY_V2.fields
         .filter((f) => f.source.startsWith("persona."))
         .map((f) => [
           f.source.slice("persona.".length),
@@ -144,11 +145,20 @@ describe("batteryRuntime — per-participant item shuffle", () => {
 });
 
 describe("batteryRuntime — resolved item views (arm-specific copy + choices)", () => {
-  it("treatment gets the treatment copy; control gets the control copy", () => {
-    const decoy = COUNTER_INTUITION_BATTERY_ITEMS_V1[0]!;
-    expect(resolveBatteryItemView(decoy, "control").copy).toBe(decoy.controlCopy);
-    expect(resolveBatteryItemView(decoy, "treatment").copy).toBe(
-      decoy.treatmentCopy,
+  it("resolves bilingual copy to en (default) per arm; ta when requested", () => {
+    // sunk_cost is the AB item whose COPY differs by arm (free vs paid ticket).
+    const sunk = COUNTER_INTUITION_BATTERY_ITEMS_V1.find(
+      (i) => i.id === "sunk_cost",
+    ) as BatteryAbItem;
+    expect(resolveBatteryItemView(sunk, "control").copy).toBe(
+      localized(sunk.controlCopy, "en"),
+    );
+    expect(resolveBatteryItemView(sunk, "treatment").copy).toBe(
+      localized(sunk.treatmentCopy, "en"),
+    );
+    // Tamil draft is resolved when lang="ta".
+    expect(resolveBatteryItemView(sunk, "control", "ta").copy).toBe(
+      localized(sunk.controlCopy, "ta"),
     );
   });
 
@@ -158,8 +168,8 @@ describe("batteryRuntime — resolved item views (arm-specific copy + choices)",
     )!;
     const controlValues = batteryItemAllowedValues(decoy, "control");
     const treatmentValues = batteryItemAllowedValues(decoy, "treatment");
-    expect(controlValues).not.toContain("web_only");
-    expect(treatmentValues).toContain("web_only");
+    expect(controlValues).not.toContain("plan_299_1_5gb");
+    expect(treatmentValues).toContain("plan_299_1_5gb");
   });
 
   it("resolveBatteryViews shuffles + resolves all 6 items", () => {
@@ -191,7 +201,7 @@ describe("batteryRuntime — completion payload + signing (verifies under verify
       },
       items: [
         { id: "decoy_app_plan", arm: "treatment", outcome: true },
-        { id: "choice_overload_biscuits", arm: "control", outcome: false },
+        { id: "sunk_cost", arm: "control", outcome: false },
       ],
       reason: "felt right",
     });
@@ -203,7 +213,7 @@ describe("batteryRuntime — completion payload + signing (verifies under verify
       },
       items: {
         decoy_app_plan: { arm: "treatment", outcome: true },
-        choice_overload_biscuits: { arm: "control", outcome: false },
+        sunk_cost: { arm: "control", outcome: false },
       },
       reason: "felt right",
     });

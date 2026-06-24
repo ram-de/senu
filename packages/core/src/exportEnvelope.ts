@@ -144,13 +144,50 @@ export interface AbOutcomeBlock {
    */
   itemId?: string;
   /**
-   * For a BATTERY item (epic #98): the hand-vetted ground-truth direction the
-   * literature gives for this item (`treatment_higher` / `control_higher`), or
-   * `null` for a NOVEL item with no agreed prior. Carried VERBATIM so Sidira gets
-   * a predicted-vs-measured-vs-truth row per item. Absent for single-outcome tasks
-   * (which carry no per-item ground truth).
+   * For a SCORED BATTERY item (epic #98): the hand-vetted ground-truth direction
+   * the literature gives (`treatment_higher` / `control_higher`). Carried VERBATIM
+   * so Sidira gets a predicted-vs-measured-vs-truth row per item. Absent for
+   * single-outcome tasks (which carry no per-item ground truth). A scored battery
+   * item's `trueDirection` is NON-null — a directionless item is a FORWARD
+   * preference item, exported as a `ForwardOutcomeBlock`, never here.
    */
-  trueDirection?: "treatment_higher" | "control_higher" | null;
+  trueDirection?: "treatment_higher" | "control_higher";
+  /**
+   * For a BATTERY item (epic #107/#108): the cognitive MECHANISM class the item
+   * probes (e.g. `context_comparison`, `framing`, `sunk_cost`). Carried so
+   * downstream can group/score by mechanism. Absent for single-outcome tasks.
+   */
+  mechanism?: string;
+  /**
+   * For a BATTERY item: which BUCKET it belongs to. An `ab_outcome` block is always
+   * `"scored"` (it carries an arm + a non-null trueDirection). FORWARD preference
+   * items are NOT `ab_outcome` blocks — they emit `ForwardOutcomeBlock` instead.
+   */
+  bucket?: "scored";
+}
+
+/**
+ * A FORWARD preference item's export block (battery v2 — epic #107/#108). A
+ * preference item has NO arm and NO hypothesis: it elicits a chosen value, full
+ * stop. It must NEVER be exported as an `ab_outcome` (that would let downstream
+ * over-read a forward preference as a hypothesis-tested A/B arm). The block carries
+ * the chosen value (the boolean outcome the item maps to) and its `mechanism`
+ * (always `"preference"`), but NO `arm` and NO `trueDirection`. `bucket` is
+ * `"forward"`.
+ */
+export interface ForwardOutcomeBlock {
+  kind: "forward_outcome";
+  schema: string;
+  /** Always `"forward"` — distinguishes a preference elicitation from a scored A/B. */
+  bucket: "forward";
+  /** The metric this item's outcome rolls up to (verbatim; e.g. "conversion"). */
+  metric: string;
+  /** The battery item id. */
+  itemId: string;
+  /** The mechanism class — always `"preference"` for a forward item. */
+  mechanism: string;
+  /** The chosen-value outcome (boolean), or null if absent/dropped at sanitization. */
+  outcome: BehaviorValue | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -251,22 +288,14 @@ export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
 };
 
 /**
- * `counter_intuition_battery.v1` — the Counter-Intuition Battery template's
- * codebook (epic #98). The battery runs 6 INDEPENDENT within-subject mini-A/Bs
- * (see `COUNTER_INTUITION_BATTERY_ITEMS_V1` in `templates.ts`); per item the
- * participant is randomized `control` vs `treatment` and a binary `outcome` is
- * recorded. The export carries, PER ITEM, the assigned arm + the item's outcome
- * (keyed by item id so PR B can emit one `ab_outcome` block per item with its
- * `trueDirection`), plus a pre-battery persona profile collected once.
- *
- * Each per-item arm field allows ONLY the role-named `control`/`treatment` values
- * (an off-list arm is dropped, never leaked). Outcomes are binary booleans.
- *
- * PROVISIONAL source paths: the live battery completion payload shape must be
- * confirmed against the real runner before the console export is wired — the
- * field set + types are the contract; the `source` paths are the only thing that
- * may shift when grounded on live data. (The per-item paths assume an
- * `items.<itemId>.{arm,outcome}` payload shape.)
+ * `counter_intuition_battery.v1` — the ORIGINAL (v1) Counter-Intuition Battery
+ * codebook (epic #98), kept REGISTERED as a LEGACY contract. The behavior schema
+ * id is the VERSIONED export contract: completions already recorded under v1 carry
+ * the v1 item payload paths (`items.choice_overload_biscuits.*`,
+ * `items.zero_price_chocolate.*`, …), so the v1 schema must stay intact to project
+ * them — replacing its fields in place would silently redact those rows at export
+ * (codex P1). The NEW battery v2 item set lives in `COUNTER_INTUITION_BATTERY_V2`
+ * under a NEW id; v1 is frozen here for backward-compatible export of old rows.
  */
 export const COUNTER_INTUITION_BATTERY_V1: BehaviorExportSchema = {
   id: "counter_intuition_battery.v1",
@@ -290,7 +319,68 @@ export const COUNTER_INTUITION_BATTERY_V1: BehaviorExportSchema = {
       type: "string",
       allow: ["english", "tamil", "bilingual"],
     },
-    // --- per-item arm + outcome (one pair per battery item, keyed by item id) ---
+    // --- v1 per-item arm + outcome (the ORIGINAL 6-item ids — FROZEN contract) ---
+    { name: "decoy_app_plan.arm", source: "items.decoy_app_plan.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "decoy_app_plan.outcome", source: "items.decoy_app_plan.outcome", type: "boolean" },
+    { name: "choice_overload_biscuits.arm", source: "items.choice_overload_biscuits.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "choice_overload_biscuits.outcome", source: "items.choice_overload_biscuits.outcome", type: "boolean" },
+    { name: "zero_price_chocolate.arm", source: "items.zero_price_chocolate.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "zero_price_chocolate.outcome", source: "items.zero_price_chocolate.outcome", type: "boolean" },
+    { name: "default_charity_addon.arm", source: "items.default_charity_addon.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "default_charity_addon.outcome", source: "items.default_charity_addon.outcome", type: "boolean" },
+    { name: "payout_format_novel.arm", source: "items.payout_format_novel.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "payout_format_novel.outcome", source: "items.payout_format_novel.outcome", type: "boolean" },
+    { name: "language_framing_novel.arm", source: "items.language_framing_novel.arm", type: "string", allow: ["control", "treatment"] },
+    { name: "language_framing_novel.outcome", source: "items.language_framing_novel.outcome", type: "boolean" },
+    // Free text the runner may collect — EXCLUDED by default (A7 §6).
+    { name: "reasonText", source: "reason", type: "freeText" },
+  ],
+};
+
+/**
+ * `counter_intuition_battery.v2` — the Counter-Intuition Battery v2 codebook
+ * (epic #107/#108). A NEW schema id (NOT an in-place edit of v1) because the
+ * behavior schema id is the versioned export contract: v2 declares the NEW item
+ * set's payload paths, while old v1 rows still project through the frozen v1 schema
+ * above. The battery runs 6 INDEPENDENT within-subject items
+ * (`COUNTER_INTUITION_BATTERY_ITEMS_V1` in `templates.ts`): 4 SCORED control-vs-
+ * treatment mini-A/Bs and 2 FORWARD preference questions.
+ *
+ *   - SCORED (A/B) items declare a per-item `<id>.arm` (allow-listed
+ *     `control`/`treatment`) AND a binary `<id>.outcome`. They export one
+ *     `ab_outcome` block (arm + outcome + trueDirection + mechanism, bucket
+ *     "scored").
+ *   - FORWARD (preference) items declare ONLY a binary `<id>.outcome` (NO arm —
+ *     they have no condition). They export one `ForwardOutcomeBlock` (chosen-value
+ *     outcome + mechanism "preference", bucket "forward", NO arm, NO trueDirection).
+ *
+ * PROVISIONAL source paths: the live battery completion payload shape must be
+ * confirmed against the real runner before the console export is wired. (Paths
+ * assume an `items.<itemId>.{arm,outcome}` shape; a preference item omits `arm`.)
+ */
+export const COUNTER_INTUITION_BATTERY_V2: BehaviorExportSchema = {
+  id: "counter_intuition_battery.v2",
+  fields: [
+    // --- pre-battery persona profile (collected BEFORE the items) ---
+    {
+      name: "riskAppetite",
+      source: "persona.risk_appetite",
+      type: "string",
+      allow: ["low", "medium", "high"],
+    },
+    {
+      name: "shoppingFrequency",
+      source: "persona.shopping_frequency",
+      type: "string",
+      allow: ["rarely", "sometimes", "often"],
+    },
+    {
+      name: "languagePreference",
+      source: "persona.language_preference",
+      type: "string",
+      allow: ["english", "tamil", "bilingual"],
+    },
+    // --- SCORED (A/B) items: per-item arm + outcome ---
     {
       name: "decoy_app_plan.arm",
       source: "items.decoy_app_plan.arm",
@@ -303,58 +393,47 @@ export const COUNTER_INTUITION_BATTERY_V1: BehaviorExportSchema = {
       type: "boolean",
     },
     {
-      name: "choice_overload_biscuits.arm",
-      source: "items.choice_overload_biscuits.arm",
+      name: "attribute_framing.arm",
+      source: "items.attribute_framing.arm",
       type: "string",
       allow: ["control", "treatment"],
     },
     {
-      name: "choice_overload_biscuits.outcome",
-      source: "items.choice_overload_biscuits.outcome",
+      name: "attribute_framing.outcome",
+      source: "items.attribute_framing.outcome",
       type: "boolean",
     },
     {
-      name: "zero_price_chocolate.arm",
-      source: "items.zero_price_chocolate.arm",
+      name: "ratio_bias.arm",
+      source: "items.ratio_bias.arm",
       type: "string",
       allow: ["control", "treatment"],
     },
     {
-      name: "zero_price_chocolate.outcome",
-      source: "items.zero_price_chocolate.outcome",
+      name: "ratio_bias.outcome",
+      source: "items.ratio_bias.outcome",
       type: "boolean",
     },
     {
-      name: "default_charity_addon.arm",
-      source: "items.default_charity_addon.arm",
+      name: "sunk_cost.arm",
+      source: "items.sunk_cost.arm",
       type: "string",
       allow: ["control", "treatment"],
     },
     {
-      name: "default_charity_addon.outcome",
-      source: "items.default_charity_addon.outcome",
+      name: "sunk_cost.outcome",
+      source: "items.sunk_cost.outcome",
+      type: "boolean",
+    },
+    // --- FORWARD (preference) items: outcome ONLY (no arm — no condition) ---
+    {
+      name: "payout_format.outcome",
+      source: "items.payout_format.outcome",
       type: "boolean",
     },
     {
-      name: "payout_format_novel.arm",
-      source: "items.payout_format_novel.arm",
-      type: "string",
-      allow: ["control", "treatment"],
-    },
-    {
-      name: "payout_format_novel.outcome",
-      source: "items.payout_format_novel.outcome",
-      type: "boolean",
-    },
-    {
-      name: "language_framing_novel.arm",
-      source: "items.language_framing_novel.arm",
-      type: "string",
-      allow: ["control", "treatment"],
-    },
-    {
-      name: "language_framing_novel.outcome",
-      source: "items.language_framing_novel.outcome",
+      name: "language_choice.outcome",
+      source: "items.language_choice.outcome",
       type: "boolean",
     },
     // Free text the runner may collect — EXCLUDED by default (A7 §6).
@@ -365,7 +444,9 @@ export const COUNTER_INTUITION_BATTERY_V1: BehaviorExportSchema = {
 const DEFAULT_REGISTRY: ReadonlyMap<string, BehaviorExportSchema> = new Map([
   [SPLIT_THE_LOOT_V1.id, SPLIT_THE_LOOT_V1],
   [GUESS_THE_PRICE_V1.id, GUESS_THE_PRICE_V1],
+  // Both battery schema versions stay registered: v1 (legacy rows) + v2 (new item set).
   [COUNTER_INTUITION_BATTERY_V1.id, COUNTER_INTUITION_BATTERY_V1],
+  [COUNTER_INTUITION_BATTERY_V2.id, COUNTER_INTUITION_BATTERY_V2],
 ]);
 
 /** Look up a registered behavior schema by id. Returns undefined if unknown. */
@@ -531,37 +612,66 @@ export function splitDataProducts(
 export interface BatteryItemExportDescriptor {
   /** The stable item id — the `items.<id>` key in the sanitized behavior values. */
   id: string;
+  /** The item BUCKET: `"scored"` (an A/B item ⇒ `ab_outcome` block) or `"forward"`
+   * (a preference item ⇒ `ForwardOutcomeBlock`). Derived from the curated item's
+   * `kind`/`trueDirection`; the split function routes on it so a forward preference
+   * is NEVER emitted as a hypothesis-tested A/B arm. */
+  bucket: "scored" | "forward";
   /** The metric this item's outcome rolls up to (carried verbatim; e.g. "conversion"). */
   metric: string;
-  /** The hand-vetted ground-truth direction, or null for a NOVEL (open) item. */
+  /** The cognitive mechanism class (e.g. "framing", "sunk_cost", "preference"). */
+  mechanism: string;
+  /** The hand-vetted ground-truth direction. NON-null for a `"scored"` item; `null`
+   * for a `"forward"` preference item (which carries no ground truth). */
   trueDirection: "treatment_higher" | "control_higher" | null;
 }
 
 /**
- * Split a sanitized battery `BehaviorBlock` into its data products (epic #98): ONE
- * persona profile + ONE `ab_outcome` block PER battery item. The single-outcome
- * `splitDataProducts` emits exactly one `abOutcome`; a battery emits N (here 6) —
- * each carrying that item's `metric` + `trueDirection`, so Sidira gets a
- * predicted-vs-measured-vs-truth row per item.
+ * The HONEST top-level label every battery export carries (epic #107/#108). The
+ * battery's `ab_outcome` blocks are a DIRECTIONAL SIGN-CHECK — they record whether
+ * the measured effect's SIGN matches the literature's `trueDirection`, NOT a
+ * validation of behavioral fidelity. This constant is stamped on the envelope meta
+ * so downstream/customers can never over-read a sign-match as proof that Sidira
+ * reproduces real behavior. (Forward preference items aren't even sign-checked —
+ * they elicit a preference, full stop.)
+ */
+export const BATTERY_EXPORT_LABEL = {
+  evidenceKind: "directional_sign_check",
+  notValidation: true,
+  note: "Battery ab_outcome blocks are a DIRECTIONAL SIGN-CHECK (does the measured effect's sign match the literature's trueDirection?), NOT behavioral validation. A sign-match is not proof of behavioral fidelity. Forward (preference) items are not sign-checked at all.",
+} as const;
+
+/**
+ * Split a sanitized battery `BehaviorBlock` into its data products (epic #98; v2 =
+ * #107/#108): ONE persona profile + one block PER battery item, ROUTED BY BUCKET:
+ *   - a `"scored"` (A/B) item ⇒ an `ab_outcome` block (arm + outcome + non-null
+ *     trueDirection + mechanism, bucket "scored");
+ *   - a `"forward"` (preference) item ⇒ a `ForwardOutcomeBlock` (chosen-value
+ *     outcome + mechanism "preference", bucket "forward", NO arm, NO trueDirection).
+ *
+ * Routing by bucket is the firewall that keeps a forward preference from EVER being
+ * emitted as a hypothesis-tested A/B arm (a customer could otherwise over-read it).
  *
  * It reads ONLY the already-sanitized `behavior.values` (privacy guarantees
- * inherited — nothing new leaves the raw payload). Per item it reads the
- * `<id>.arm` / `<id>.outcome` field NAMES the `COUNTER_INTUITION_BATTERY_V1` schema
- * declares (a value sanitized away reads as null — never fabricated). The persona
- * fields are the schema's non-item, non-freeText fields. `session_persistence` is
- * NEVER folded into `retention`: each item's `metric` is copied through unchanged.
+ * inherited — nothing new leaves the raw payload). A scored item reads `<id>.arm` /
+ * `<id>.outcome`; a forward item reads only `<id>.outcome` (a value sanitized away
+ * reads as null — never fabricated). The persona fields are the schema's non-item,
+ * non-freeText fields. `session_persistence` is NEVER folded into `retention`.
  *
- * Returns `null` for a schema that declares no battery item descriptors (i.e. the
- * caller passed an empty list) — caller-side that means "not a battery".
+ * Returns `null` for an empty descriptor list — caller-side that means "not a battery".
  */
 export function splitBatteryDataProducts(
   behavior: BehaviorBlock,
   schema: BehaviorExportSchema,
   items: readonly BatteryItemExportDescriptor[],
-): { personaProfile: PersonaProfileBlock; abOutcomes: AbOutcomeBlock[] } | null {
+): {
+  personaProfile: PersonaProfileBlock;
+  abOutcomes: AbOutcomeBlock[];
+  forwardOutcomes: ForwardOutcomeBlock[];
+} | null {
   if (items.length === 0) return null;
 
-  // The per-item arm/outcome field names this schema declares (e.g. "decoy_app_plan.arm").
+  // The per-item arm/outcome field names this schema declares.
   const itemFieldNames = new Set<string>();
   for (const it of items) {
     itemFieldNames.add(`${it.id}.arm`);
@@ -578,21 +688,41 @@ export function splitBatteryDataProducts(
     if (v !== undefined) personaValues[field.name] = v;
   }
 
-  const abOutcomes: AbOutcomeBlock[] = items.map((it) => {
-    const armRaw = behavior.values[`${it.id}.arm`];
+  const abOutcomes: AbOutcomeBlock[] = [];
+  const forwardOutcomes: ForwardOutcomeBlock[] = [];
+  for (const it of items) {
     const outcomeRaw = behavior.values[`${it.id}.outcome`];
-    return {
+    const outcome = outcomeRaw === undefined ? null : outcomeRaw;
+    if (it.bucket === "forward") {
+      // FORWARD preference: no arm, no trueDirection — never an A/B (codex P2).
+      forwardOutcomes.push({
+        kind: "forward_outcome",
+        schema: schema.id,
+        bucket: "forward",
+        metric: it.metric,
+        itemId: it.id,
+        mechanism: it.mechanism,
+        outcome,
+      });
+      continue;
+    }
+    // SCORED (A/B): arm + outcome + non-null trueDirection + mechanism.
+    const armRaw = behavior.values[`${it.id}.arm`];
+    abOutcomes.push({
       kind: "ab_outcome",
       schema: schema.id,
       // VERBATIM per item — never folded across items or relabelled.
       metric: it.metric,
       primaryOutcome: `${it.id}.outcome`,
       arm: typeof armRaw === "string" ? armRaw : null,
-      outcome: outcomeRaw === undefined ? null : outcomeRaw,
+      outcome,
       itemId: it.id,
-      trueDirection: it.trueDirection,
-    };
-  });
+      // A scored item's trueDirection is non-null; coalesce defensively away from null.
+      ...(it.trueDirection !== null ? { trueDirection: it.trueDirection } : {}),
+      mechanism: it.mechanism,
+      bucket: "scored",
+    });
+  }
 
   return {
     personaProfile: {
@@ -601,6 +731,7 @@ export function splitBatteryDataProducts(
       values: personaValues,
     },
     abOutcomes,
+    forwardOutcomes,
   };
 }
 
@@ -646,12 +777,18 @@ export interface EnvelopeRow {
    * Carries the assigned arm + the frozen primary outcome under the template metric
    * (verbatim). Absent when the schema declares no split. */
   abOutcome?: AbOutcomeBlock;
-  /** The PER-ITEM A/B OUTCOME data products (epic #98) — present only for a BATTERY
-   * task type: ONE `ab_outcome` block per battery item, each carrying its `metric`
-   * + `trueDirection` so Sidira gets a predicted-vs-measured-vs-truth row per item.
-   * Mutually exclusive with the single-outcome `abOutcome`. Absent for non-battery
-   * tasks. */
+  /** The PER-ITEM SCORED A/B OUTCOME data products (epic #98) — present only for a
+   * BATTERY task type: ONE `ab_outcome` block per SCORED battery item, each carrying
+   * its `metric` + non-null `trueDirection` + `mechanism` (bucket "scored") so
+   * Sidira gets a predicted-vs-measured-vs-truth row per item. Mutually exclusive
+   * with the single-outcome `abOutcome`. Absent for non-battery tasks. */
   abOutcomes?: AbOutcomeBlock[];
+  /** The PER-ITEM FORWARD preference outcomes (battery v2 — epic #107/#108) — present
+   * only for a BATTERY task type: ONE `ForwardOutcomeBlock` per preference item
+   * (chosen-value outcome + mechanism "preference", bucket "forward", NO arm, NO
+   * trueDirection). Kept SEPARATE from `abOutcomes` so a forward preference is never
+   * read as a hypothesis-tested A/B arm. Absent for non-battery tasks. */
+  forwardOutcomes?: ForwardOutcomeBlock[];
 }
 
 /**
@@ -666,20 +803,52 @@ export interface EnvelopeRow {
  * row's payload ACTUALLY carries (a valid spec may run a curated SUBSET — codex P2),
  * so an unplayed item never appears as a fabricated null `ab_outcome`.
  */
+/**
+ * FROZEN legacy v1 battery item descriptors (codex P1). The original v1 battery
+ * (epic #98) ran 6 scored A/B items whose ids/directions are GONE from the live
+ * `templates.ts` (replaced by the v2 set). To keep exporting STRUCTURED data
+ * products for completions already recorded under `counter_intuition_battery.v1`
+ * — instead of silently degrading them to a flat behavior block — the v1 item
+ * catalog is preserved verbatim here, mapped to the frozen v1 schema id. All six
+ * v1 items were scored A/Bs (the v1 schema gives each an `.arm` field); their
+ * `mechanism` is the original `effect` label and `trueDirection` is the original
+ * curated direction (two NOVEL items were `null`). This catalog is never edited —
+ * it is the historical contract for old rows.
+ */
+const COUNTER_INTUITION_BATTERY_V1_ITEMS: ReadonlyArray<BatteryItemExportDescriptor> =
+  [
+    { id: "decoy_app_plan", bucket: "scored", metric: "conversion", mechanism: "decoy", trueDirection: "treatment_higher" },
+    { id: "choice_overload_biscuits", bucket: "scored", metric: "conversion", mechanism: "choice_overload", trueDirection: "control_higher" },
+    { id: "zero_price_chocolate", bucket: "scored", metric: "conversion", mechanism: "zero_price", trueDirection: "treatment_higher" },
+    { id: "default_charity_addon", bucket: "scored", metric: "conversion", mechanism: "default", trueDirection: "treatment_higher" },
+    { id: "payout_format_novel", bucket: "scored", metric: "conversion", mechanism: "payout_format", trueDirection: null },
+    { id: "language_framing_novel", bucket: "scored", metric: "conversion", mechanism: "language_framing", trueDirection: null },
+  ];
+
 const BATTERY_SCHEMA_ITEMS: ReadonlyMap<
   string,
   ReadonlyMap<string, BatteryItemExportDescriptor>
 > = new Map([
   [
+    // LEGACY v1 catalog — frozen, so old v1 rows still split into structured data
+    // products (codex P1) rather than degrading to a flat behavior block.
     "counter_intuition_battery.v1",
+    new Map(COUNTER_INTUITION_BATTERY_V1_ITEMS.map((d) => [d.id, d])),
+  ],
+  [
+    // The LIVE v2 catalog — the current item set (the trust root in `templates.ts`).
+    "counter_intuition_battery.v2",
     new Map(
       COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => [
         i.id,
         {
           id: i.id,
+          // A scored A/B item ⇒ "scored" bucket; a preference item ⇒ "forward".
+          bucket: i.kind === "ab" ? ("scored" as const) : ("forward" as const),
           // Each battery item rolls up to a binary choice rate (conversion), the
           // battery template's metric (`templates.ts`).
           metric: "conversion",
+          mechanism: i.mechanism,
           trueDirection: i.trueDirection,
         },
       ]),
@@ -722,6 +891,10 @@ export interface SenuExportEnvelope {
     k: number;
     timeCoarsening: TimeCoarsening;
     emittedRows: number;
+    /** The HONEST sign-check disclaimer (epic #107/#108) — present only when the
+     * export contains battery rows. Tells downstream the `ab_outcome` blocks are a
+     * DIRECTIONAL SIGN-CHECK, not behavioral validation. */
+    battery?: typeof BATTERY_EXPORT_LABEL;
     privacy: {
       pseudonym: "per_export_hmac_sha256";
       smallCellSuppression: "demographic_qi";
@@ -817,7 +990,10 @@ export function buildSenuExportEnvelope(
       ...(batterySplit
         ? {
             personaProfile: batterySplit.personaProfile,
+            // Scored A/B blocks and forward preference blocks are kept SEPARATE so a
+            // forward preference is never read as a hypothesis-tested A/B (codex P2).
             abOutcomes: batterySplit.abOutcomes,
+            forwardOutcomes: batterySplit.forwardOutcomes,
           }
         : split
           ? { personaProfile: split.personaProfile, abOutcome: split.abOutcome }
@@ -829,6 +1005,13 @@ export function buildSenuExportEnvelope(
   const firstRow = rows[0];
   const studyId = firstRow ? firstRow.studyId : null;
 
+  // HONEST SIGN-CHECK LABEL (epic #107/#108): stamp the directional-sign-check
+  // disclaimer on the meta whenever ANY row is a battery row, so downstream/
+  // customers can never over-read a sign-match as behavioral validation.
+  const hasBatteryRow = rows.some((r) =>
+    BATTERY_SCHEMA_ITEMS.has(r.behaviorSchemaId),
+  );
+
   return {
     envelope: SENU_EXPORT_ENVELOPE_VERSION,
     meta: {
@@ -837,6 +1020,7 @@ export function buildSenuExportEnvelope(
       k: panel.manifest.k,
       timeCoarsening: panel.manifest.timeCoarsening,
       emittedRows: panel.manifest.emittedRows,
+      ...(hasBatteryRow ? { battery: BATTERY_EXPORT_LABEL } : {}),
       privacy: {
         pseudonym: "per_export_hmac_sha256",
         smallCellSuppression: "demographic_qi",

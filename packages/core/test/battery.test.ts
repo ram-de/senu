@@ -3,14 +3,16 @@ import {
   parseBatterySpec,
   safeParseBatterySpec,
   BatterySpecError,
+  localized,
+  isAbItem,
+  isPreferenceItem,
+  abItemHasManipulation,
   type BatteryStudySpec,
   type BatteryItem,
+  type BatteryAbItem,
+  type BatteryPreferenceItem,
   type BatterySpecTemplate,
 } from "../src/battery.js";
-import {
-  preFlightCheckBattery,
-  type BatteryPreFlightOpts,
-} from "../src/batteryValidator.js";
 import {
   getGameTemplate,
   COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
@@ -19,48 +21,49 @@ import {
 import {
   getBehaviorSchema,
   COUNTER_INTUITION_BATTERY_V1,
+  COUNTER_INTUITION_BATTERY_V2,
 } from "../src/exportEnvelope.js";
-import type { PreFlightCheck } from "../src/gameValidator.js";
 
-/** Two minimal documented items: a real control-vs-treatment contrast each, with
- * at least one documented (non-null) so the battery is scorable. */
+/** One minimal SCORED (AB) item + one FORWARD (preference) item, so the battery
+ * has the required ≥1 scored item AND exercises both kinds. */
 function twoItems(): BatteryItem[] {
   return [
     {
-      id: "decoy",
-      effect: "decoy",
-      controlCopy: "A or B",
-      treatmentCopy: "A or B or decoy",
+      kind: "ab",
+      id: "decoy_app_plan",
+      mechanism: "context_comparison",
+      controlCopy: { en: "A or B" },
+      treatmentCopy: { en: "A or B or decoy" },
       choices: [
-        { label: "A", value: "a" },
-        { label: "B", value: "b" },
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
       ],
-      outcomeField: "chose_b",
+      outcomeField: "chose_target_plan",
       trueDirection: "treatment_higher",
     },
     {
-      id: "novel",
-      effect: "framing",
-      controlCopy: "₹40 to bank",
-      treatmentCopy: "₹40 as recharge",
+      kind: "preference",
+      id: "payout_format",
+      mechanism: "preference",
+      copy: { en: "₹40 — how?" },
       choices: [
-        { label: "Start", value: "start" },
-        { label: "Skip", value: "skip" },
+        { label: { en: "UPI" }, value: "upi" },
+        { label: { en: "Recharge" }, value: "recharge" },
       ],
-      outcomeField: "would_start",
+      outcomeField: "chose_recharge",
       trueDirection: null,
     },
   ];
 }
 
-/** A valid 6-item battery spec (the curated template's items), reachable above
- * the Bonferroni-corrected requiredN of 1212 for MDE 0.1 / α 0.05 / k=6. */
+/** A valid spec over the curated v2 items, reachable above the Bonferroni
+ * requiredN (1116 for MDE 0.1 / α 0.05 / k=4 scored items). */
 function validSpec(over: Partial<BatteryStudySpec> = {}): BatteryStudySpec {
   return {
     templateId: "counter_intuition_battery.v1",
     items: COUNTER_INTUITION_BATTERY_ITEMS_V1,
     personaSchema: "counter_intuition_battery.persona.v1",
-    behaviorSchema: "counter_intuition_battery.v1",
+    behaviorSchema: "counter_intuition_battery.v2",
     randomization: { blockSize: 4, allocation: [0.5, 0.5] },
     power: { mde: 0.1, n: 2000, alpha: 0.05 },
     comprehensionRequired: true,
@@ -68,23 +71,8 @@ function validSpec(over: Partial<BatteryStudySpec> = {}): BatteryStudySpec {
   };
 }
 
-function opts(over: Partial<BatteryPreFlightOpts> = {}): BatteryPreFlightOpts {
-  return {
-    template: COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
-    reachableN: 2000,
-    hasComprehensionCheck: true,
-    ...over,
-  };
-}
-
-function byId(checks: PreFlightCheck[], id: string): PreFlightCheck {
-  const c = checks.find((x) => x.id === id);
-  if (!c) throw new Error(`no check with id "${id}"`);
-  return c;
-}
-
 // ---------------------------------------------------------------------------
-// Spec parse — round-trip + rejects
+// Spec parse — round-trip + rejects + the kind discriminator
 // ---------------------------------------------------------------------------
 
 describe("parseBatterySpec", () => {
@@ -92,11 +80,62 @@ describe("parseBatterySpec", () => {
     const spec = parseBatterySpec(validSpec({ items: twoItems() }));
     expect(spec.templateId).toBe("counter_intuition_battery.v1");
     expect(spec.items).toHaveLength(2);
-    expect(spec.items[0]!.id).toBe("decoy");
-    expect(spec.items[0]!.trueDirection).toBe("treatment_higher");
-    expect(spec.items[1]!.trueDirection).toBeNull();
+    expect(spec.items[0]!.id).toBe("decoy_app_plan");
+    expect(spec.items[0]!.kind).toBe("ab");
+    expect(spec.items[1]!.kind).toBe("preference");
     expect(spec.randomization.allocation).toEqual([0.5, 0.5]);
     expect(spec.comprehensionRequired).toBe(true);
+  });
+
+  it("round-trips the kind discriminator + mechanism + bilingual copy", () => {
+    const spec = parseBatterySpec(validSpec({ items: twoItems() }));
+    const ab = spec.items[0]!;
+    const pref = spec.items[1]!;
+    expect(isAbItem(ab)).toBe(true);
+    expect(isPreferenceItem(pref)).toBe(true);
+    if (ab.kind === "ab") {
+      expect(ab.mechanism).toBe("context_comparison");
+      expect(ab.controlCopy.en).toBe("A or B");
+      expect(ab.trueDirection).toBe("treatment_higher");
+    }
+    if (pref.kind === "preference") {
+      expect(pref.mechanism).toBe("preference");
+      expect(pref.copy.en).toBe("₹40 — how?");
+      expect(pref.trueDirection).toBeNull();
+    }
+  });
+
+  it("rejects a preference item that carries a non-null trueDirection", () => {
+    const items = twoItems();
+    // Force a trueDirection onto the preference item (it must be null).
+    const bad = { ...(items[1] as BatteryPreferenceItem), trueDirection: "treatment_higher" };
+    const res = safeParseBatterySpec(validSpec({ items: [items[0]!, bad as unknown as BatteryItem] }));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      // zod discriminated-union: the preference variant requires trueDirection: null.
+      expect(res.issues.some((i) => /trueDirection/.test(i))).toBe(true);
+    }
+  });
+
+  it("rejects an AB item with a null trueDirection (must be non-null)", () => {
+    const items = twoItems();
+    const bad = { ...(items[0] as BatteryAbItem), trueDirection: null };
+    const res = safeParseBatterySpec(
+      validSpec({ items: [bad as unknown as BatteryItem, items[1]!] }),
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.issues.some((i) => /trueDirection/.test(i))).toBe(true);
+    }
+  });
+
+  it("rejects an unknown kind (discriminated union has only ab|preference)", () => {
+    const items = twoItems();
+    const bad = { ...items[0], kind: "mystery" };
+    const res = safeParseBatterySpec(
+      validSpec({ items: [bad as unknown as BatteryItem, items[1]!] }),
+    );
+    expect(res.ok).toBe(false);
   });
 
   it("rejects a battery with zero items (structural min(1))", () => {
@@ -105,36 +144,106 @@ describe("parseBatterySpec", () => {
     if (!res.ok) expect(res.issues.some((i) => i.startsWith("items"))).toBe(true);
   });
 
-  it("rejects an item whose control and treatment copy are identical", () => {
-    const items = twoItems().map((it, idx) =>
-      idx === 0 ? { ...it, treatmentCopy: it.controlCopy } : it,
-    );
-    expect(() => parseBatterySpec(validSpec({ items }))).toThrow(
-      /controlCopy and treatmentCopy must differ/,
+  it("rejects a battery of ONLY preference items (needs ≥1 scored AB item)", () => {
+    const pref = twoItems()[1]!;
+    const pref2 = { ...(pref as BatteryPreferenceItem), id: "language_choice", outcomeField: "chose_tamil" };
+    const res = safeParseBatterySpec(validSpec({ items: [pref, pref2] }));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.issues.some((i) => /at least one item must be SCORED/.test(i))).toBe(
+        true,
+      );
+    }
+  });
+
+  it("rejects an AB item whose copy AND choices are identical across arms (no manipulation)", () => {
+    // Same copy + no per-arm choices ⇒ nothing under test.
+    const ab: BatteryAbItem = {
+      kind: "ab",
+      id: "decoy_app_plan",
+      mechanism: "context_comparison",
+      controlCopy: { en: "same" },
+      treatmentCopy: { en: "same" },
+      choices: [
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+      ],
+      outcomeField: "chose_target_plan",
+      trueDirection: "treatment_higher",
+    };
+    expect(() => parseBatterySpec(validSpec({ items: [ab] }))).toThrow(
+      /no manipulation under test/,
     );
   });
 
-  it("rejects a battery with no documented item (all trueDirection null)", () => {
-    const items = twoItems().map((i) => ({ ...i, trueDirection: null }));
-    const res = safeParseBatterySpec(validSpec({ items }));
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(
-        res.issues.some((i) => /at least one item must be documented/.test(i)),
-      ).toBe(true);
-    }
+  it("ACCEPTS an AB item whose copy is identical but whose CHOICE SET differs (decoy-style)", () => {
+    const ab: BatteryAbItem = {
+      kind: "ab",
+      id: "decoy_app_plan",
+      mechanism: "context_comparison",
+      controlCopy: { en: "same" },
+      treatmentCopy: { en: "same" },
+      choices: [
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+      ],
+      controlChoices: [
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+      ],
+      treatmentChoices: [
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+        { label: { en: "decoy" }, value: "d" },
+      ],
+      outcomeField: "chose_target_plan",
+      trueDirection: "treatment_higher",
+    };
+    const spec = parseBatterySpec(validSpec({ items: [ab] }));
+    expect(spec.items).toHaveLength(1);
+    expect(abItemHasManipulation(spec.items[0] as BatteryAbItem)).toBe(true);
+  });
+
+  it("rejects an AB item whose ONLY difference is in the draft ta labels (en is a no-op) — codex P2", () => {
+    // English (authoritative) copy + choices are identical across arms; only the
+    // Tamil draft choice labels differ. An English participant sees NO manipulation,
+    // so this must NOT pass — a ta-only diff cannot satisfy the manipulation gate.
+    const ab: BatteryAbItem = {
+      kind: "ab",
+      id: "decoy_app_plan",
+      mechanism: "context_comparison",
+      controlCopy: { en: "same", ta: "தமிழ் A" },
+      treatmentCopy: { en: "same", ta: "தமிழ் B" }, // ta differs, en identical
+      choices: [
+        { label: { en: "A" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+      ],
+      controlChoices: [
+        { label: { en: "A", ta: "அ-control" }, value: "a" },
+        { label: { en: "B" }, value: "b" },
+      ],
+      treatmentChoices: [
+        { label: { en: "A", ta: "அ-treatment" }, value: "a" }, // only ta differs
+        { label: { en: "B" }, value: "b" },
+      ],
+      outcomeField: "chose_target_plan",
+      trueDirection: "treatment_higher",
+    };
+    expect(abItemHasManipulation(ab)).toBe(false);
+    expect(() => parseBatterySpec(validSpec({ items: [ab] }))).toThrow(
+      /no manipulation under test/,
+    );
   });
 
   it("rejects duplicate item ids", () => {
     const base = twoItems();
-    const dupId = base[0]!.id;
     const items = base.map((it, idx) =>
-      idx === 1 ? { ...it, id: dupId } : it,
+      idx === 1 ? ({ ...it, id: base[0]!.id } as BatteryItem) : it,
     );
     const res = safeParseBatterySpec(validSpec({ items }));
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.issues.some((i) => /duplicate item id "decoy"/.test(i))).toBe(
+      expect(res.issues.some((i) => /duplicate item id "decoy_app_plan"/.test(i))).toBe(
         true,
       );
     }
@@ -142,11 +251,27 @@ describe("parseBatterySpec", () => {
 
   it("rejects an item with fewer than two choices", () => {
     const items = twoItems().map((it, idx) =>
-      idx === 0 ? { ...it, choices: [{ label: "A", value: "a" }] } : it,
+      idx === 0 ? ({ ...it, choices: [{ label: { en: "A" }, value: "a" }] } as BatteryItem) : it,
     );
     const res = safeParseBatterySpec(validSpec({ items }));
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.issues.some((i) => /choices/.test(i))).toBe(true);
+  });
+
+  it("rejects a localized label with an empty en string", () => {
+    const items = twoItems().map((it, idx) =>
+      idx === 0
+        ? ({
+            ...it,
+            choices: [
+              { label: { en: "" }, value: "a" },
+              { label: { en: "B" }, value: "b" },
+            ],
+          } as BatteryItem)
+        : it,
+    );
+    const res = safeParseBatterySpec(validSpec({ items }));
+    expect(res.ok).toBe(false);
   });
 
   it("rejects allocation that is not exactly two arms", () => {
@@ -174,15 +299,12 @@ describe("parseBatterySpec", () => {
   });
 
   it("rejects a fixed-block allocation that can't place whole participants", () => {
-    // blockSize 3 + [0.5, 0.5] → 1.5 participants/arm per block.
     const res = safeParseBatterySpec(
       validSpec({ randomization: { blockSize: 3, allocation: [0.5, 0.5] } }),
     );
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.issues.some((i) => /whole number ≥ 1 per arm/.test(i))).toBe(
-        true,
-      );
+      expect(res.issues.some((i) => /whole number ≥ 1 per arm/.test(i))).toBe(true);
     }
   });
 
@@ -219,7 +341,7 @@ describe("parseBatterySpec — template envelope (codex P2)", () => {
           { name: "control", role: "baseline" },
           { name: "treatment", role: "manipulation" },
         ],
-        measures: ["chose_b", "would_start"],
+        measures: ["chose_target_plan", "chose_recharge"],
         covariates: [],
       },
     };
@@ -241,80 +363,85 @@ describe("parseBatterySpec — template envelope (codex P2)", () => {
   });
 
   it("rejects an item whose outcomeField is not a template measure (would drop at export)", () => {
-    const items = twoItems().map((it, idx) =>
-      idx === 0 ? { ...it, outcomeField: "not_a_measure" } : it,
+    const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((it, idx) =>
+      idx === 0 ? ({ ...it, outcomeField: "not_a_measure" } as BatteryItem) : it,
     );
     const res = safeParseBatterySpec(validSpec({ items }), template);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.issues.some((i) => /not a measure of template/.test(i))).toBe(
+      expect(res.issues.some((i) => /not a measure of template/.test(i))).toBe(true);
+    }
+  });
+
+  it("rejects an item id not in the template's curated item set (would drop at export, codex P2)", () => {
+    const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i, idx) =>
+      idx === 0 ? ({ ...i, id: "brand_new_item_id" } as BatteryItem) : i,
+    );
+    const res = safeParseBatterySpec(validSpec({ items }), template);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.issues.some((i) => /is not a curated item of template/.test(i))).toBe(
         true,
       );
     }
   });
 
-  it("rejects an item id not in the template's curated item set (would drop at export, codex P2)", () => {
-    // Reuse a real template MEASURE (chose_premium) but an UNDECLARED item id —
-    // the outcome-measure check passes, so only the id check can catch that the
-    // export schema has no `<id>.arm`/`<id>.outcome` path for it.
-    const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i, idx) =>
-      idx === 0 ? { ...i, id: "brand_new_item_id" } : i,
-    );
-    const res = safeParseBatterySpec(validSpec({ items }), template);
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(
-        res.issues.some((i) => /is not a curated item of template/.test(i)),
-      ).toBe(true);
-    }
-  });
-
   it("rejects flipping a curated item's locked trueDirection (trust root, codex P2)", () => {
-    // decoy_app_plan is DOCUMENTED treatment_higher; a spec must not flip its
-    // ground truth to control_higher — downstream scoring would use a false answer.
     const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) =>
       i.id === "decoy_app_plan"
-        ? { ...i, trueDirection: "control_higher" as const }
+        ? ({ ...i, trueDirection: "control_higher" } as BatteryItem)
         : i,
     );
     const res = safeParseBatterySpec(validSpec({ items }), template);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(
-        res.issues.some((i) => /must match.*canonical item verbatim/.test(i)),
-      ).toBe(true);
+      expect(res.issues.some((i) => /must match.*canonical item verbatim/.test(i))).toBe(
+        true,
+      );
     }
   });
 
   it("rejects overriding a curated item's locked outcomeField (trust root, codex P2)", () => {
     const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) =>
-      i.id === "default_charity_addon"
-        ? { ...i, outcomeField: "chose_premium" } // a real measure, but not THIS item's
+      i.id === "sunk_cost"
+        ? ({ ...i, outcomeField: "chose_target_plan" } as BatteryItem)
         : i,
     );
     const res = safeParseBatterySpec(validSpec({ items }), template);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(
-        res.issues.some((i) => /must match.*canonical item verbatim/.test(i)),
-      ).toBe(true);
+      expect(res.issues.some((i) => /must match.*canonical item verbatim/.test(i))).toBe(
+        true,
+      );
     }
   });
 
   it("rejects altering a curated item's participant-facing COPY while keeping its id (codex P2)", () => {
-    // A curated id may not carry tampered copy — the ENTIRE item is the trust root.
     const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) =>
-      i.id === "zero_price_chocolate"
-        ? { ...i, treatmentCopy: i.treatmentCopy + " (limited time!)" }
+      i.id === "sunk_cost" && i.kind === "ab"
+        ? ({
+            ...i,
+            treatmentCopy: { ...i.treatmentCopy, en: i.treatmentCopy.en + " (hurry!)" },
+          } as BatteryItem)
         : i,
     );
     const res = safeParseBatterySpec(validSpec({ items }), template);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(
-        res.issues.some((i) => /must match.*canonical item verbatim/.test(i)),
-      ).toBe(true);
+      expect(res.issues.some((i) => /must match.*canonical item verbatim/.test(i))).toBe(
+        true,
+      );
     }
+  });
+
+  it("rejects altering a curated item's bilingual ta draft while keeping its id", () => {
+    const items = COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) =>
+      i.id === "sunk_cost" && i.kind === "ab"
+        ? ({ ...i, controlCopy: { ...i.controlCopy, ta: "TAMPERED" } } as BatteryItem)
+        : i,
+    );
+    const res = safeParseBatterySpec(validSpec({ items }), template);
+    expect(res.ok).toBe(false);
   });
 
   it("accepts the curated items VERBATIM against their template (the trust-root happy path)", () => {
@@ -323,11 +450,9 @@ describe("parseBatterySpec — template envelope (codex P2)", () => {
   });
 
   it("rejects a battery pointed at a NON-battery template (no batteryItems, codex P2)", () => {
-    // A single-outcome template declares no curated `batteryItems`; its behavior
-    // schema has only flat arm/outcome fields, so per-item data would be dropped.
     const singleOutcomeLike: BatterySpecTemplate = {
-      id: "counter_intuition_battery.v1", // same id so the templateId check passes
-      behaviorSchemaId: "counter_intuition_battery.v1",
+      id: "counter_intuition_battery.v1",
+      behaviorSchemaId: "counter_intuition_battery.v2",
       personaSchemaId: "counter_intuition_battery.persona.v1",
       capabilities: {
         maxArms: 2,
@@ -335,24 +460,20 @@ describe("parseBatterySpec — template envelope (codex P2)", () => {
           { name: "control", role: "baseline" },
           { name: "treatment", role: "manipulation" },
         ],
-        measures: ["chose_premium"],
+        measures: ["chose_target_plan"],
         covariates: [],
-        // NOTE: no batteryItems — not a battery template.
       },
     };
     const res = safeParseBatterySpec(validSpec(), singleOutcomeLike);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.issues.some((i) => /is not a battery template/.test(i))).toBe(
-        true,
-      );
+      expect(res.issues.some((i) => /is not a battery template/.test(i))).toBe(true);
     }
   });
 
   it("skips the template layer when no template is passed", () => {
-    // An off-template outcome + a brand-new id parse fine WITHOUT a template arg.
     const items = twoItems().map((it, idx) =>
-      idx === 0 ? { ...it, outcomeField: "anything_goes", id: "any_id" } : it,
+      idx === 0 ? ({ ...it, outcomeField: "anything_goes", id: "any_id" } as BatteryItem) : it,
     );
     const spec = parseBatterySpec(validSpec({ items }));
     expect(spec.items[0]!.outcomeField).toBe("anything_goes");
@@ -363,32 +484,22 @@ describe("decoy_app_plan per-arm choices (codex P2)", () => {
   it("control never sees the treatment-only decoy; treatment adds it", () => {
     const decoy = COUNTER_INTUITION_BATTERY_ITEMS_V1.find(
       (i) => i.id === "decoy_app_plan",
-    )!;
-    const controlValues = (decoy.controlChoices ?? decoy.choices).map(
-      (c) => c.value,
-    );
-    const treatmentValues = (decoy.treatmentChoices ?? decoy.choices).map(
-      (c) => c.value,
-    );
-    // The decoy (web_only) is ONLY in treatment.
-    expect(controlValues).not.toContain("web_only");
-    expect(treatmentValues).toContain("web_only");
-    // Both real plans appear in both arms.
-    expect(controlValues).toEqual(["mobile_only", "mobile_web"]);
-    expect(treatmentValues).toEqual(["mobile_only", "web_only", "mobile_web"]);
+    ) as BatteryAbItem;
+    const controlValues = (decoy.controlChoices ?? decoy.choices).map((c) => c.value);
+    const treatmentValues = (decoy.treatmentChoices ?? decoy.choices).map((c) => c.value);
+    // The decoy (₹299/1.5GB) is ONLY in treatment.
+    expect(controlValues).not.toContain("plan_299_1_5gb");
+    expect(treatmentValues).toContain("plan_299_1_5gb");
+    expect(controlValues).toEqual(["plan_179", "plan_299_2gb"]);
+    expect(treatmentValues).toEqual(["plan_179", "plan_299_1_5gb", "plan_299_2gb"]);
   });
+});
 
-  it("rejects a per-arm choice set with fewer than two options", () => {
-    const items = twoItems().map((it, idx) =>
-      idx === 0
-        ? { ...it, controlChoices: [{ label: "only one", value: "x" }] }
-        : it,
-    );
-    const res = safeParseBatterySpec(validSpec({ items }));
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.issues.some((i) => /controlChoices/.test(i))).toBe(true);
-    }
+describe("localized()", () => {
+  it("returns en by default and ta when requested; falls back to en when ta is absent", () => {
+    expect(localized({ en: "Hello", ta: "வணக்கம்" })).toBe("Hello");
+    expect(localized({ en: "Hello", ta: "வணக்கம்" }, "ta")).toBe("வணக்கம்");
+    expect(localized({ en: "Hello" }, "ta")).toBe("Hello");
   });
 });
 
@@ -408,7 +519,7 @@ describe("safeParseBatterySpec", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Template registry — all 6 curated items with correct trueDirection
+// Template registry — the v2 curated item set
 // ---------------------------------------------------------------------------
 
 describe("COUNTER_INTUITION_BATTERY_TEMPLATE_V1 registry", () => {
@@ -416,44 +527,51 @@ describe("COUNTER_INTUITION_BATTERY_TEMPLATE_V1 registry", () => {
     expect(getGameTemplate("counter_intuition_battery.v1")?.name).toBe(
       "Counter-Intuition Battery",
     );
-    // The single-outcome path is untouched.
     expect(getGameTemplate("guess_the_price.v1")?.name).toBe("Guess the Price");
   });
 
-  it("registers exactly the 6 curated items with the right id + trueDirection", () => {
-    const byItemId = new Map(
-      COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => [i.id, i]),
-    );
+  it("registers exactly the 6 v2 items: 4 scored (ab) + 2 forward (preference)", () => {
+    const byItemId = new Map(COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => [i.id, i]));
     expect(COUNTER_INTUITION_BATTERY_ITEMS_V1).toHaveLength(6);
-    expect(byItemId.get("decoy_app_plan")?.trueDirection).toBe(
-      "treatment_higher",
+
+    const scored = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter((i) => i.kind === "ab");
+    const forward = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+      (i) => i.kind === "preference",
     );
-    expect(byItemId.get("choice_overload_biscuits")?.trueDirection).toBe(
-      "control_higher",
-    );
-    expect(byItemId.get("zero_price_chocolate")?.trueDirection).toBe(
-      "treatment_higher",
-    );
-    expect(byItemId.get("default_charity_addon")?.trueDirection).toBe(
-      "treatment_higher",
-    );
-    expect(byItemId.get("payout_format_novel")?.trueDirection).toBeNull();
-    expect(byItemId.get("language_framing_novel")?.trueDirection).toBeNull();
-    // Exactly 2 novel (null) items, 4 documented.
-    const novel = COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
-      (i) => i.trueDirection === null,
-    );
-    expect(novel.map((i) => i.id)).toEqual([
-      "payout_format_novel",
-      "language_framing_novel",
+    expect(scored.map((i) => i.id)).toEqual([
+      "decoy_app_plan",
+      "attribute_framing",
+      "ratio_bias",
+      "sunk_cost",
     ]);
+    expect(forward.map((i) => i.id)).toEqual(["payout_format", "language_choice"]);
+
+    // Every scored item carries a NON-null trueDirection.
+    for (const s of scored) expect(s.trueDirection).not.toBeNull();
+    // Every forward item carries null + mechanism "preference".
+    for (const f of forward) {
+      expect(f.trueDirection).toBeNull();
+      expect(f.mechanism).toBe("preference");
+    }
+
+    // Mechanisms on the scored items.
+    expect((byItemId.get("decoy_app_plan") as BatteryAbItem).mechanism).toBe(
+      "context_comparison",
+    );
+    expect((byItemId.get("attribute_framing") as BatteryAbItem).mechanism).toBe("framing");
+    expect((byItemId.get("ratio_bias") as BatteryAbItem).mechanism).toBe(
+      "denominator_neglect",
+    );
+    expect((byItemId.get("sunk_cost") as BatteryAbItem).mechanism).toBe("sunk_cost");
   });
 
-  it("every item is itself a valid mini-A/B (distinct copy, ≥2 choices, ₹ where priced)", () => {
+  it("every scored item is a valid mini-A/B (a real manipulation, ≥2 choices)", () => {
     for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
-      expect(item.controlCopy).not.toBe(item.treatmentCopy);
       expect(item.choices.length).toBeGreaterThanOrEqual(2);
       expect(item.outcomeField.length).toBeGreaterThan(0);
+      if (item.kind === "ab") {
+        expect(abItemHasManipulation(item)).toBe(true);
+      }
     }
   });
 
@@ -462,14 +580,33 @@ describe("COUNTER_INTUITION_BATTERY_TEMPLATE_V1 registry", () => {
     expect(spec.items).toHaveLength(6);
   });
 
-  it("registers a behavior schema with one arm+outcome pair per item", () => {
-    expect(getBehaviorSchema("counter_intuition_battery.v1")?.id).toBe(
-      "counter_intuition_battery.v1",
+  it("registers the v2 behavior schema: arm+outcome for each scored item, outcome-only for forward items", () => {
+    // The v2 item set projects through the v2 behavior schema (codex P1: the schema
+    // id is the versioned contract, so the new paths got a new id).
+    expect(getBehaviorSchema("counter_intuition_battery.v2")?.id).toBe(
+      "counter_intuition_battery.v2",
     );
-    const names = new Set(COUNTER_INTUITION_BATTERY_V1.fields.map((f) => f.name));
+    const names = new Set(COUNTER_INTUITION_BATTERY_V2.fields.map((f) => f.name));
     for (const item of COUNTER_INTUITION_BATTERY_ITEMS_V1) {
-      expect(names.has(`${item.id}.arm`)).toBe(true);
       expect(names.has(`${item.id}.outcome`)).toBe(true);
+      if (item.kind === "ab") {
+        expect(names.has(`${item.id}.arm`)).toBe(true);
+      } else {
+        // A forward preference item declares NO arm field.
+        expect(names.has(`${item.id}.arm`)).toBe(false);
+      }
     }
+  });
+
+  it("keeps the LEGACY v1 behavior schema registered (frozen for old rows — codex P1)", () => {
+    const v1 = getBehaviorSchema("counter_intuition_battery.v1");
+    expect(v1?.id).toBe("counter_intuition_battery.v1");
+    // The v1 schema still carries the ORIGINAL item paths so old rows project, not
+    // the v2 ids — proving the version bump didn't drop legacy data.
+    const v1Names = new Set(v1!.fields.map((f) => f.name));
+    expect(v1Names.has("choice_overload_biscuits.outcome")).toBe(true);
+    expect(v1Names.has("zero_price_chocolate.outcome")).toBe(true);
+    // The v2-only item ids are NOT in the v1 schema.
+    expect(v1Names.has("attribute_framing.outcome")).toBe(false);
   });
 });

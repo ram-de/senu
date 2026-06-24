@@ -11,7 +11,7 @@
  *      per-participant item SHUFFLE (`shuffleBatteryItems`, seed-derived);
  *   3. the completion BEHAVIOR PAYLOAD (`buildBatteryPayload`) the existing S2S
  *      HMAC webhook (`verifyCompletion`) verifies and pays on — projected at
- *      export through `COUNTER_INTUITION_BATTERY_V1` (`exportEnvelope.ts`).
+ *      export through `COUNTER_INTUITION_BATTERY_V2` (`exportEnvelope.ts`).
  *
  * It is ADDED ALONGSIDE the single-outcome path — `gameRuntime.ts` is untouched and
  * the single-outcome Guess-the-Price study stays byte-identical. The HMAC SIGNING
@@ -22,7 +22,12 @@
  */
 
 import { createHash } from "node:crypto";
-import type { BatteryItem, BatteryStudySpec } from "./battery.js";
+import type {
+  BatteryItem,
+  BatteryChoice,
+  BatteryStudySpec,
+} from "./battery.js";
+import { localized } from "./battery.js";
 import { COUNTER_INTUITION_BATTERY_ITEMS_V1 } from "./templates.js";
 
 // ---------------------------------------------------------------------------
@@ -33,7 +38,7 @@ import { COUNTER_INTUITION_BATTERY_ITEMS_V1 } from "./templates.js";
  * One persona covariate item the participant answers BEFORE the battery items.
  * The `id` is the payload key (so the export schema's `persona.<id>` source path
  * resolves), and `options` are the EXACT allow-listed values the
- * `COUNTER_INTUITION_BATTERY_V1` behavior schema accepts — a value outside
+ * `COUNTER_INTUITION_BATTERY_V2` behavior schema accepts — a value outside
  * `options` would be dropped at export (`sanitizeBehavior`), so the runtime only
  * ever offers these. (Structurally identical to `PersonaItem` in `gameRuntime.ts`,
  * declared separately so the battery block can evolve independently.)
@@ -50,7 +55,7 @@ export interface BatteryPersonaItem {
 /**
  * The Counter-Intuition Battery persona block — collected BEFORE any item so the
  * covariates are measured independent of the manipulations (§11 firewall). The ids
- * + option values are EXACTLY the `COUNTER_INTUITION_BATTERY_V1` covariate
+ * + option values are EXACTLY the `COUNTER_INTUITION_BATTERY_V2` covariate
  * allow-lists (`exportEnvelope.ts`): `risk_appetite`, `shopping_frequency`,
  * `language_preference`. A change here MUST stay in lockstep with that schema or
  * the value is silently dropped at export (the test cross-checks this).
@@ -227,22 +232,33 @@ export interface BatteryItemView {
   choices: { label: string; value: string }[];
 }
 
-/** Resolve ONE item to the participant's server-assigned arm's copy + choices.
- * Per-arm choice sets (`controlChoices`/`treatmentChoices`) override the shared
- * `choices` when present (e.g. the decoy item's treatment-only dominated option),
- * so a control participant never sees a treatment-only option (codex P2). */
+/** Resolve ONE item to the participant's server-assigned arm's copy + choices,
+ * with bilingual copy resolved to a display string for `lang` (default `en`; the
+ * Tamil draft falls back to `en` when absent — see `LocalizedText`).
+ *
+ * For a SCORED (AB) item: per-arm copy + per-arm choice sets
+ * (`controlChoices`/`treatmentChoices`) override the shared `choices` when present
+ * (e.g. the decoy's treatment-only dominated option), so a control participant
+ * never sees a treatment-only option (codex P2). For a FORWARD (preference) item:
+ * there are no arms — the single `copy`/`choices` is used regardless of `arm`. */
 export function resolveBatteryItemView(
   item: BatteryItem,
   arm: BatteryArm,
+  lang: "en" | "ta" = "en",
 ): BatteryItemView {
-  const copy = arm === "treatment" ? item.treatmentCopy : item.controlCopy;
+  const render = (cs: BatteryChoice[]) =>
+    cs.map((c) => ({ label: localized(c.label, lang), value: c.value }));
+  if (item.kind === "preference") {
+    // No arms — a preference item ignores the assigned arm.
+    return { id: item.id, copy: localized(item.copy, lang), choices: render(item.choices) };
+  }
+  const copy = localized(
+    arm === "treatment" ? item.treatmentCopy : item.controlCopy,
+    lang,
+  );
   const perArm =
     arm === "treatment" ? item.treatmentChoices : item.controlChoices;
-  const choices = (perArm ?? item.choices).map((c) => ({
-    label: c.label,
-    value: c.value,
-  }));
-  return { id: item.id, copy, choices };
+  return { id: item.id, copy, choices: render(perArm ?? item.choices) };
 }
 
 /** The allowed choice VALUES for an item under a server-assigned arm — the
@@ -287,24 +303,26 @@ export function resolveBatteryViews(
  * This measurement semantics lives in the RUNTIME (not the `BatteryItem` spec,
  * which is the template's VERBATIM-locked trust root — adding a field there would
  * break the curated-item check). The "true" value is the option that realizes the
- * item's `outcomeField`:
- *   - decoy_app_plan / chose_premium       → "mobile_web" (the premium plan)
- *   - choice_overload_biscuits / bought    → "bought"
- *   - zero_price_chocolate / chose_cheaper → "eclairs" (the cheaper item)
- *   - default_charity_addon / added_donation → "added"
- *   - payout_format_novel / would_start    → "start"
- *   - language_framing_novel / would_start → "start"
- * Both arms of an item share the same outcome semantics (the decoy's treatment-only
- * `web_only` decoy is never the measured option, so it maps to `false`).
+ * item's `outcomeField` (battery v2 ids/values):
+ *   - decoy_app_plan / chose_target_plan → "plan_299_2gb" (the ₹299/2GB target)
+ *   - attribute_framing / chose_namkeen  → "namkeen"
+ *   - ratio_bias / chose_worse_odds      → "raffle_b" (the 9% raffle)
+ *   - sunk_cost / chose_go               → "go"
+ *   - payout_format / chose_recharge     → "recharge"  (forward preference)
+ *   - language_choice / chose_tamil      → "tamil"     (forward preference)
+ * For a SCORED item both arms share the same outcome semantics (the decoy's
+ * treatment-only `plan_299_1_5gb` is never the measured option, so it maps to
+ * `false`). FORWARD preference items map their chosen value to a binary outcome the
+ * same way, but carry NO arm.
  */
 export const BATTERY_OUTCOME_TRUE_VALUES: Readonly<Record<string, string>> =
   Object.freeze({
-    decoy_app_plan: "mobile_web",
-    choice_overload_biscuits: "bought",
-    zero_price_chocolate: "eclairs",
-    default_charity_addon: "added",
-    payout_format_novel: "start",
-    language_framing_novel: "start",
+    decoy_app_plan: "plan_299_2gb",
+    attribute_framing: "namkeen",
+    ratio_bias: "raffle_b",
+    sunk_cost: "go",
+    payout_format: "recharge",
+    language_choice: "tamil",
   });
 
 /** Map a participant's chosen value for an item onto the item's binary outcome:
@@ -329,7 +347,7 @@ export interface BatteryItemResult {
 
 /**
  * Build the Counter-Intuition Battery BEHAVIOR PAYLOAD — the jsonb the completion
- * carries, projected at export through `COUNTER_INTUITION_BATTERY_V1`
+ * carries, projected at export through `COUNTER_INTUITION_BATTERY_V2`
  * (`exportEnvelope.ts`). The shape MUST match that schema's source paths exactly:
  *   - `persona.<id>` for each covariate (string allow-listed),
  *   - `items.<id>.arm` for each item (string allow-listed `control`/`treatment`),
@@ -373,7 +391,8 @@ export function buildDefaultBatterySpec(): BatteryStudySpec {
     templateId: "counter_intuition_battery.v1",
     items: COUNTER_INTUITION_BATTERY_ITEMS_V1.map((i) => ({ ...i })),
     personaSchema: "counter_intuition_battery.persona.v1",
-    behaviorSchema: "counter_intuition_battery.v1",
+    // v2 behavior export schema (the v1 schema is frozen for legacy rows — codex P1).
+    behaviorSchema: "counter_intuition_battery.v2",
     randomization: { blockSize: 2, allocation: [0.5, 0.5] },
     power: { mde: 0.1, n: 2400, alpha: 0.05 },
     comprehensionRequired: true,
