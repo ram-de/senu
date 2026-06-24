@@ -144,10 +144,24 @@ export interface StudySpecRepo {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The battery `GameTemplate` id (epic #98). A study whose current spec is this
- * template resolves via `getCurrentBatterySpec` (battery shape), never the
- * single-outcome `getCurrentStudySpec`. */
+/** The CANONICAL battery `GameTemplate` id (epic #98; bumped to v2 in D2). A
+ * study whose current spec is this template resolves via `getCurrentBatterySpec`
+ * (battery shape) + is re-validated against the v2 template envelope. */
 const BATTERY_TEMPLATE_ID = "counter_intuition_battery.v2";
+
+/**
+ * EVERY battery template id ever written to `study_specs.template_id` — the
+ * canonical v2 PLUS the legacy v1 it superseded. A row carrying ANY of these is a
+ * BATTERY row, so the single-outcome `getCurrentStudySpec` must SKIP it (never feed
+ * a battery config to `parseStudySpec`, which would throw). `getCurrentBatterySpec`
+ * still re-validates against the v2 envelope, so a stale v1 row is rejected LOUDLY
+ * there rather than silently mis-parsed as a single-outcome study (codex P2). In
+ * practice no v1 battery row was ever persisted (the battery was never launched
+ * before D2 — no seed/migration writes one), so this is belt-and-suspenders. */
+const BATTERY_TEMPLATE_IDS: ReadonlySet<string> = new Set([
+  BATTERY_TEMPLATE_ID,
+  "counter_intuition_battery.v1",
+]);
 
 /** The battery template's envelope, for re-validating a persisted battery spec on
  * read (codex P2): the curated-item TRUST ROOT check + schema-id match must hold,
@@ -266,9 +280,11 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
       if (!specRow) return null;
 
       // A battery study must NOT resolve through here — `parseStudySpec` would
-      // throw on the battery config shape. The battery template resolves via
-      // `getCurrentBatterySpec`; return null so the GTP runtime cleanly skips it.
-      if (specRow.templateId === BATTERY_TEMPLATE_ID) return null;
+      // throw on the battery config shape. ANY battery template id (v2 OR the
+      // legacy v1) skips, so a row from before the D2 id bump is never mis-parsed
+      // as a single-outcome study; the battery template resolves via
+      // `getCurrentBatterySpec` instead (codex P2).
+      if (BATTERY_TEMPLATE_IDS.has(specRow.templateId)) return null;
 
       // Re-validate the stored config on read — a tampered/legacy row never
       // reaches the runtime half-valid (throws, like an off-schema input).
@@ -299,9 +315,12 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
         .from(studySpecs)
         .where(eq(studySpecs.id, studyRow.currentSpecId));
       if (!specRow) return null;
-      // Only the battery template resolves here — a single-outcome study's config
-      // is not a battery shape and `parseBatterySpec` would (correctly) reject it.
-      if (specRow.templateId !== BATTERY_TEMPLATE_ID) return null;
+      // Only a battery row resolves here — a single-outcome study's config is not a
+      // battery shape. ANY battery template id (v2 OR legacy v1) is recognized so a
+      // pre-D2 row is routed to the battery resolver, where `parseBatterySpec`
+      // re-validates it against the v2 envelope and rejects a stale/drifted v1 row
+      // LOUDLY rather than letting it silently fall through to the GTP parser (codex P2).
+      if (!BATTERY_TEMPLATE_IDS.has(specRow.templateId)) return null;
 
       // Re-validate on read AGAINST THE TEMPLATE (codex P2): not just structural
       // well-formedness but the curated-item TRUST-ROOT + schema-id checks — a
