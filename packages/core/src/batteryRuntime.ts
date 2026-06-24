@@ -344,6 +344,17 @@ export function batteryItemOutcome(itemId: string, chosenValue: string): boolean
   return BATTERY_OUTCOME_TRUE_VALUES[itemId] === chosenValue;
 }
 
+/** The ids of the curated FORWARD (preference) items — the trust-root catalog's
+ * `kind: "preference"` items. A preference item has NO condition, so the v2 export
+ * schema declares no `<id>.arm` path for it; `buildBatteryPayload` strips any arm a
+ * caller supplies for these ids (defense-in-depth, so the payload contract holds
+ * even if a caller maps every item through `assignBatteryItemArm`). */
+const BATTERY_PREFERENCE_ITEM_IDS: ReadonlySet<string> = new Set(
+  COUNTER_INTUITION_BATTERY_ITEMS_V1.filter(
+    (i) => i.kind === "preference",
+  ).map((i) => i.id),
+);
+
 /** A validated persona profile (covariate values) collected pre-battery. */
 export type BatteryPersona = Record<string, string>;
 
@@ -388,11 +399,14 @@ export function buildBatteryPayload(input: {
   const items: Record<string, { arm?: BatteryArm; outcome: boolean }> = {};
   for (const it of input.items) {
     // A preference item has no arm — omit the `arm` key entirely so the payload
-    // matches the v2 export schema (`<id>.outcome` only, no `<id>.arm`).
+    // matches the v2 export schema (`<id>.outcome` only, no `<id>.arm`). The arm is
+    // dropped when it is `undefined` AND, defensively, for any KNOWN preference item
+    // id (so a caller that maps every item through `assignBatteryItemArm` can never
+    // leak `items.<preference_id>.arm` into the signed payload — codex P2).
     items[it.id] =
-      it.arm === undefined
-        ? { outcome: it.outcome }
-        : { arm: it.arm, outcome: it.outcome };
+      it.arm !== undefined && !BATTERY_PREFERENCE_ITEM_IDS.has(it.id)
+        ? { arm: it.arm, outcome: it.outcome }
+        : { outcome: it.outcome };
   }
   const payload: Record<string, unknown> = {
     persona: { ...input.persona },
