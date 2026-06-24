@@ -63,6 +63,13 @@ export interface LaunchStudyInput {
   targetCompletions: number | null;
   hmacSecretRef: string;
   /**
+   * #121: launch the study with repeat participants allowed (default false). When
+   * true, a participant who already completed may start + complete again, and the arm
+   * is sticky per participant. Omitted/false ⇒ the standard one-completion-per-
+   * participant study — a no-op for every existing launch path.
+   */
+  allowRepeatParticipants?: boolean;
+  /**
    * Quality-as-eligibility minimums (epic #115): a per-dimension threshold map. When
    * NON-EMPTY, the launch transaction ALSO inserts a `study_targeting_specs` row
    * (version 1) for the freshly-minted study, ATOMICALLY with the study + spec — so a
@@ -198,6 +205,16 @@ export interface StudySpecRepo {
    * rejected `too_fast`). Read from the `attempts.play_started_at` column.
    */
   serverPlayDurationS(token: string, now?: Date): Promise<number>;
+
+  /**
+   * #121: read a study's `allow_repeat_participants` flag. Used by the runtime to
+   * decide the arm SEED — a repeat-enabled study's arm must be STICKY per participant
+   * (not per attempt), so a returning participant always lands in the SAME arm. Reads
+   * ONLY the flag (no secret resolution, no spec parse), so it is cheap + cannot throw
+   * on a missing HMAC env. Returns false for an unknown / non-UUID study (the safe
+   * default — token-seeded, single-attempt behaviour).
+   */
+  getStudyAllowRepeat(studyId: string): Promise<boolean>;
 }
 
 /** Canonical UUID shape — guards a non-UUID studyId before a uuid-column query. */
@@ -293,6 +310,8 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
           minTimeS: study.minTimeS,
           targetCompletions: study.targetCompletions,
           hmacSecretRef: study.hmacSecretRef,
+          // #121: persist the repeat flag on the study row (default false ⇒ no-op).
+          allowRepeatParticipants: study.allowRepeatParticipants ?? false,
         })
         .returning({ id: studies.id });
       if (!studyRow) throw new Error("failed to insert study");
@@ -501,6 +520,17 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
       const start = row?.playStartedAt;
       if (!start) return 0;
       return Math.max(0, Math.floor((now.getTime() - start.getTime()) / 1000));
+    },
+
+    async getStudyAllowRepeat(studyId) {
+      // Guard the uuid column against a non-UUID id (fixture slug / garbage path)
+      // exactly like the spec resolvers — a malformed id reads as "not repeat".
+      if (!UUID_RE.test(studyId)) return false;
+      const [row] = await db
+        .select({ allowRepeat: studies.allowRepeatParticipants })
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      return row?.allowRepeat ?? false;
     },
   };
 }

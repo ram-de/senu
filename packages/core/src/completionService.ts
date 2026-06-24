@@ -153,6 +153,11 @@ export async function applyCompletion(
           studyId: normalized.studyId,
           deviceFingerprint: normalized.deviceFingerprint,
           token: normalized.token,
+          // #121: denormalize the study's repeat flag onto the row so the partial
+          // unique index (WHERE allow_repeat_participants = false) excludes a
+          // repeat-enabled study's rows. False for every default-off study, so the
+          // one-completion-per-participant constraint is unchanged for them.
+          allowRepeatParticipants: normalized.allowRepeatParticipants,
         },
       });
 

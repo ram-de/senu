@@ -39,6 +39,7 @@ export function createTaskStore(
           taskUrl: studies.taskUrl,
           targetCompletions: studies.targetCompletions,
           lockedAt: studies.lockedAt,
+          allowRepeatParticipants: studies.allowRepeatParticipants,
         })
         .from(studies)
         .where(eq(studies.id, studyId));
@@ -48,6 +49,8 @@ export function createTaskStore(
             taskUrl: row.taskUrl,
             targetCompletions: row.targetCompletions,
             lockedAt: row.lockedAt,
+            // #121: drives startTask's already-completed gate skip.
+            allowRepeatParticipants: row.allowRepeatParticipants,
           }
         : null;
     },
@@ -267,11 +270,20 @@ export function createTaskStore(
 
     // --- TaskListStore ---------------------------------------------------
     async listAvailableStudies(participantId): Promise<TaskCard[]> {
-      // Studies this participant has already completed (excluded from the feed).
+      // Studies this participant has already completed AND that do NOT allow repeats
+      // (#121) are excluded from the feed. A REPEAT-enabled study the participant has
+      // completed STAYS on the feed (the whole point — they can play it again), so we
+      // only collect the non-repeat completed study ids here. The denormalized
+      // `allow_repeat_participants` on the completion row makes this a single read.
       const completedRows = await db
         .select({ studyId: completions.studyId })
         .from(completions)
-        .where(eq(completions.participantId, participantId));
+        .where(
+          and(
+            eq(completions.participantId, participantId),
+            eq(completions.allowRepeatParticipants, false),
+          ),
+        );
       const completedIds = completedRows.map((r) => r.studyId);
 
       const rows = await db

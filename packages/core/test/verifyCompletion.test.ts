@@ -138,6 +138,63 @@ describe("verifyCompletion", () => {
     expect(res).toEqual({ ok: false, reason: "duplicate_completion" });
   });
 
+  it("#121: allowRepeatParticipants=true ACCEPTS a 2nd completion for the same participant+study", async () => {
+    // A normal study would reject this as `duplicate_completion` (see the test
+    // above). With the repeat flag on, the per-study identity gate is skipped.
+    const study = makeStudy({ allowRepeatParticipants: true });
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      participantHashes: { phoneHash: "ph", vpaHash: "vp" },
+      // The participant ALREADY completed this study — AND the same phone/device/vpa
+      // are already seen. Every per-study identity gate would normally fire.
+      completedParticipantStudy: new Set([
+        `${attempt.participantId}:${attempt.studyId}`,
+      ]),
+      seenPhones: new Set(["ph"]),
+      seenVpas: new Set(["vp"]),
+      seenDevices: new Set(["dev-1"]),
+    });
+    const body = makeBody({ token: attempt.token, deviceFingerprint: "dev-1" });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      // The repeat flag rides the normalized completion so applyCompletion can
+      // denormalize it onto the row (the partial unique index reads it).
+      expect(res.normalized.allowRepeatParticipants).toBe(true);
+    }
+  });
+
+  it("#121: allowRepeatParticipants=true STILL rejects a replay of the SAME attempt token", async () => {
+    // The per-ATTEMPT dedup is NEVER relaxed — a single attempt token can only ever
+    // produce one completion. A repeat MUST come via a fresh startTask attempt.
+    const study = makeStudy({ allowRepeatParticipants: true });
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      completedAttemptIds: new Set([attempt.id]),
+    });
+    const body = makeBody({ token: attempt.token });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res).toEqual({ ok: false, reason: "duplicate_completion" });
+  });
+
+  it("#121: default-off normalized.allowRepeatParticipants is false", async () => {
+    const study = makeStudy(); // no flag ⇒ false
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      participantHashes: { phoneHash: "ph", vpaHash: "vp" },
+    });
+    const body = makeBody({ token: attempt.token });
+    const res = await verifyCompletion(signed(body), deps);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.normalized.allowRepeatParticipants).toBe(false);
+  });
+
   it("rejects a device duplicate", async () => {
     const study = makeStudy();
     const attempt = makeAttempt();
@@ -248,6 +305,58 @@ describe("verifyCompletion", () => {
     const badBody = makeBody({ token: attempt.token, arm: "Z" });
     const badRes = await verifyCompletion(signed(badBody), deps);
     expect(badRes).toEqual({ ok: false, reason: "arm_invalid" });
+  });
+
+  it("#121: a repeat experiment REJECTS a declared arm that differs from the participant's first arm (arm_mismatch)", async () => {
+    const study = makeStudy({
+      mode: "experiment",
+      armField: "arm",
+      armValues: ["A", "B"],
+      allowRepeatParticipants: true,
+    });
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      participantHashes: { phoneHash: "ph", vpaHash: null },
+      // The participant's FIRST completion was recorded under arm "A".
+      priorArmForParticipantStudy: "A",
+    });
+
+    // A second attempt declaring the OTHER arm is refused — the authority enforces
+    // the sticky invariant even though the (self-declaring) task asked for "B".
+    const mismatch = makeBody({ token: attempt.token, arm: "B" });
+    const res = await verifyCompletion(signed(mismatch), deps);
+    expect(res).toEqual({ ok: false, reason: "arm_mismatch" });
+
+    // The SAME arm as the first completion is accepted (sticky).
+    const sticky = makeBody({ token: attempt.token, arm: "A" });
+    const ok = await verifyCompletion(signed(sticky), deps);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.normalized.arm).toBe("A");
+  });
+
+  it("#121: the sticky-arm check is a NO-OP for a non-repeat experiment (default off)", async () => {
+    // No repeat flag ⇒ the prior-arm dep is never consulted; arm validation behaves
+    // exactly as before. (The per-study dedup would block a 2nd completion anyway.)
+    const study = makeStudy({
+      mode: "experiment",
+      armField: "arm",
+      armValues: ["A", "B"],
+    });
+    const attempt = makeAttempt();
+    const deps = world({
+      study,
+      attempt,
+      participantHashes: { phoneHash: "ph", vpaHash: null },
+      // Even though a prior arm exists, a NON-repeat study must not consult it.
+      priorArmForParticipantStudy: "A",
+    });
+    const body = makeBody({ token: attempt.token, arm: "B" });
+    const res = await verifyCompletion(signed(body), deps);
+    // "B" is in the allowed set and the sticky check is skipped ⇒ accepted.
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.normalized.arm).toBe("B");
   });
 });
 

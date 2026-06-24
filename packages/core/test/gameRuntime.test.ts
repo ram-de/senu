@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  armSeed,
   assignArm,
   buildCompletionBody,
   buildDefaultGuessThePriceSpec,
@@ -41,6 +42,69 @@ describe("gameRuntime — default fixture spec", () => {
       const offered = item.options.map((o) => o.value);
       expect(offered).toEqual(allow);
       expect(GUESS_THE_PRICE_PERSONA_ALLOW[item.id]).toEqual(offered);
+    }
+  });
+});
+
+describe("gameRuntime — armSeed (#121 sticky arm)", () => {
+  const spec = buildDefaultGuessThePriceSpec();
+
+  it("returns the TOKEN unchanged when repeats are off (byte-identical default)", () => {
+    const seed = armSeed({
+      token: "tok_abc",
+      participantId: "p1",
+      studyId: "s1",
+      allowRepeat: false,
+    });
+    expect(seed).toBe("tok_abc");
+    // And the assigned arm is exactly the token-seeded arm — no behaviour change.
+    expect(assignArm(spec, seed).name).toBe(assignArm(spec, "tok_abc").name);
+  });
+
+  it("returns a STICKY per-(participant,study) seed when repeats are on", () => {
+    const s1 = armSeed({
+      token: "tokA",
+      participantId: "p1",
+      studyId: "s1",
+      allowRepeat: true,
+    });
+    // A SECOND attempt by the SAME participant on the SAME study (different token)
+    // yields the SAME seed → the SAME arm. This is the validity invariant.
+    const s2 = armSeed({
+      token: "tokB-different-attempt",
+      participantId: "p1",
+      studyId: "s1",
+      allowRepeat: true,
+    });
+    expect(s1).toBe(s2);
+    expect(assignArm(spec, s1).name).toBe(assignArm(spec, s2).name);
+    // The seed never equals a raw token (domain-prefixed), so it can't collide.
+    expect(s1).not.toBe("tokA");
+    expect(s1.startsWith("repeat:")).toBe(true);
+  });
+
+  it("a DIFFERENT participant (or study) gets an independent sticky seed", () => {
+    const base = { token: "t", allowRepeat: true } as const;
+    const p1s1 = armSeed({ ...base, participantId: "p1", studyId: "s1" });
+    const p2s1 = armSeed({ ...base, participantId: "p2", studyId: "s1" });
+    const p1s2 = armSeed({ ...base, participantId: "p1", studyId: "s2" });
+    expect(p1s1).not.toBe(p2s1);
+    expect(p1s1).not.toBe(p1s2);
+  });
+
+  it("a repeat participant NEVER lands in both arms across many studies", () => {
+    // For each study, the same participant's two attempts must agree on the arm.
+    for (let i = 0; i < 200; i++) {
+      const studyId = `study_${i}`;
+      const a = assignArm(
+        spec,
+        armSeed({ token: "att1", participantId: "pX", studyId, allowRepeat: true }),
+      );
+      const b = assignArm(
+        spec,
+        armSeed({ token: "att2", participantId: "pX", studyId, allowRepeat: true }),
+      );
+      expect(a.name).toBe(b.name);
     }
   });
 });

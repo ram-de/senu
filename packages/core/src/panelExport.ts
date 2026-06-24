@@ -356,20 +356,33 @@ export function buildPanelExport(
     };
   });
 
-  // 2. Count per quasi-identifier cell.
-  const cellCounts = new Map<string, number>();
+  // 2. Count DISTINCT PARTICIPANTS per quasi-identifier cell — NOT rows (#121 codex
+  //    P1). With repeat participants enabled, one person can contribute several
+  //    completions to the same demographic cell; counting rows would let a SINGLE
+  //    participant satisfy k on their own, defeating k-anonymity (a cell of "5 rows"
+  //    that is really one re-playing person is NOT 5-anonymous). The per-participant
+  //    pseudonym (`token`, deterministic within this export) is the distinct-person
+  //    key. For a non-repeat export this is identical to the old row count (one row
+  //    per participant per study), so the default behaviour is unchanged.
+  const cellParticipants = new Map<string, Set<string>>();
   for (const row of mapped) {
     const key = quasiIdentifierKey(row);
-    cellCounts.set(key, (cellCounts.get(key) ?? 0) + 1);
+    let set = cellParticipants.get(key);
+    if (!set) {
+      set = new Set<string>();
+      cellParticipants.set(key, set);
+    }
+    set.add(row.token);
   }
 
-  // 3. Suppress sub-k cells — drop their rows. We emit NO count of what was
-  // dropped (see the manifest note: it would leak rare-cell structure).
+  // 3. Suppress cells with fewer than k DISTINCT PARTICIPANTS — drop ALL their rows
+  //    (including every repeat row from the survivors' cell-mates). We emit NO count
+  //    of what was dropped (the manifest note: it would leak rare-cell structure).
   const emitted: PanelRow[] = [];
   for (const row of mapped) {
     const key = quasiIdentifierKey(row);
-    const count = cellCounts.get(key) ?? 0;
-    if (count < k) continue;
+    const distinctParticipants = cellParticipants.get(key)?.size ?? 0;
+    if (distinctParticipants < k) continue;
     emitted.push(row);
   }
 

@@ -172,6 +172,42 @@ describe("db schema dedup constraints (P0-2)", () => {
     // No NOT NULL / default → a clean nullable add (no backfill required).
     expect(allSql).not.toContain('"target_completions" integer NOT NULL');
   });
+
+  it("#121: studies + completions gain allow_repeat_participants (bool NOT NULL DEFAULT false)", () => {
+    const sc = getTableColumns(studies);
+    const cc = getTableColumns(completions);
+    // The study-level flag (default off ⇒ existing studies non-repeatable).
+    expect(sc.allowRepeatParticipants.name).toBe("allow_repeat_participants");
+    expect(sc.allowRepeatParticipants.notNull).toBe(true);
+    expect(sc.allowRepeatParticipants.hasDefault).toBe(true);
+    // The DENORMALIZED flag on completions (the partial unique index reads it).
+    expect(cc.allowRepeatParticipants.name).toBe("allow_repeat_participants");
+    expect(cc.allowRepeatParticipants.notNull).toBe(true);
+    expect(cc.allowRepeatParticipants.hasDefault).toBe(true);
+  });
+
+  it("#121: the migration is additive (default false) and makes the completions unique index PARTIAL", () => {
+    const journal = JSON.parse(
+      readFileSync(join(migrationDir, "meta", "_journal.json"), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const allSql = journal.entries
+      .map((e) => readFileSync(join(migrationDir, `${e.tag}.sql`), "utf8"))
+      .join("\n");
+    // Additive, default-safe column adds on BOTH tables (no backfill needed).
+    expect(allSql).toContain(
+      'ALTER TABLE "studies" ADD COLUMN "allow_repeat_participants" boolean DEFAULT false NOT NULL',
+    );
+    expect(allSql).toContain(
+      'ALTER TABLE "completions" ADD COLUMN "allow_repeat_participants" boolean DEFAULT false NOT NULL',
+    );
+    // The one-completion-per-participant unique index is recreated PARTIAL on
+    // allow_repeat_participants = false — so it still covers every existing
+    // (default-off) row, but excludes a repeat-enabled study's rows.
+    expect(allSql).toContain('DROP INDEX "completions_participant_study_idx"');
+    expect(allSql).toMatch(
+      /CREATE UNIQUE INDEX "completions_participant_study_idx"[\s\S]*WHERE "completions"\."allow_repeat_participants" = false/,
+    );
+  });
 });
 
 // Build #4: payout state machine — provider_ref column + the cash/bank-out seed.

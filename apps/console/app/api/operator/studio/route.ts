@@ -142,6 +142,9 @@ export async function POST(request: Request): Promise<Response> {
     // so the targeting spec is written ATOMICALLY with the study + spec — a launch
     // can never commit a live study without its eligibility gate. Empty ⇒ open to all.
     eligibilityMinimums: result.eligibilityMinimums,
+    // ALLOW REPEAT PARTICIPANTS (#121): persisted on the study row in the SAME launch
+    // transaction. Default false ⇒ the standard one-completion-per-participant study.
+    allowRepeatParticipants: result.allowRepeatParticipants,
   };
 
   const repo = studySpecRepo();

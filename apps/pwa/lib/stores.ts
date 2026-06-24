@@ -14,6 +14,7 @@ import {
   checksumPayload,
   InMemoryQueue,
   assignArm,
+  armSeed,
   buildCompletionBody,
   buildDefaultGuessThePriceSpec,
   buildGuessThePricePayload,
@@ -1069,6 +1070,11 @@ export function devVerifyDeps(): VerifyCompletionDeps {
     async getStudyResponseTimeStats() {
       return { count: 0, mean: 0, stddev: 0 };
     },
+    // #121: the no-DB fixture path is single-attempt (repeats off), so there is never
+    // a prior completion to anchor a sticky arm to — null disables the check.
+    async getPriorArmForParticipantStudy() {
+      return null;
+    },
   };
 }
 
@@ -1503,19 +1509,63 @@ export async function resolveGuessThePriceSpec(
   return buildDefaultGuessThePriceSpec();
 }
 
+/**
+ * #121: does this study allow repeat participants? Read from the study row in the
+ * DB path; FALSE in the no-DB fixture path (the dev/CI fixtures are single-attempt,
+ * so the sticky-arm seed there is always the token — byte-identical to today). Used
+ * to compute the arm SEED (`armSeed`): for a repeat study the arm must be sticky per
+ * participant, not per attempt, so a returning participant lands in the SAME arm.
+ *
+ * Resolved IDENTICALLY at the page render and at submit so the arm shown and the arm
+ * signed can never diverge. Failure-safe: any read hiccup ⇒ false ⇒ token-seeded
+ * (the conservative default — a normal single-attempt assignment, never a wrong-arm
+ * surprise on a non-repeat study).
+ */
+export async function resolveStudyAllowRepeat(studyId: string): Promise<boolean> {
+  const database = db();
+  if (!database) return false;
+  // NO swallow: a DB read error PROPAGATES (the page already can't render without the
+  // DB — it resolves the spec + the live-attempt gate from it). Failing CLOSED here
+  // matters for the sticky-arm invariant (codex P2): if this silently returned false
+  // on a transient error, the page would render a TOKEN-seeded arm while submit (which
+  // reads the study row) signs a PARTICIPANT-sticky arm — a "shown arm ≠ signed arm"
+  // divergence. (Belt-and-suspenders: the completion AUTHORITY also rejects a mismatch
+  // via `getPriorArmForParticipantStudy`, so a divergence can never contaminate the
+  // A/B — it would only reject that one completion. Failing closed avoids even that.)
+  return createStudySpecRepo(database).getStudyAllowRepeat(studyId);
+}
+
+/**
+ * The arm SEED for an attempt on `studyId` by `participantId` (#121). For a normal
+ * study it is the attempt `token` (byte-identical to the prior behaviour); for a
+ * repeat-enabled study it is a sticky per-participant value so every attempt by the
+ * same participant on the same study lands in the SAME arm (no within-subject
+ * contamination of a between-subject A/B). The seed NEVER crosses to the client.
+ */
+export async function resolveArmSeed(
+  token: string,
+  participantId: string,
+  studyId: string,
+): Promise<string> {
+  const allowRepeat = await resolveStudyAllowRepeat(studyId);
+  return armSeed({ token, participantId, studyId, allowRepeat });
+}
+
 /** Assign THIS attempt's arm server-side from the study's spec, deterministically
- * seeded by the token — the same value used to render the trial and to sign the
- * completion. The token is server-known, so the browser can never influence the
- * assignment. The spec is resolved by the caller (DB or fixture); the arm always
- * comes from the SAME spec the study launched under. */
+ * seeded by `seed` — the same value used to render the trial and to sign the
+ * completion. The seed is server-known (`armSeed`: the attempt token for a normal
+ * study, or a sticky per-participant value for a repeat study — #121), so the
+ * browser can never influence the assignment. The spec is resolved by the caller
+ * (DB or fixture); the arm always comes from the SAME spec the study launched under.
+ * For a NON-repeat study the seed IS the token, so behaviour is byte-identical. */
 export function resolveGuessThePriceArm(
   spec: StudySpec,
-  token: string,
+  seed: string,
 ): {
   arm: StudyArm;
   trial: TrialParams;
 } {
-  const arm = assignArm(spec, token);
+  const arm = assignArm(spec, seed);
   return { arm, trial: trialParamsForArm(arm) };
 }
 
@@ -1528,8 +1578,8 @@ export interface GuessThePriceView {
   anchorLabel: string | null;
 }
 
-export function guessThePriceView(spec: StudySpec, token: string): GuessThePriceView {
-  const { trial } = resolveGuessThePriceArm(spec, token);
+export function guessThePriceView(spec: StudySpec, seed: string): GuessThePriceView {
+  const { trial } = resolveGuessThePriceArm(spec, seed);
   return { anchorShown: trial.anchorShown, anchorLabel: trial.anchorLabel };
 }
 
@@ -1663,8 +1713,11 @@ function buildGuessThePriceCompletion(
   sub: GuessThePriceSubmission,
   durationS: number,
   secret: string,
+  /** #121 arm SEED (sticky per participant on a repeat study; the token otherwise) —
+   * computed by the caller so render + signature use the SAME seed. */
+  seed: string,
 ): { body: ReturnType<typeof buildCompletionBody>; signature: string } {
-  const { arm } = resolveGuessThePriceArm(spec, sub.token);
+  const { arm } = resolveGuessThePriceArm(spec, seed);
   const payload = buildGuessThePricePayload({
     arm: arm.name,
     persona: sub.persona,
@@ -1775,12 +1828,23 @@ async function submitGuessThePriceWithDb(
 
   // SERVER-measured duration from the durable play-start column (codex P1).
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // #121 STICKY arm seed: per-participant on a repeat study (study row's flag), the
+  // token otherwise — computed from the SAME (token, participant, study) the page
+  // render used, so the arm signed here matches the arm shown. `study` was resolved
+  // above via verify deps and carries `allowRepeatParticipants`.
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: study.allowRepeatParticipants ?? false,
+  });
   const { body, signature } = buildGuessThePriceCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     study.hmacSecret,
+    armSeedValue,
   );
 
   const verified = await verifyCompletion(
@@ -1879,12 +1943,22 @@ async function submitGuessThePriceInMemory(
     return { status: 404, body: { ok: false, reason: "wrong_study" } };
   }
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // No-DB fixture: single-attempt, repeats off ⇒ the seed IS the token (byte-identical
+  // to the prior behaviour). `armSeed` returns the token unchanged when allowRepeat is
+  // false, so this is purely explicit, not a behaviour change.
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: false,
+  });
   const { body, signature } = buildGuessThePriceCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     guessThePriceHmacSecret(),
+    armSeedValue,
   );
 
   const verified = await verifyCompletion(
@@ -2054,6 +2128,9 @@ function buildBatteryCompletion(
   sub: BatterySubmission,
   durationS: number,
   secret: string,
+  /** #121 arm SEED base (sticky per participant on a repeat study; the token
+   * otherwise). Per-item arms namespace it by item id, so stickiness holds per item. */
+  seed: string,
 ):
   | { body: ReturnType<typeof buildCompletionBody>; signature: string }
   | { error: "invalid_outcomes" } {
@@ -2075,7 +2152,7 @@ function buildBatteryCompletion(
     // allow-list resolution for a preference item ignores the arm (it renders its
     // single `choices`), so the assignment only matters for AB items.
     const arm: BatteryArm = assignBatteryItemArm(
-      sub.token,
+      seed,
       item.id,
       controlWeight,
     );
@@ -2184,12 +2261,22 @@ async function submitBatteryWithDb(
   }
 
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // #121 STICKY arm seed (per-item namespaced inside buildBatteryCompletion): sticky
+  // per participant on a repeat study, the token otherwise — computed from the SAME
+  // (token, participant, study) the page render used.
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: study.allowRepeatParticipants ?? false,
+  });
   const built = buildBatteryCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     study.hmacSecret,
+    armSeedValue,
   );
   if ("error" in built) {
     return { status: 400, body: { ok: false, reason: built.error } };
@@ -2291,12 +2378,20 @@ async function submitBatteryInMemory(
     return { status: 404, body: { ok: false, reason: "wrong_study" } };
   }
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // No-DB fixture: single-attempt, repeats off ⇒ seed IS the token (byte-identical).
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: false,
+  });
   const built = buildBatteryCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     counterIntuitionBatteryHmacSecret(),
+    armSeedValue,
   );
   if ("error" in built) {
     return { status: 400, body: { ok: false, reason: built.error } };
@@ -2495,12 +2590,16 @@ function buildBeatTheClockCompletion(
   sub: BeatTheClockSubmission,
   durationS: number,
   secret: string,
+  /** #121 arm SEED (sticky per participant on a repeat study; the token otherwise).
+   * The arm is presentation-only + arm-INVARIANT for payout (the firewall), so a
+   * sticky arm changes only WHAT a repeat participant SEES, never their payout. */
+  seed: string,
 ): {
   body: ReturnType<typeof buildCompletionBody>;
   signature: string;
   choicePaise: bigint;
 } {
-  const arm = assignBeatTheClockArm(spec, sub.token);
+  const arm = assignBeatTheClockArm(spec, seed);
   const claimedDealIds = sub.claimedDealIds ?? [];
   // SERVER-SIDE RECOMPUTE — arm-invariant (takes NO arm), bounded, from the spec's
   // deal pool (the trust root), NEVER a client amount. The pool is version-pinned in
@@ -2624,12 +2723,20 @@ async function submitBeatTheClockWithDb(
   }
 
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // #121 STICKY arm seed: per-participant on a repeat study, the token otherwise.
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: study.allowRepeatParticipants ?? false,
+  });
   const { body, signature, choicePaise } = buildBeatTheClockCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     study.hmacSecret,
+    armSeedValue,
   );
 
   const verified = await verifyCompletion(
@@ -2735,12 +2842,20 @@ async function submitBeatTheClockInMemory(
     return { status: 404, body: { ok: false, reason: "wrong_study" } };
   }
   const durationS = await guessThePriceServerDurationS(sub.token);
+  // No-DB fixture: single-attempt, repeats off ⇒ seed IS the token (byte-identical).
+  const armSeedValue = armSeed({
+    token: sub.token,
+    participantId,
+    studyId,
+    allowRepeat: false,
+  });
   const { body, signature, choicePaise } = buildBeatTheClockCompletion(
     spec,
     attempt.id,
     sub,
     durationS,
     beatTheClockHmacSecret(),
+    armSeedValue,
   );
 
   const verified = await verifyCompletion(

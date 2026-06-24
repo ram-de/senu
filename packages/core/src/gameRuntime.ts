@@ -132,6 +132,40 @@ export const GUESS_THE_PRICE_COMPREHENSION: ComprehensionItem = {
  * the runner shows the participant and the arm the completion is signed under are
  * one value, computed once on the server, never re-rolled.
  */
+/**
+ * Compute the arm-assignment SEED for an attempt (#121 — sticky arm).
+ *
+ * THE VALIDITY INVARIANT: when a study allows REPEAT participants, the assigned arm
+ * MUST be a deterministic function of the PARTICIPANT IDENTITY (+ study), NOT the
+ * per-attempt token — otherwise the same person re-playing could be re-randomized
+ * into the OTHER arm and appear in both arms of a between-subject A/B (within-subject
+ * contamination). This helper centralizes that decision so the page render and the
+ * submit re-derivation can never disagree:
+ *
+ *   - `allowRepeat === false` (the default — every existing study): the seed is the
+ *     per-attempt `token`, EXACTLY as before. Single-attempt behaviour and every
+ *     existing randomization/blinding test are byte-identical (a study with repeats
+ *     off never has two attempts per participant anyway, so token-seeding and
+ *     participant-seeding would agree — but we keep the token to guarantee no drift).
+ *   - `allowRepeat === true`: the seed is a stable, server-known
+ *     `repeat:<studyId>:<participantId>` string. Every attempt by the same
+ *     participant on the same study hashes to the SAME arm. The seed never crosses to
+ *     the client (blinding intact — only the trial PRESENTATION does), and the raw
+ *     participant id is hashed by `assignArm`'s SHA-256, not exposed.
+ *
+ * The seed is domain-prefixed (`repeat:`) so it can never collide with a real attempt
+ * token's value space.
+ */
+export function armSeed(input: {
+  token: string;
+  participantId: string;
+  studyId: string;
+  allowRepeat: boolean;
+}): string {
+  if (!input.allowRepeat) return input.token;
+  return `repeat:${input.studyId}:${input.participantId}`;
+}
+
 export function assignArm(spec: StudySpec, seed: string): StudyArm {
   const allocation = spec.randomization.allocation;
   const arms = spec.arms;

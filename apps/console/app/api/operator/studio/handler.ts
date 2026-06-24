@@ -120,6 +120,12 @@ export const studioLaunchSchema = z.object({
   // Quality-as-eligibility (epic #115) — every paradigm. Persisted as the study's
   // targeting-spec minimums; the §8 v0 task-list filter gates eligibility on them.
   eligibilityMinimums: eligibilityMinimumsSchema,
+
+  // Allow repeat participants (#121) — every paradigm. DEFAULT false (a GTP/battery
+  // form that omits it stays valid + non-repeatable). Persisted on the study row; the
+  // start/reservation + verify paths read it to allow a returning participant to play
+  // again (with a sticky-per-participant arm).
+  allowRepeatParticipants: z.boolean().default(false),
 });
 
 export type StudioLaunchBody = z.infer<typeof studioLaunchSchema>;
@@ -143,6 +149,9 @@ export type StudioLaunchResult =
        * persists as the study's targeting spec. Empty ⇒ no eligibility gate. Built
        * server-side from the gated form, never a client object. */
       eligibilityMinimums: Record<string, number>;
+      /** #121: persist repeat participants allowed on the study row. From the gated
+       * form (schema-validated), default false. */
+      allowRepeatParticipants: boolean;
     } & StudioLaunchPass)
   | {
       status: 422;
@@ -214,6 +223,9 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
   // The quality-as-eligibility minimums are CLEANED server-side too (never the
   // client's raw map) so the route persists exactly the validated targeting spec.
   const eligibilityMinimums = buildEligibilityMinimums(form);
+  // #121: the schema-validated repeat flag (default false). Carried to the route to
+  // persist on the study row — it is paradigm-agnostic (every paradigm honours it).
+  const allowRepeatParticipants = form.allowRepeatParticipants;
 
   if (isBtcForm(form)) {
     return {
@@ -223,6 +235,7 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
       spec: buildBeatTheClockSpecFromForm(form),
       checks: result.checks,
       eligibilityMinimums,
+      allowRepeatParticipants,
     };
   }
   if (isBatteryForm(form)) {
@@ -233,6 +246,7 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
       spec: buildBatterySpecFromForm(form),
       checks: result.checks,
       eligibilityMinimums,
+      allowRepeatParticipants,
     };
   }
   return {
@@ -242,5 +256,6 @@ export function handleStudioLaunch(raw: unknown): StudioLaunchResult {
     spec: buildSpecFromForm(form),
     checks: result.checks,
     eligibilityMinimums,
+    allowRepeatParticipants,
   };
 }
