@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   getGameTemplate,
   GUESS_THE_PRICE_TEMPLATE_V1,
+  BEAT_THE_CLOCK_TEMPLATE_V1,
+  BEAT_THE_CLOCK_DEALS_V1,
   type GameTemplate,
 } from "../src/templates.js";
 import {
@@ -62,6 +64,52 @@ describe("getGameTemplate", () => {
     expect(getGameTemplate(custom.id, registry)?.name).toBe("Spin the Wheel");
     // The default-registry template is NOT in the custom registry.
     expect(getGameTemplate("guess_the_price.v1", registry)).toBeUndefined();
+  });
+});
+
+describe("beat_the_clock.v1 template", () => {
+  it("resolves the registered Beat the Clock template", () => {
+    const t = getGameTemplate("beat_the_clock.v1");
+    expect(t?.id).toBe("beat_the_clock.v1");
+    expect(t?.name).toBe("Beat the Clock");
+    expect(t?.metric).toBe("conversion");
+    expect(t?.capabilities.maxArms).toBe(2);
+    // The TRIAL outcome is `converted`; persona items are covariates.
+    expect(t?.capabilities.measures).toEqual(["converted"]);
+    expect(t?.capabilities.covariates).toContain("budgetPressure");
+    expect(t?.capabilities.measures).not.toContain("budgetPressure");
+    // The role-named arm binding (§11): control IS baseline, treatment IS manipulation.
+    expect(t?.capabilities.arms).toEqual([
+      { name: "control", role: "baseline" },
+      { name: "treatment", role: "manipulation" },
+    ]);
+  });
+
+  it("carries the curated deal pool as the template trust root", () => {
+    const t = BEAT_THE_CLOCK_TEMPLATE_V1;
+    expect(t.capabilities.beatTheClockDeals).toBe(BEAT_THE_CLOCK_DEALS_V1);
+    expect(BEAT_THE_CLOCK_DEALS_V1.length).toBeGreaterThanOrEqual(2);
+    // Deal ids are unique.
+    const ids = BEAT_THE_CLOCK_DEALS_V1.map((d) => d.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Every deal has integral paise value (>=0) and a positive time cost.
+    for (const d of BEAT_THE_CLOCK_DEALS_V1) {
+      expect(Number.isInteger(d.valuePaise)).toBe(true);
+      expect(d.valuePaise).toBeGreaterThanOrEqual(0);
+      expect(d.timeCostS).toBeGreaterThan(0);
+      expect(d.name.en.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("points at (not-yet-registered, #112+) behavior + persona schema ids", () => {
+    const t = BEAT_THE_CLOCK_TEMPLATE_V1;
+    expect(t.behaviorSchemaId).toBe("beat_the_clock.v1");
+    expect(t.personaSchemaId).toBe("beat_the_clock.persona.v1");
+  });
+
+  it("is in the default registry alongside the others", () => {
+    expect(getGameTemplate("beat_the_clock.v1")?.name).toBe("Beat the Clock");
+    expect(getGameTemplate("guess_the_price.v1")?.name).toBe("Guess the Price");
   });
 });
 

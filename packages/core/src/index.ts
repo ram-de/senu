@@ -27,6 +27,8 @@ export * from "./templates.js";
 export * from "./gameValidator.js";
 export * from "./battery.js";
 export * from "./batteryValidator.js";
+export * from "./beatTheClock.js";
+export * from "./beatTheClockValidator.js";
 export * from "./gameRuntime.js";
 export * from "./batteryRuntime.js";
 export * from "./providers/payout.js";

@@ -15,6 +15,7 @@
 
 import type { ArmRole } from "./studySpec.js";
 import type { BatteryItem } from "./battery.js";
+import type { BtcDeal } from "./beatTheClock.js";
 
 /** The single quantitative metric a template's primary outcome rolls up to. */
 export type TemplateMetric =
@@ -66,6 +67,16 @@ export interface TemplateCapabilities {
    * for single-outcome templates (which have no per-item export fields).
    */
   batteryItems?: BatteryItem[] | undefined;
+  /**
+   * For a BEAT THE CLOCK template (epic #111): the EXACT curated deal pool the
+   * template is the TRUST ROOT for — the cash "deals" (id, name, emoji, value, time
+   * cost) the server-side payout is computed from. A `BeatTheClockSpec` validated
+   * against this template may only reference these deal ids in its A/B levers
+   * (urgency badge / decoy target), since a lever pointing at an id not in the pool
+   * would silently no-op at runtime (codex P2). Absent for templates that have no
+   * deal pool (Guess the Price, the battery).
+   */
+  beatTheClockDeals?: BtcDeal[] | undefined;
 }
 
 /** A reusable game template: a mechanic + its measurable outcome + its schemas. */
@@ -483,12 +494,153 @@ export const COUNTER_INTUITION_BATTERY_TEMPLATE_V1: GameTemplate = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Beat the Clock (epic ram-de/senu#111) — a SINGLE-SESSION timed-deal game.
+// ---------------------------------------------------------------------------
+
+/**
+ * The curated Beat the Clock DEAL POOL (§8), declared IN CODE — the trust root the
+ * server-side payout is computed from (so values are reviewable + version-pinned,
+ * never authored at runtime). Ten cash "deals", each costing real in-session TIME
+ * to claim; collectively they need far more time than the 5-minute session allows,
+ * so a participant cannot claim them all → every claim is a real opportunity-cost
+ * decision (fast-cheap vs slow-big). Values are in PAISE (₹4 = 400 paise); time
+ * costs in SECONDS. The TOTAL time cost (609s) FAR EXCEEDS the 300s session, so a
+ * participant physically cannot claim every deal — the opportunity-cost premise.
+ * The pool spans a steep ₹/second gradient — from `quick` (₹4 / 18s ≈ 22 paise/s)
+ * to `family` (₹14 / 165s ≈ 8 paise/s) — so the value-vs-efficiency sort (the H1
+ * lever) is a genuine tradeoff.
+ *
+ * ⚠️  BILINGUAL `ta` STRINGS ARE DRAFT TRANSLATIONS — every Tamil string below
+ *     needs a NATIVE-SPEAKER REVIEW PASS before it is shown to participants. `en`
+ *     is AUTHORITATIVE; absent `ta` falls back to `en` at render. NOT final copy.
+ */
+export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
+  {
+    id: "quick",
+    name: { en: "Quick Grab", ta: "விரைவு பிடி" },
+    emoji: "⚡",
+    valuePaise: 400,
+    timeCostS: 18,
+  },
+  {
+    id: "flash",
+    name: { en: "Flash Deal", ta: "ஃபிளாஷ் டீல்" },
+    emoji: "✨",
+    valuePaise: 500,
+    timeCostS: 24,
+  },
+  {
+    id: "snack",
+    name: { en: "Snack Saver", ta: "சிற்றுண்டி சேமிப்பு" },
+    emoji: "🍿",
+    valuePaise: 600,
+    timeCostS: 36,
+  },
+  {
+    id: "chai",
+    name: { en: "Chai + Bun", ta: "சாயா + பன்" },
+    emoji: "☕",
+    valuePaise: 300,
+    timeCostS: 24,
+  },
+  {
+    id: "lucky",
+    name: { en: "Lucky Pick", ta: "அதிர்ஷ்ட தேர்வு" },
+    emoji: "🎁",
+    valuePaise: 600,
+    timeCostS: 42,
+  },
+  {
+    id: "data",
+    name: { en: "Data Top-up", ta: "டேட்டா டாப்-அப்" },
+    emoji: "📶",
+    valuePaise: 800,
+    timeCostS: 60,
+  },
+  {
+    id: "stat",
+    name: { en: "Stationery Pack", ta: "எழுதுபொருள் தொகுப்பு" },
+    emoji: "✏️",
+    valuePaise: 500,
+    timeCostS: 48,
+  },
+  {
+    id: "combo",
+    name: { en: "Combo Deal", ta: "காம்போ டீல்" },
+    emoji: "🍔",
+    valuePaise: 900,
+    timeCostS: 72,
+  },
+  {
+    id: "mega",
+    name: { en: "Mega Combo", ta: "மெகா காம்போ" },
+    emoji: "🍕",
+    valuePaise: 1200,
+    timeCostS: 120,
+  },
+  {
+    id: "family",
+    name: { en: "Family Pack", ta: "குடும்ப தொகுப்பு" },
+    emoji: "🛒",
+    valuePaise: 1400,
+    timeCostS: 165,
+  },
+];
+
+/**
+ * `BEAT_THE_CLOCK_TEMPLATE_V1` (id `beat_the_clock.v1`) — the single-session
+ * timed-deal game template (epic #111; sidira#484). The participant first answers a
+ * sealed PERSONA block (collected BEFORE the session, so persona is measured
+ * independent of the manipulation), then plays a 5-minute session over the curated
+ * `BEAT_THE_CLOCK_DEALS_V1` pool. The PRIMARY OUTCOME is `converted` (binary): did
+ * the participant clear the guaranteed floor by genuinely engaging? The metric is
+ * `conversion`.
+ *
+ * THE A/B LAYER ONLY CHANGES PRESENTATION (§8/§9): the arm re-sorts the feed,
+ * badges/decoys a deal, reframes value, or restyles the timer — but the realized ₹
+ * is ALWAYS `clamp(sum(claimed valuePaise), payoutBounds)`, arm-INVARIANT (the
+ * payout firewall). The role-named binding (§11): `control` IS baseline, `treatment`
+ * IS manipulation. `capabilities.beatTheClockDeals` carries the curated pool the
+ * spec's levers may reference.
+ *
+ * SCOPE (#111): this is the template + spec schema only. The runtime, the
+ * server-side payout computation, and the behavior/persona EXPORT schemas are LATER
+ * tickets (#112–#115) — the `behaviorSchemaId`/`personaSchemaId` named here are the
+ * ids those tickets will register; they are NOT yet in the export registry.
+ */
+export const BEAT_THE_CLOCK_TEMPLATE_V1: GameTemplate = {
+  id: "beat_the_clock.v1",
+  name: "Beat the Clock",
+  metric: "conversion",
+  behaviorSchemaId: "beat_the_clock.v1",
+  personaSchemaId: "beat_the_clock.persona.v1",
+  capabilities: {
+    // Two-arm A/B: control (neutral presentation) vs treatment (one lever set).
+    maxArms: 2,
+    // The role-named arms (§11): control IS baseline, treatment IS manipulation.
+    arms: [
+      { name: "control", role: "baseline" },
+      { name: "treatment", role: "manipulation" },
+    ],
+    // The TRIAL outcome — the only valid primary outcome (binary `converted`).
+    measures: ["converted"],
+    // Pre-session persona covariates (collected BEFORE the session) — exported for
+    // stratification, never a primary outcome.
+    covariates: ["budgetPressure", "shoppingStyle", "riskAppetite"],
+    // The curated deal pool the template is the TRUST ROOT for (lever dealIds must
+    // reference these).
+    beatTheClockDeals: BEAT_THE_CLOCK_DEALS_V1,
+  },
+};
+
 const DEFAULT_REGISTRY: ReadonlyMap<string, GameTemplate> = new Map([
   [GUESS_THE_PRICE_TEMPLATE_V1.id, GUESS_THE_PRICE_TEMPLATE_V1],
   [
     COUNTER_INTUITION_BATTERY_TEMPLATE_V1.id,
     COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
   ],
+  [BEAT_THE_CLOCK_TEMPLATE_V1.id, BEAT_THE_CLOCK_TEMPLATE_V1],
 ]);
 
 /** Look up a registered game template by id. Returns undefined if unknown —
