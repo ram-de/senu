@@ -111,8 +111,58 @@ export const SPLIT_THE_LOOT_V1: BehaviorExportSchema = {
   ],
 };
 
+/**
+ * `guess_the_price.v1` — the Study Studio "Guess the Price" template's codebook
+ * (epic #87). The persona profile is collected BEFORE the A/B trial, so it is
+ * measured independent of the manipulation; the trial then emits the binary
+ * `bought` outcome under one of two arms (`calm` = no anchor, `urgent` = anchor
+ * shown). The export carries the persona profile + `bought` + `arm`; any free
+ * text the runner collects is EXCLUDED by default (recorded as a redaction),
+ * exactly like Split the Loot.
+ *
+ * PROVISIONAL source paths: the live Guess-the-Price completion payload shape
+ * must be confirmed against the real runner before the console export is wired —
+ * the field set + types are the contract; the `source` paths are the only thing
+ * that may shift when grounded on live data.
+ */
+export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
+  id: "guess_the_price.v1",
+  fields: [
+    // --- pre-trial persona profile (collected BEFORE the A/B trial) ---
+    {
+      name: "priceSensitivity",
+      source: "persona.price_sensitivity",
+      type: "string",
+      allow: ["low", "medium", "high"],
+    },
+    {
+      name: "categoryFamiliarity",
+      source: "persona.category_familiarity",
+      type: "string",
+      allow: ["unfamiliar", "somewhat", "familiar"],
+    },
+    {
+      name: "bidDirection",
+      source: "persona.bid_direction",
+      type: "string",
+      allow: ["under", "accurate", "over"],
+    },
+    // --- the A/B trial outcome + assigned arm ---
+    { name: "bought", source: "bought", type: "boolean" },
+    {
+      name: "arm",
+      source: "arm",
+      type: "string",
+      allow: ["calm", "urgent"],
+    },
+    // Free text the runner may collect — EXCLUDED by default (A7 §6).
+    { name: "reasonText", source: "reason", type: "freeText" },
+  ],
+};
+
 const DEFAULT_REGISTRY: ReadonlyMap<string, BehaviorExportSchema> = new Map([
   [SPLIT_THE_LOOT_V1.id, SPLIT_THE_LOOT_V1],
+  [GUESS_THE_PRICE_V1.id, GUESS_THE_PRICE_V1],
 ]);
 
 /** Look up a registered behavior schema by id. Returns undefined if unknown. */
