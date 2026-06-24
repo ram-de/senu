@@ -1,0 +1,308 @@
+import { describe, expect, it } from "vitest";
+import {
+  assignBeatTheClockArm,
+  beatTheClockSessionView,
+  buildBeatTheClockPayload,
+  buildDefaultBeatTheClockSpec,
+  resolveBeatTheClockDeals,
+  BEAT_THE_CLOCK_COMPREHENSION,
+  BEAT_THE_CLOCK_PERSONA_ALLOW,
+  BEAT_THE_CLOCK_PERSONA_ITEMS,
+  BTC_DECOY_ID_PREFIX,
+} from "../src/beatTheClockRuntime.js";
+import {
+  parseBeatTheClockSpec,
+  type BtcLever,
+} from "../src/beatTheClock.js";
+import {
+  BEAT_THE_CLOCK_TEMPLATE_V1,
+  BEAT_THE_CLOCK_DEALS_V1,
+} from "../src/templates.js";
+
+const POOL = BEAT_THE_CLOCK_DEALS_V1;
+
+describe("beatTheClockRuntime — default fixture spec", () => {
+  it("builds a template-valid BeatTheClockSpec", () => {
+    const spec = buildDefaultBeatTheClockSpec();
+    // The fixture must pass the SAME validator (incl. template envelope) a DB launch
+    // (#115) will run — a fixture that can't parse can't drive the real runtime.
+    expect(() =>
+      parseBeatTheClockSpec(spec, BEAT_THE_CLOCK_TEMPLATE_V1),
+    ).not.toThrow();
+    expect(spec.arms.map((a) => a.name)).toEqual(["control", "treatment"]);
+    expect(spec.primaryOutcome).toBe("converted");
+  });
+
+  it("persona item ids match the template covariates", () => {
+    const offered = BEAT_THE_CLOCK_PERSONA_ITEMS.map((i) => i.id).sort();
+    const covariates = [...BEAT_THE_CLOCK_TEMPLATE_V1.capabilities.covariates].sort();
+    expect(offered).toEqual(covariates);
+    for (const item of BEAT_THE_CLOCK_PERSONA_ITEMS) {
+      expect(BEAT_THE_CLOCK_PERSONA_ALLOW[item.id]).toEqual(
+        item.options.map((o) => o.value),
+      );
+    }
+  });
+
+  it("comprehension has a single correct value that is one of its options", () => {
+    const values = BEAT_THE_CLOCK_COMPREHENSION.options.map((o) => o.value);
+    expect(values).toContain(BEAT_THE_CLOCK_COMPREHENSION.correctValue);
+  });
+});
+
+describe("beatTheClockRuntime — server-side deterministic arm assignment", () => {
+  const spec = buildDefaultBeatTheClockSpec();
+
+  it("is deterministic given the seed (same seed → same arm)", () => {
+    expect(assignBeatTheClockArm(spec, "tok_abc").name).toBe(
+      assignBeatTheClockArm(spec, "tok_abc").name,
+    );
+  });
+
+  it("assigns one of the spec's arms with its role binding intact", () => {
+    const arm = assignBeatTheClockArm(spec, "tok_xyz");
+    expect(["control", "treatment"]).toContain(arm.name);
+    expect(arm.role).toBe(arm.name === "control" ? "baseline" : "manipulation");
+  });
+
+  it("spreads roughly 50/50 across many seeds", () => {
+    let treatment = 0;
+    const n = 2000;
+    for (let i = 0; i < n; i++) {
+      if (assignBeatTheClockArm(spec, `tok_${i}`).name === "treatment") treatment++;
+    }
+    expect(treatment / n).toBeGreaterThan(0.4);
+    expect(treatment / n).toBeLessThan(0.6);
+  });
+});
+
+// The CRITICAL firewall property: the arm changes PRESENTATION only — never the
+// deal SET or any deal's value/time. Across every lever, the multiset of
+// {id → valuePaise, timeCostS} for the REAL pool deals is identical.
+describe("beatTheClockRuntime — firewall: arm changes presentation, never values", () => {
+  const neutral: BtcLever = { sortMode: "value", timerStyle: "calm" };
+  const levers: Record<string, BtcLever> = {
+    neutral,
+    efficiency: { sortMode: "efficiency", timerStyle: "calm" },
+    loudTimer: { sortMode: "value", timerStyle: "loud" },
+    savings: { sortMode: "value", timerStyle: "calm", savingsFraming: true },
+    badge: {
+      sortMode: "value",
+      timerStyle: "calm",
+      urgencyBadge: { dealId: "data", label: { en: "Almost gone" } },
+    },
+    decoy: {
+      sortMode: "value",
+      timerStyle: "calm",
+      decoy: { enabled: true, targetDealId: "combo" },
+    },
+  };
+
+  /** A canonical map of REAL pool deals → their value+time, for value-firewall
+   * comparison (excludes any injected decoy, which is presentation-only). */
+  function realValueMap(lever: BtcLever): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const d of resolveBeatTheClockDeals(POOL, lever)) {
+      if (d.id.startsWith(BTC_DECOY_ID_PREFIX)) continue;
+      out[d.id] = `${d.valuePaise}/${d.timeCostS}`;
+    }
+    return out;
+  }
+
+  const baseline = realValueMap(neutral);
+
+  for (const [name, lever] of Object.entries(levers)) {
+    it(`lever "${name}" preserves the exact deal set + values/times`, () => {
+      expect(realValueMap(lever)).toEqual(baseline);
+    });
+  }
+
+  it("the CLAIMABLE (actionable) deal set is arm-invariant across every lever", () => {
+    // The firewall: an arm may add an un-claimable decoy or re-order/decorate, but
+    // the set of deals a participant can actually CLAIM (id → value/time) is the
+    // same under every lever. This is the property the runtime guarantees.
+    function claimableMap(lever: BtcLever): Record<string, string> {
+      const out: Record<string, string> = {};
+      for (const d of resolveBeatTheClockDeals(POOL, lever)) {
+        if (!d.claimable) continue;
+        out[d.id] = `${d.valuePaise}/${d.timeCostS}`;
+      }
+      return out;
+    }
+    for (const lever of Object.values(levers)) {
+      expect(claimableMap(lever)).toEqual(claimableMap(neutral));
+    }
+  });
+
+  it("the deal pool's source values are never mutated by rendering", () => {
+    const before = POOL.map((d) => `${d.id}:${d.valuePaise}:${d.timeCostS}`);
+    resolveBeatTheClockDeals(POOL, levers.decoy!);
+    resolveBeatTheClockDeals(POOL, levers.badge!);
+    const after = POOL.map((d) => `${d.id}:${d.valuePaise}:${d.timeCostS}`);
+    expect(after).toEqual(before);
+  });
+});
+
+describe("beatTheClockRuntime — lever presentation", () => {
+  it("value sort orders by ₹ value descending", () => {
+    const rows = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    });
+    const vals = rows.map((r) => r.valuePaise);
+    expect([...vals].sort((a, b) => b - a)).toEqual(vals);
+  });
+
+  it("efficiency sort orders by ₹-per-second descending", () => {
+    const rows = resolveBeatTheClockDeals(POOL, {
+      sortMode: "efficiency",
+      timerStyle: "calm",
+    });
+    const eff = rows.map((r) => r.valuePaise / r.timeCostS);
+    for (let i = 1; i < eff.length; i++) {
+      expect(eff[i - 1]!).toBeGreaterThanOrEqual(eff[i]!);
+    }
+    // Efficiency order differs from value order (a genuine re-sort).
+    const valueOrder = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    }).map((r) => r.id);
+    expect(rows.map((r) => r.id)).not.toEqual(valueOrder);
+  });
+
+  it("urgency badge floats the named deal to the top and labels it", () => {
+    const rows = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+      urgencyBadge: { dealId: "data", label: { en: "Almost gone" } },
+    });
+    expect(rows[0]!.id).toBe("data");
+    expect(rows[0]!.badge).toBe("Almost gone");
+    // No other deal carries the badge.
+    expect(rows.filter((r) => r.badge !== null)).toHaveLength(1);
+  });
+
+  it("savings framing adds a pill to every card and nothing else", () => {
+    const rows = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+      savingsFraming: true,
+    });
+    expect(rows.every((r) => r.savingsLabel !== null)).toBe(true);
+    const without = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    });
+    expect(without.every((r) => r.savingsLabel === null)).toBe(true);
+  });
+
+  it("decoy injects a dominated sibling beside the target — same value, longer time", () => {
+    const rows = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+      decoy: { enabled: true, targetDealId: "combo" },
+    });
+    const ti = rows.findIndex((r) => r.id === "combo");
+    const decoy = rows[ti + 1]!;
+    expect(decoy.isDecoy).toBe(true);
+    expect(decoy.id).toBe(`${BTC_DECOY_ID_PREFIX}combo`);
+    // Dominated: SAME value, strictly longer time.
+    expect(decoy.valuePaise).toBe(rows[ti]!.valuePaise);
+    expect(decoy.timeCostS).toBeGreaterThan(rows[ti]!.timeCostS);
+    // The decoy is presentation-only — NOT claimable (the actionable set is
+    // arm-invariant). Every real deal IS claimable.
+    expect(decoy.claimable).toBe(false);
+    expect(rows.filter((r) => !r.isDecoy).every((r) => r.claimable)).toBe(true);
+    expect(rows[ti]!.isDecoyTarget).toBe(true);
+    // Exactly one extra row vs no decoy.
+    const baseline = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    });
+    expect(rows).toHaveLength(baseline.length + 1);
+  });
+
+  it("a no-op lever (disabled decoy / savingsFraming:false) renders the neutral feed", () => {
+    const neutral = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    });
+    const noop = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+      savingsFraming: false,
+      decoy: { enabled: false, targetDealId: "combo" },
+    });
+    expect(noop).toEqual(neutral);
+  });
+
+  it("resolves Tamil draft copy when present, falling back to en", () => {
+    const en = resolveBeatTheClockDeals(POOL, {
+      sortMode: "value",
+      timerStyle: "calm",
+    });
+    const ta = resolveBeatTheClockDeals(
+      POOL,
+      { sortMode: "value", timerStyle: "calm" },
+      "ta",
+    );
+    // The data pool ships ta drafts, so at least one name differs from en.
+    expect(ta.map((r) => r.name)).not.toEqual(en.map((r) => r.name));
+  });
+});
+
+describe("beatTheClockRuntime — session view (blinding)", () => {
+  const spec = buildDefaultBeatTheClockSpec();
+
+  it("exposes presentation but never the arm name/role", () => {
+    const view = beatTheClockSessionView(spec, POOL, "tok_view");
+    expect(view.sessionDurationS).toBe(300);
+    expect(view.payoutFloorPaise).toBe(2000);
+    expect(view.payoutCapPaise).toBe(6000);
+    expect(["calm", "loud"]).toContain(view.timerStyle);
+    // The serialized view must contain no arm identity.
+    const json = JSON.stringify(view);
+    expect(json).not.toContain("control");
+    expect(json).not.toContain("treatment");
+    expect(json).not.toContain("baseline");
+    expect(json).not.toContain("manipulation");
+  });
+
+  it("the treatment arm in the default spec only differs in timer style", () => {
+    // Find a seed for each arm so we can compare their views' deal sets.
+    let controlSeed = "";
+    let treatmentSeed = "";
+    for (let i = 0; i < 200 && (!controlSeed || !treatmentSeed); i++) {
+      const arm = assignBeatTheClockArm(spec, `s${i}`);
+      if (arm.name === "control") controlSeed ||= `s${i}`;
+      else treatmentSeed ||= `s${i}`;
+    }
+    const c = beatTheClockSessionView(spec, POOL, controlSeed);
+    const t = beatTheClockSessionView(spec, POOL, treatmentSeed);
+    // Same deal set + values (firewall); only timer style differs.
+    expect(t.deals.map((d) => `${d.id}:${d.valuePaise}:${d.timeCostS}`)).toEqual(
+      c.deals.map((d) => `${d.id}:${d.valuePaise}:${d.timeCostS}`),
+    );
+    expect(c.timerStyle).toBe("calm");
+    expect(t.timerStyle).toBe("loud");
+  });
+});
+
+describe("beatTheClockRuntime — completion payload (flat, #112 scope)", () => {
+  it("carries only persona + converted + arm (no per-deal behavior)", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+    });
+    expect(payload).toEqual({
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      arm: "treatment",
+    });
+    // Explicitly NOT carrying rich behavior (deferred to #113/#114).
+    expect(payload).not.toHaveProperty("claims");
+    expect(payload).not.toHaveProperty("earnedPaise");
+    expect(payload).not.toHaveProperty("deals");
+  });
+});
