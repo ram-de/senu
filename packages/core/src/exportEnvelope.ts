@@ -55,11 +55,44 @@ export type BehaviorFieldSpec =
   /** Free text — EXCLUDED by default (A7 §6), recorded in `redactions`. */
   | { name: string; source: string; type: "freeText" };
 
+/**
+ * The DUAL-DATA-PRODUCT descriptor (epic #87, build 5/5). A study-studio task
+ * measures TWO things Sidira consumes as DISTINCT data products from one completion:
+ *
+ *   (a) the PERSONA PROFILE — pre-trial covariates measured BEFORE the A/B trial
+ *       (so they're independent of the manipulation), for stratification; and
+ *   (b) the A/B OUTCOME — the assigned `arm` plus the FROZEN `primaryOutcome` the
+ *       study was pre-registered on, rolled up to the template's `metric`.
+ *
+ * This names which of the schema's declared `fields` belong to which product. The
+ * envelope projects the SAME sanitized `behavior.values` into two LABELLED blocks
+ * (`personaProfile` / `abOutcome`) so the two products are never conflated. The
+ * `metric` is carried VERBATIM — `session_persistence` is NEVER relabeled as
+ * `retention` (they are different outcomes; folding them would corrupt the A/B
+ * read). A task type without a pre-trial persona (e.g. Split the Loot) omits this.
+ */
+export interface DataProductMap {
+  /** Declared field NAMES that form the pre-trial persona profile (covariates). */
+  personaProfile: string[];
+  abOutcome: {
+    /** The template metric, carried VERBATIM (never session_persistence→retention). */
+    metric: string;
+    /** The FROZEN primary-outcome field name the study was pre-registered on. */
+    primaryOutcome: string;
+    /** The declared field that carries the assigned arm. */
+    armField: string;
+  };
+}
+
 /** The codebook for one task type: its id (`<task>.v<n>`) + declared fields. */
 export interface BehaviorExportSchema {
   /** The schema id carried per row as `behavior.schema`, e.g. "split_the_loot.v1". */
   id: string;
   fields: BehaviorFieldSpec[];
+  /** OPTIONAL dual-data-product split (persona profile vs A/B outcome). When set,
+   * each envelope row also carries the two labelled blocks; when absent, only the
+   * flat `behavior` block is emitted (the task has no pre-trial persona split). */
+  dataProducts?: DataProductMap;
 }
 
 export interface BehaviorRedaction {
@@ -74,6 +107,36 @@ export interface BehaviorBlock {
   values: Record<string, number | boolean | string | string[]>;
   /** Declared fields that were withheld (free text, or absent/invalid in payload). */
   redactions: BehaviorRedaction[];
+}
+
+/** A scalar a behavior value can hold (the projected data-product value type). */
+export type BehaviorValue = number | boolean | string | string[];
+
+/** The PERSONA PROFILE data product (build 5/5): the pre-trial covariates, labelled
+ * distinctly from the A/B outcome so Sidira consumes them as a separate product
+ * (stratification). Carries only the sanitized values that were present + valid. */
+export interface PersonaProfileBlock {
+  kind: "persona_profile";
+  schema: string;
+  values: Record<string, BehaviorValue>;
+}
+
+/** The A/B OUTCOME data product (build 5/5): the assigned arm + the FROZEN primary
+ * outcome the study was pre-registered on, rolled up to the template `metric`
+ * (carried VERBATIM — `session_persistence` is never relabelled `retention`).
+ * Labelled distinctly from the persona profile. `arm`/`outcome` are null when the
+ * underlying value was absent/invalid (sanitized away). */
+export interface AbOutcomeBlock {
+  kind: "ab_outcome";
+  schema: string;
+  /** The template metric, verbatim (e.g. "conversion" / "retention" / "session_persistence"). */
+  metric: string;
+  /** The frozen primary-outcome field name (provenance for the value). */
+  primaryOutcome: string;
+  /** The assigned arm (e.g. "calm"/"urgent"), or null if absent/dropped. */
+  arm: string | null;
+  /** The primary-outcome value, or null if absent/dropped at sanitization. */
+  outcome: BehaviorValue | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +221,19 @@ export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
     // Free text the runner may collect — EXCLUDED by default (A7 §6).
     { name: "reasonText", source: "reason", type: "freeText" },
   ],
+  // DUAL DATA PRODUCTS (build 5/5): the persona profile (pre-trial covariates) and
+  // the A/B outcome (`bought` under one of two arms) are two products Sidira reads
+  // distinctly. `metric` is carried verbatim — `conversion` here; for a retention
+  // template it would be `retention`, for a session template `session_persistence`,
+  // and the export NEVER folds one into the other.
+  dataProducts: {
+    personaProfile: ["priceSensitivity", "categoryFamiliarity", "bidDirection"],
+    abOutcome: {
+      metric: "conversion",
+      primaryOutcome: "bought",
+      armField: "arm",
+    },
+  },
 };
 
 const DEFAULT_REGISTRY: ReadonlyMap<string, BehaviorExportSchema> = new Map([
@@ -270,6 +346,54 @@ export function sanitizeBehavior(
   return { schema: schema.id, values, redactions };
 }
 
+/**
+ * Split a sanitized `BehaviorBlock` into its two LABELLED data products (build
+ * 5/5): the persona profile and the A/B outcome. Returns `null` when the schema
+ * declares no `dataProducts` (a task type without a pre-trial persona — only the
+ * flat `behavior` block applies).
+ *
+ * It reads ONLY the already-sanitized `behavior.values` (so the privacy guarantees
+ * are inherited — nothing new leaves the raw payload), partitions the persona
+ * fields into `personaProfile`, and assembles the `abOutcome` from the FROZEN
+ * primary-outcome + arm fields, carrying the template `metric` VERBATIM. A value
+ * sanitized away (absent/invalid) reads as null in the outcome / is simply absent
+ * from the persona values — never fabricated. The `session_persistence` metric is
+ * NEVER folded into `retention`: `metric` is copied through unchanged.
+ */
+export function splitDataProducts(
+  behavior: BehaviorBlock,
+  schema: BehaviorExportSchema,
+): { personaProfile: PersonaProfileBlock; abOutcome: AbOutcomeBlock } | null {
+  const map = schema.dataProducts;
+  if (!map) return null;
+
+  const personaValues: Record<string, BehaviorValue> = {};
+  for (const name of map.personaProfile) {
+    const v = behavior.values[name];
+    if (v !== undefined) personaValues[name] = v;
+  }
+
+  const armRaw = behavior.values[map.abOutcome.armField];
+  const outcomeRaw = behavior.values[map.abOutcome.primaryOutcome];
+
+  return {
+    personaProfile: {
+      kind: "persona_profile",
+      schema: schema.id,
+      values: personaValues,
+    },
+    abOutcome: {
+      kind: "ab_outcome",
+      schema: schema.id,
+      // VERBATIM — never session_persistence→retention.
+      metric: map.abOutcome.metric,
+      primaryOutcome: map.abOutcome.primaryOutcome,
+      arm: typeof armRaw === "string" ? armRaw : null,
+      outcome: outcomeRaw === undefined ? null : outcomeRaw,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The envelope build
 // ---------------------------------------------------------------------------
@@ -304,6 +428,14 @@ export interface EnvelopeRow {
     completedAt: string;
   };
   behavior: BehaviorBlock;
+  /** The PERSONA PROFILE data product (build 5/5) — present only for task types
+   * whose schema declares a `dataProducts` split (e.g. Guess the Price). Absent
+   * for tasks with no pre-trial persona (Split the Loot). */
+  personaProfile?: PersonaProfileBlock;
+  /** The A/B OUTCOME data product (build 5/5) — present alongside `personaProfile`.
+   * Carries the assigned arm + the frozen primary outcome under the template metric
+   * (verbatim). Absent when the schema declares no split. */
+  abOutcome?: AbOutcomeBlock;
 }
 
 export interface SenuExportEnvelope {
@@ -341,7 +473,12 @@ export function buildSenuExportEnvelope(
   options: BuildEnvelopeOptions,
 ): SenuExportEnvelope {
   // 1. Sanitize behavior up front, keyed by the same attemptRef the panel emits.
-  const behaviorByRef = new Map<string, BehaviorBlock>();
+  //    Keep the resolved schema alongside so the dual-data-product split (build
+  //    5/5) reads the SAME sanitized values — no second pass over rawPayload.
+  const behaviorByRef = new Map<
+    string,
+    { behavior: BehaviorBlock; schema: BehaviorExportSchema }
+  >();
   for (const row of rows) {
     const schema = getBehaviorSchema(row.behaviorSchemaId, options.registry);
     if (!schema) {
@@ -350,7 +487,10 @@ export function buildSenuExportEnvelope(
       );
     }
     const ref = deriveAttemptRef(row.attemptId, options.exportSalt);
-    behaviorByRef.set(ref, sanitizeBehavior(row.rawPayload, schema));
+    behaviorByRef.set(ref, {
+      behavior: sanitizeBehavior(row.rawPayload, schema),
+      schema,
+    });
   }
 
   // 2. Reuse the panel export verbatim (k-anonymity applied here, not re-coded).
@@ -358,14 +498,19 @@ export function buildSenuExportEnvelope(
 
   // 3. Assemble envelope rows from the SURVIVING panel rows only.
   const envRows: EnvelopeRow[] = panel.rows.map((p) => {
-    const behavior = behaviorByRef.get(p.attemptRef);
-    if (!behavior) {
+    const entry = behaviorByRef.get(p.attemptRef);
+    if (!entry) {
       // Invariant: every emitted row was sanitized in step 1 (attemptRef is a
       // per-completion unique key). A miss means a programming error upstream.
       throw new Error(
         "buildSenuExportEnvelope: surviving panel row has no behavior — attemptRef invariant broken",
       );
     }
+    const { behavior, schema } = entry;
+    // DUAL DATA PRODUCTS (build 5/5): when the schema declares a split, attach the
+    // two LABELLED blocks projected from the SAME sanitized values (no new payload
+    // read). Tasks with no pre-trial persona (Split the Loot) emit neither.
+    const split = splitDataProducts(behavior, schema);
     return {
       subject: { token: p.token, attemptRef: p.attemptRef },
       study: { studyId: p.studyId, arm: p.arm },
@@ -383,6 +528,9 @@ export function buildSenuExportEnvelope(
         completedAt: p.completedAt,
       },
       behavior,
+      ...(split
+        ? { personaProfile: split.personaProfile, abOutcome: split.abOutcome }
+        : {}),
     };
   });
 

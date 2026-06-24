@@ -59,7 +59,7 @@ async function seedLiveAttempt(opts?: {
   // clears the study's minTimeS floor (the page does this on load). The submit
   // measures duration from this server clock — never from client JSON.
   if (!opts?.skipStart) {
-    recordGuessThePriceStart(token, Date.now() - 120_000);
+    await recordGuessThePriceStart(token, Date.now() - 120_000);
   }
   return { participantId, token };
 }
@@ -294,9 +294,11 @@ describe("guess-the-price submit route — server-side completion", () => {
     expect(url).toContain("participant_id=tok_x");
   });
 
-  it("reports runtime_unavailable when a DB is attached (DB launch is PR 5/5)", async () => {
-    // PR 3/5 wires the in-memory fixture only; with a DATABASE_URL set the runtime
-    // honestly reports unavailable rather than running a subtly-broken DB path.
+  it("with a DB attached, a non-UUID / unknown study 404s as unknown_study (PR5 DB launch)", async () => {
+    // PR 5/5 discharges the PR3 `runtime_unavailable` deferral: the runtime now has
+    // a real DB-backed path. A study id that isn't a launched UUID study (here the
+    // fixture slug — not a UUID) resolves to no spec → 404 unknown_study, NOT a 503
+    // and NOT a DB cast error (the repo guards a non-UUID id before querying).
     process.env.DATABASE_URL = "postgres://localhost:5432/senu";
     const { submitGuessThePrice } = await import("../lib/stores");
     const res = await submitGuessThePrice(
@@ -309,8 +311,8 @@ describe("guess-the-price submit route — server-side completion", () => {
       "participant_x",
       STUDY_ID,
     );
-    expect(res.status).toBe(503);
-    expect((res.body as { reason: string }).reason).toBe("runtime_unavailable");
+    expect(res.status).toBe(404);
+    expect((res.body as { reason: string }).reason).toBe("unknown_study");
   });
 
   it("persona allow-lists are the export-schema covariate values", () => {

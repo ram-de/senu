@@ -5,8 +5,10 @@ import {
   createDb,
   createOperatorRepo,
   createPanelExportRepo,
+  createStudySpecRepo,
   type OperatorRepo,
   type PanelExportRepo,
+  type StudySpecRepo,
 } from "@senu/db";
 
 /**
@@ -33,6 +35,11 @@ export function operatorRepo(): OperatorRepo {
 
 export function panelExportRepo(): PanelExportRepo {
   return createPanelExportRepo(db());
+}
+
+/** Study Studio (epic #87, build 5/5): the launch-persistence repo (study_specs). */
+export function studySpecRepo(): StudySpecRepo {
+  return createStudySpecRepo(db());
 }
 
 /** Issue #42: the operator admission store (settings + waitlist + promotion). */

@@ -3,25 +3,28 @@ import { handleStudioLaunch } from "./handler.js";
 import { DEFAULT_STUDIO_FORM } from "../../../../lib/studioSpec.js";
 
 /**
- * Study Studio LAUNCH handler (epic #87, build 4/5). The handler RE-RUNS the
+ * Study Studio LAUNCH handler (epic #87, build 5/5). The handler RE-RUNS the
  * real pre-flight gate server-side and refuses a blocked spec — it NEVER trusts a
  * client verdict (the body carries no verdict; the server recomputes). On a
- * passing gate it acknowledges honestly without faking a DB write (persistence is
- * PR 5/5).
+ * passing gate it returns the SERVER-BUILT, server-validated `StudySpec` for the
+ * route to persist (the route — not this pure handler — does the DB write).
  */
 
 describe("handleStudioLaunch — server-side gate", () => {
-  it("ACCEPTS a fully-valid form but does NOT fake a write (launched:false, PR5)", () => {
+  it("ACCEPTS a fully-valid form and returns the SERVER-BUILT spec for the route", () => {
     const res = handleStudioLaunch(DEFAULT_STUDIO_FORM);
     expect(res.status).toBe(200);
     if (res.status !== 200) throw new Error("unreachable");
-    expect(res.body.ok).toBe(true);
-    // Persistence is PR 5/5 — the passing gate is acknowledged, nothing written.
-    expect(res.body.launched).toBe(false);
-    expect(res.body.reason).toBe("persistence_pending_pr5");
+    expect(res.pass).toBe(true);
+    if (!res.pass) throw new Error("unreachable");
+    // The handler hands the route the validated spec to persist — never the client's
+    // object, and never a faked write (the route owns the DB).
+    expect(res.spec.templateId).toBe(DEFAULT_STUDIO_FORM.templateId);
+    expect(res.spec.primaryOutcome).toBe("bought");
+    expect(res.spec.arms.map((a) => a.name)).toEqual(["calm", "urgent"]);
     // It returns the SAME checklist the validator computed.
-    expect(res.body.checks.length).toBeGreaterThan(0);
-    expect(res.body.checks.every((c) => c.status === "pass")).toBe(true);
+    expect(res.checks.length).toBeGreaterThan(0);
+    expect(res.checks.every((c) => c.status === "pass")).toBe(true);
   });
 
   it("REFUSES an underpowered form server-side (422 blocked), never launches", () => {

@@ -85,11 +85,12 @@ export function StudioBuilder() {
         body: JSON.stringify(form),
       });
       const json = await res.json().catch(() => ({}));
-      if (res.ok && json?.ok) {
-        // Honest acknowledgement — persistence is PR 5/5, nothing is written yet.
+      if (res.ok && json?.ok && json?.launched) {
+        // PR 5/5: the server re-verified the gate and PERSISTED the spec — a real
+        // study + study_specs row are written and live.
         setLaunchNote({
           kind: "ok",
-          text: "Pre-flight passed (server-verified). Spec persistence + live launch land in PR 5/5 (study_specs) — nothing was written yet.",
+          text: `Launched (server-verified). Study ${json.studyId} · spec ${json.specId} (v${json.version}) is live — the first-party runtime renders from it.`,
         });
       } else if (res.status === 422) {
         setLaunchNote({

@@ -10,6 +10,7 @@ import {
   payouts,
   qualityObservations,
   studies,
+  studySpecs,
   studyTargetingSpecs,
 } from "../schema.js";
 import type {
@@ -665,12 +666,24 @@ export function createOperatorRepo(db: SenuDatabase): OperatorRepo {
         // completion-derived quality observations), but it MAY still hold:
         //   - live-issued / expired `attempts` (a slot was reserved, never finished),
         //   - queued `notifications` (the build-#8 "new study" alert outbox),
-        //   - a `study_targeting_specs` row, and
+        //   - a `study_targeting_specs` row,
+        //   - a `study_specs` row + a `studies.current_spec_id` pointer (a Study
+        //     Studio launch, build 5/5), and
         //   - onboarding-seed `quality_observations` whose study_id happens to be
         //     set (defensive; seeds normally carry a null study_id).
         // All of those FK-reference studies.id, so clear them in dependency order
         // BEFORE the study delete. None of these carry money: a 0-completion study
         // posted no cost/payout txns, so nothing in the ledger references it.
+        //
+        // Study Studio (build 5/5): break the CIRCULAR FK first. `studies.current_spec_id`
+        // → study_specs and `study_specs.study_id` → studies. NULL the pointer, then
+        // delete the spec rows; only then can the `studies` row delete (else the
+        // study_specs→studies FK blocks it with a 500 for a launched study).
+        await tx
+          .update(studies)
+          .set({ currentSpecId: null })
+          .where(eq(studies.id, studyId));
+        await tx.delete(studySpecs).where(eq(studySpecs.studyId, studyId));
         await tx
           .delete(notifications)
           .where(eq(notifications.studyId, studyId));

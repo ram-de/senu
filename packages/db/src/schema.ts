@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ---------------------------------------------------------------------------
@@ -261,6 +262,21 @@ export const studies = pgTable("studies", {
   // task type, so one schema id governs all its completions — the export NEVER
   // takes a caller-supplied schema (that would silently mislabel the payload).
   behaviorSchemaId: text("behavior_schema_id"),
+  // Study Studio (epic #87, build 5/5): the `GameTemplate` id this study was
+  // launched from (e.g. "guess_the_price.v1"). NULLABLE: null for studies created
+  // outside the studio (the seeded Split-the-Loot demo, hand-created studies). It
+  // is the redundant-but-cheap denormalization of `current_spec_id`'s template;
+  // the authoritative spec is the `study_specs` row `current_spec_id` points at.
+  studyTemplateId: text("study_template_id"),
+  // The CURRENT (live) authored spec for this study — a pointer into `study_specs`
+  // (the spec versions table). NULLABLE: null = no spec bound (the legacy / non-
+  // studio path). The DB-backed runtime resolves a study's spec by following this
+  // pointer; a new launch INSERTs a `study_specs` row and re-points this column, so
+  // the live spec is always the one row this references. FK is added in migration
+  // 0015 (a deferred forward reference — `study_specs.study_id` points back here).
+  currentSpecId: uuid("current_spec_id").references(
+    (): AnyPgColumn => studySpecs.id,
+  ),
   // For experiments: the declared arm field name in the completion payload and
   // the allowed set Senu validates against (DESIGN §7.3 / §8.1). Null for
   // data_collection studies.
@@ -305,6 +321,15 @@ export const attempts = pgTable(
       .defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    // Study Studio (epic #87, build 5/5): the SERVER-recorded play-START of a
+    // first-party game runtime (Guess the Price), set when the game page is served.
+    // The submit derives the anti-fast-play duration from this server clock — never
+    // a client-supplied value (codex P1). NULLABLE: null until the game page records
+    // it (and always null for external-iframe tasks, which carry their own duration
+    // in the signed completion). This column REPLACES the process-local `globalThis`
+    // play-start map (build #90 deferral): a column is multi-instance / restart safe,
+    // where the in-process map randomly mis-measured duration across server instances.
+    playStartedAt: timestamp("play_started_at", { withTimezone: true }),
   },
   (t) => [
     index("attempts_participant_study_idx").on(t.participantId, t.studyId),
@@ -743,6 +768,50 @@ export const studyTargetingSpecs = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Study Studio — authored experiment specs (epic #87, build 5/5)
+// ---------------------------------------------------------------------------
+
+/**
+ * `study_specs` — the persisted, validated `StudySpec` (studySpec.ts) a Study
+ * Studio launch authors for a study. One row per LAUNCHED VERSION of a study's
+ * design: the `config` jsonb is the exact `StudySpec` the server-side
+ * `preFlightCheck` accepted (never a client-supplied object — the launch handler
+ * re-validates before insert). `studies.current_spec_id` points at the live row;
+ * re-launching a study inserts a new (bumped-`version`) row and re-points it, so
+ * the version history is retained and the runtime always reads the current spec.
+ *
+ * The spec is the SOURCE OF TRUTH the first-party runtime renders from (arms,
+ * randomization, anchor params) and the export labels by — it does NOT replace
+ * the study row's payout/lifecycle columns (price, lock, budget); those stay on
+ * `studies`. The HMAC completion authority is untouched: a spec configures the
+ * game, never the payout.
+ */
+export const studySpecs = pgTable(
+  "study_specs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studyId: uuid("study_id")
+      .notNull()
+      .references(() => studies.id),
+    // The `GameTemplate` id this spec instantiates (e.g. "guess_the_price.v1").
+    templateId: text("template_id").notNull(),
+    // Monotonic per-study version; a re-launch inserts version+1 and re-points
+    // `studies.current_spec_id`. The first launched spec is version 1.
+    version: integer("version").notNull(),
+    // The validated `StudySpec` (studySpec.ts) verbatim — the only object the
+    // runtime/export read. Written ONLY after the server re-runs `preFlightCheck`.
+    config: jsonb("config").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // One spec per (study, version) — the launch's version bump conflict target.
+    uniqueIndex("study_specs_study_version_idx").on(t.studyId, t.version),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Inferred row types
 // ---------------------------------------------------------------------------
 
@@ -782,3 +851,5 @@ export type StudyTargetingSpecRow =
   typeof studyTargetingSpecs.$inferSelect;
 export type NewStudyTargetingSpecRow =
   typeof studyTargetingSpecs.$inferInsert;
+export type StudySpecRow = typeof studySpecs.$inferSelect;
+export type NewStudySpecRow = typeof studySpecs.$inferInsert;

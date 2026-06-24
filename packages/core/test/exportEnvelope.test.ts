@@ -4,6 +4,8 @@ import {
   buildSenuExportEnvelope,
   getBehaviorSchema,
   sanitizeBehavior,
+  splitDataProducts,
+  GUESS_THE_PRICE_V1,
   SENU_EXPORT_ENVELOPE_VERSION,
   SPLIT_THE_LOOT_V1,
   type BehaviorExportSchema,
@@ -257,5 +259,145 @@ describe("buildSenuExportEnvelope", () => {
     const env = buildSenuExportEnvelope(rows, { exportSalt: SALT, k: 1 });
     expect(env.meta.k).toBe(5);
     expect(env.rows).toHaveLength(5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DUAL DATA PRODUCTS (epic #87, build 5/5) — persona profile vs A/B outcome
+// ---------------------------------------------------------------------------
+
+/** A Guess-the-Price-shaped raw payload (persona block + arm + bought outcome). */
+function gtpPayload(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    persona: {
+      price_sensitivity: "high",
+      category_familiarity: "familiar",
+      bid_direction: "over",
+    },
+    arm: "urgent",
+    bought: true,
+    reason: "felt like a deal — Priya said buy it",
+    ...over,
+  };
+}
+
+function gtpCohort(n: number, over: Partial<RawEnvelopeRow> = {}): RawEnvelopeRow[] {
+  return Array.from({ length: n }, (_, i) =>
+    row({
+      participantId: `g${i}`,
+      behaviorSchemaId: GUESS_THE_PRICE_V1.id,
+      arm: "urgent",
+      rawPayload: gtpPayload(),
+      ...over,
+    }),
+  );
+}
+
+describe("splitDataProducts (dual data product split)", () => {
+  it("partitions persona profile vs A/B outcome, distinctly labelled", () => {
+    const behavior = sanitizeBehavior(gtpPayload(), GUESS_THE_PRICE_V1);
+    const split = splitDataProducts(behavior, GUESS_THE_PRICE_V1);
+    expect(split).not.toBeNull();
+    if (!split) throw new Error("unreachable");
+
+    // (a) PERSONA PROFILE — the pre-trial covariates, labelled distinctly.
+    expect(split.personaProfile.kind).toBe("persona_profile");
+    expect(split.personaProfile.values).toEqual({
+      priceSensitivity: "high",
+      categoryFamiliarity: "familiar",
+      bidDirection: "over",
+    });
+    // The persona block carries NEITHER the arm NOR the outcome.
+    expect(split.personaProfile.values).not.toHaveProperty("bought");
+    expect(split.personaProfile.values).not.toHaveProperty("arm");
+
+    // (b) A/B OUTCOME — the arm + the FROZEN primary outcome, distinctly labelled.
+    expect(split.abOutcome.kind).toBe("ab_outcome");
+    expect(split.abOutcome.primaryOutcome).toBe("bought");
+    expect(split.abOutcome.arm).toBe("urgent");
+    expect(split.abOutcome.outcome).toBe(true);
+    // …and it carries no persona covariate.
+    expect(split.abOutcome).not.toHaveProperty("priceSensitivity");
+  });
+
+  it("carries the template metric VERBATIM — never session_persistence→retention", () => {
+    // The GTP template metric is `conversion`; the rule under test is structural —
+    // the metric is copied through unchanged, so a session_persistence schema would
+    // export `session_persistence`, never the (different) `retention` outcome.
+    const split = splitDataProducts(
+      sanitizeBehavior(gtpPayload(), GUESS_THE_PRICE_V1),
+      GUESS_THE_PRICE_V1,
+    );
+    expect(split?.abOutcome.metric).toBe("conversion");
+    expect(split?.abOutcome.metric).not.toBe("retention");
+
+    // A synthetic session-persistence schema: its metric must survive the split
+    // VERBATIM (the bug this guards is folding it into `retention`).
+    const sessionSchema: BehaviorExportSchema = {
+      id: "session_game.v1",
+      fields: [
+        { name: "returned", source: "returned", type: "boolean" },
+        { name: "arm", source: "arm", type: "string", allow: ["calm", "urgent"] },
+      ],
+      dataProducts: {
+        personaProfile: [],
+        abOutcome: {
+          metric: "session_persistence",
+          primaryOutcome: "returned",
+          armField: "arm",
+        },
+      },
+    };
+    const s = splitDataProducts(
+      sanitizeBehavior({ returned: true, arm: "calm" }, sessionSchema),
+      sessionSchema,
+    );
+    expect(s?.abOutcome.metric).toBe("session_persistence");
+    expect(s?.abOutcome.metric).not.toBe("retention");
+  });
+
+  it("returns null for a schema with no dual-product split (Split the Loot)", () => {
+    const behavior = sanitizeBehavior(payload(), SPLIT_THE_LOOT_V1);
+    expect(splitDataProducts(behavior, SPLIT_THE_LOOT_V1)).toBeNull();
+  });
+
+  it("a dropped/absent outcome reads as null, never fabricated", () => {
+    // `bought` absent → sanitized away → the A/B outcome value is null.
+    const behavior = sanitizeBehavior(
+      gtpPayload({ bought: undefined }),
+      GUESS_THE_PRICE_V1,
+    );
+    const split = splitDataProducts(behavior, GUESS_THE_PRICE_V1);
+    expect(split?.abOutcome.outcome).toBeNull();
+  });
+});
+
+describe("buildSenuExportEnvelope — dual data products on each row", () => {
+  it("attaches labelled personaProfile + abOutcome blocks for a GTP study", () => {
+    const env = buildSenuExportEnvelope(gtpCohort(5), { exportSalt: SALT });
+    expect(env.rows).toHaveLength(5);
+    const r = env.rows[0]!;
+    // Both products present + distinctly labelled.
+    expect(r.personaProfile?.kind).toBe("persona_profile");
+    expect(r.abOutcome?.kind).toBe("ab_outcome");
+    expect(r.personaProfile?.values.priceSensitivity).toBe("high");
+    expect(r.abOutcome?.metric).toBe("conversion");
+    expect(r.abOutcome?.primaryOutcome).toBe("bought");
+    expect(r.abOutcome?.arm).toBe("urgent");
+    expect(r.abOutcome?.outcome).toBe(true);
+    // The flat behavior block still exists (back-compat).
+    expect(r.behavior.schema).toBe("guess_the_price.v1");
+    // Free text + raw payload keys never leak through either product.
+    const serialized = JSON.stringify(r);
+    expect(serialized).not.toContain("Priya");
+    expect(serialized).not.toContain("price_sensitivity"); // raw payload key
+  });
+
+  it("omits the dual blocks for a task with no split (Split the Loot)", () => {
+    const env = buildSenuExportEnvelope(cohort(5), { exportSalt: SALT });
+    expect(env.rows[0]!.personaProfile).toBeUndefined();
+    expect(env.rows[0]!.abOutcome).toBeUndefined();
+    // …but the flat behavior block is still present.
+    expect(env.rows[0]!.behavior.schema).toBe("split_the_loot.v1");
   });
 });
