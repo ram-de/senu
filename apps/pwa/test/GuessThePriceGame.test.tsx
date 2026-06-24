@@ -113,6 +113,63 @@ describe("GuessThePriceGame — persona-before-trial firewall + arm-free submit"
   });
 });
 
+describe("GuessThePriceGame — posts task_completed to the Senu runner only after a confirmed submit (#103)", () => {
+  it("posts {type:'task_completed'} to window.parent on a CONFIRMED submit (un-locks the runner CTA)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ ok: true, arm: "calm" })),
+    );
+    // The game is framed by the runner → window.parent !== window. Spy on the
+    // parent's postMessage.
+    const postSpy = vi.fn();
+    const parentStub = { postMessage: postSpy } as unknown as Window;
+    const parentSpy = vi
+      .spyOn(window, "parent", "get")
+      .mockReturnValue(parentStub);
+
+    renderGame(false);
+    await advanceToTrial();
+    fireEvent.click(screen.getByTestId("gtp-buy"));
+    await waitFor(() => expect(screen.getByTestId("gtp-done")).toBeTruthy());
+
+    // Posted EXACTLY the completion signal the runner listens for — and only after
+    // the server confirmed (the submit resolved ok). The runner still polls (§8.1).
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    const [msg] = postSpy.mock.calls[0] as [{ type?: string }, string];
+    expect(msg.type).toBe("task_completed");
+
+    parentSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("does NOT post task_completed when the submit FAILS (no premature un-lock)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({ ok: false, reason: "rejected" }),
+      })),
+    );
+    const postSpy = vi.fn();
+    const parentSpy = vi
+      .spyOn(window, "parent", "get")
+      .mockReturnValue({ postMessage: postSpy } as unknown as Window);
+
+    renderGame(false);
+    await advanceToTrial();
+    fireEvent.click(screen.getByTestId("gtp-buy"));
+    // The trial error surfaces; we never reach "done"...
+    await waitFor(() => expect(screen.getByTestId("gtp-error")).toBeTruthy());
+    expect(screen.queryByTestId("gtp-done")).toBeNull();
+    // ...and CRUCIALLY no completion signal was posted to the parent.
+    expect(postSpy).not.toHaveBeenCalled();
+
+    parentSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
 function jsonResponse(body: unknown): Response {
   return {
     ok: true,

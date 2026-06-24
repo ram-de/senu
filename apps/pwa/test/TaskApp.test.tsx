@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskApp } from "../components/TaskApp.js";
 import { TaskRunner } from "../components/TaskRunner.js";
@@ -613,6 +613,165 @@ describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     // Security: no opener handle back to Senu.
     expect(link.getAttribute("rel")).toContain("noopener");
+  });
+});
+
+describe("TaskRunner — finish CTA gating until the study signals completion (#103)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("locks the finish CTA (disabled, de-emphasised, helper hint) before any signal", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        readyAfterMs={20_000}
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+    // Disabled + de-emphasised (ghost, NOT primary) + a helper hint telling the
+    // participant the button isn't dead — it un-locks when the task is finishable.
+    expect(cta.disabled).toBe(true);
+    expect(cta.getAttribute("data-ready")).toBe("false");
+    expect(cta.className).toContain("btn-ghost");
+    expect(cta.className).not.toContain("btn-primary");
+    expect(screen.getByTestId("runner-finish-hint").textContent).toContain(
+      "Finish the task above to unlock",
+    );
+  });
+
+  it("a `task_completed` postMessage un-locks the CTA AND auto-advances (return signal preserved)", async () => {
+    const onFinished = vi.fn();
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        readyAfterMs={20_000}
+        onClose={() => {}}
+        onFinished={onFinished}
+      />,
+    );
+    expect((screen.getByTestId("runner-done-cta") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    // The embedded task posts completion → the listener fires.
+    fireEvent(window, new MessageEvent("message", { data: { type: "task_completed" } }));
+
+    // Auto-advance (the existing return signal) still fires...
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    // ...and the CTA is now the un-locked PRIMARY, no longer disabled/hinted.
+    const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+    expect(cta.disabled).toBe(false);
+    expect(cta.getAttribute("data-ready")).toBe("true");
+    expect(cta.className).toContain("btn-primary");
+    expect(screen.queryByTestId("runner-finish-hint")).toBeNull();
+  });
+
+  it("a non-completion postMessage does NOT un-lock the CTA (data-shape guard)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        readyAfterMs={20_000}
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    fireEvent(window, new MessageEvent("message", { data: { type: "noise" } }));
+    fireEvent(window, new MessageEvent("message", { data: "garbage" }));
+    expect((screen.getByTestId("runner-done-cta") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("the FALLBACK grace timer un-locks the CTA with NO signal (unknown host never soft-locks)", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TaskRunner
+          tr={tr}
+          title="Split the Loot"
+          reward="₹50.00"
+          launchUrl="https://decisionlab.click/x?participant_id=TOK"
+          readyAfterMs={20_000}
+          onClose={() => {}}
+          onFinished={() => {}}
+        />,
+      );
+      // Still locked before the floor elapses.
+      expect(
+        (screen.getByTestId("runner-done-cta") as HTMLButtonElement).disabled,
+      ).toBe(true);
+      // Cross the effort floor — the fallback flips it ready WITHOUT any postMessage.
+      act(() => {
+        vi.advanceTimersByTime(20_000);
+      });
+      const cta = screen.getByTestId("runner-done-cta") as HTMLButtonElement;
+      expect(cta.disabled).toBe(false);
+      expect(cta.getAttribute("data-ready")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to a default grace window when no effort floor is provided (still no soft-lock)", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TaskRunner
+          tr={tr}
+          title="Split the Loot"
+          reward="₹50.00"
+          launchUrl="https://decisionlab.click/x?participant_id=TOK"
+          onClose={() => {}}
+          onFinished={() => {}}
+        />,
+      );
+      expect(
+        (screen.getByTestId("runner-done-cta") as HTMLButtonElement).disabled,
+      ).toBe(true);
+      // The DEFAULT_READY_FALLBACK_MS constant (~20s) still un-locks it.
+      act(() => {
+        vi.advanceTimersByTime(20_000);
+      });
+      expect(
+        (screen.getByTestId("runner-done-cta") as HTMLButtonElement).disabled,
+      ).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("un-locked, the finish CTA still only POLLS via onFinished — never a payout shortcut (§8.1)", () => {
+    const onFinished = vi.fn();
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹50.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        readyAfterMs={20_000}
+        onClose={() => {}}
+        onFinished={onFinished}
+      />,
+    );
+    // Un-lock via the completion signal, which also auto-advances once.
+    fireEvent(window, new MessageEvent("message", { data: { type: "task_completed" } }));
+    expect(onFinished).toHaveBeenCalledTimes(1);
+    // Tapping the now-enabled CTA invokes onFinished again — the SAME poll path,
+    // no separate completion/credit hook exists on the runner.
+    fireEvent.click(screen.getByTestId("runner-done-cta"));
+    expect(onFinished).toHaveBeenCalledTimes(2);
   });
 });
 

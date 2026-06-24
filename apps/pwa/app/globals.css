@@ -1213,6 +1213,16 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   line-height: 1.5;
   color: var(--senu-ink-muted);
 }
+/* Finish-CTA locked hint (#103) — quiet centered ink beneath the de-emphasised
+   finish button while it is still gated. Never a CTA, never payout-green. */
+.runner-finish-hint {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--senu-font-body);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--senu-ink-muted);
+}
 .runner-secured-foot {
   text-align: center;
   margin-top: 8px;
