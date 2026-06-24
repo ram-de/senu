@@ -64,6 +64,27 @@ const BATTERY_LAUNCH_DEFAULTS = {
   hmacSecretRef: "COUNTER_INTUITION_BATTERY_HMAC",
 } as const;
 
+/**
+ * Default payout/lifecycle knobs a Beat the Clock launch (epic #115) mints its study
+ * row with — mirrors the PWA's in-memory Beat-the-Clock fixture. The realized payout
+ * is computed server-side from the CLAIMED deals clamped to the spec's `payoutBounds`
+ * (the firewall, #113); `pricePaise`/`bonusPaise` are the study-row columns the
+ * `studies` table owns (the floor/headline), NOT the per-session realized amount. The
+ * top-level arm field is `arm` over the role-named control/treatment set. Beat the
+ * Clock resolves its OWN HMAC secret ref (the PWA Beat-the-Clock submit route signs
+ * under it), never the GTP/battery/Split-the-Loot secret.
+ */
+const BEAT_THE_CLOCK_LAUNCH_DEFAULTS = {
+  pricePaise: 2000n,
+  bonusPaise: 0n,
+  minTimeS: 30,
+  /** Env-var REF (not the secret) — MUST match the PWA Beat-the-Clock submit route's
+   * `BEAT_THE_CLOCK_HMAC` (the constant the BTC runtime signs under), so
+   * `/api/complete` resolves the same secret a DB-backed BTC completion is signed
+   * with. A literal (mirrors the other defaults); core does not export the ref name. */
+  hmacSecretRef: "BEAT_THE_CLOCK_HMAC",
+} as const;
+
 export async function POST(request: Request): Promise<Response> {
   const auth = await requireOperatorApi();
   if (!auth.ok) return auth.response;
@@ -116,11 +137,17 @@ export async function POST(request: Request): Promise<Response> {
     behaviorSchemaId: template.behaviorSchemaId,
     armField: "arm",
     targetCompletions: spec.power.n,
+    // QUALITY-AS-ELIGIBILITY (epic #115): the SERVER-CLEANED minimums (built by the
+    // handler from the gated form, never a client object). Threaded into the launch
+    // so the targeting spec is written ATOMICALLY with the study + spec — a launch
+    // can never commit a live study without its eligibility gate. Empty ⇒ open to all.
+    eligibilityMinimums: result.eligibilityMinimums,
   };
 
+  const repo = studySpecRepo();
   const launched =
     result.paradigm === "battery"
-      ? await studySpecRepo().launchBatterySpec(
+      ? await repo.launchBatterySpec(
           {
             ...launchInputCommon,
             pricePaise: BATTERY_LAUNCH_DEFAULTS.pricePaise,
@@ -133,17 +160,39 @@ export async function POST(request: Request): Promise<Response> {
           },
           result.spec,
         )
-      : await studySpecRepo().launchStudySpec(
-          {
-            ...launchInputCommon,
-            pricePaise: GTP_LAUNCH_DEFAULTS.pricePaise,
-            bonusPaise: GTP_LAUNCH_DEFAULTS.bonusPaise,
-            minTimeS: GTP_LAUNCH_DEFAULTS.minTimeS,
-            armValues: template.capabilities.arms.map((a) => a.name),
-            hmacSecretRef: GTP_LAUNCH_DEFAULTS.hmacSecretRef,
-          },
-          result.spec,
-        );
+      : result.paradigm === "beatTheClock"
+        ? await repo.launchBeatTheClockSpec(
+            {
+              ...launchInputCommon,
+              pricePaise: BEAT_THE_CLOCK_LAUNCH_DEFAULTS.pricePaise,
+              bonusPaise: BEAT_THE_CLOCK_LAUNCH_DEFAULTS.bonusPaise,
+              minTimeS: BEAT_THE_CLOCK_LAUNCH_DEFAULTS.minTimeS,
+              // The role-named control/treatment arm set; the realized payout is
+              // server-recomputed from claimed deals (never the arm — the firewall).
+              armValues: template.capabilities.arms.map((a) => a.name),
+              hmacSecretRef: BEAT_THE_CLOCK_LAUNCH_DEFAULTS.hmacSecretRef,
+            },
+            result.spec,
+          )
+        : await repo.launchStudySpec(
+            {
+              ...launchInputCommon,
+              pricePaise: GTP_LAUNCH_DEFAULTS.pricePaise,
+              bonusPaise: GTP_LAUNCH_DEFAULTS.bonusPaise,
+              minTimeS: GTP_LAUNCH_DEFAULTS.minTimeS,
+              armValues: template.capabilities.arms.map((a) => a.name),
+              hmacSecretRef: GTP_LAUNCH_DEFAULTS.hmacSecretRef,
+            },
+            result.spec,
+          );
+
+  // QUALITY-AS-ELIGIBILITY (epic #115): the study's targeting spec was written
+  // ATOMICALLY inside the launch transaction (via `eligibilityMinimums` on the launch
+  // input), so by here the study is live WITH its eligibility gate or nothing was
+  // committed — no window in which a live study exists without its gate. The §8 v0
+  // task-list filter (`listAvailableTasks`) AND the fail-closed `startTask` write gate
+  // (`isEligibleForStudy`) both read it. Quality determines eligibility, never a
+  // post-hoc rank, and never a payment authority.
 
   // Build #8: fan out opt-in WhatsApp "new study available" alerts — mirror the
   // `/api/operator/studies` create path so a Studio-launched study isn't silently

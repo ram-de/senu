@@ -2,13 +2,21 @@ import { and, eq, isNull } from "drizzle-orm";
 import {
   getGameTemplate,
   parseBatterySpec,
+  parseBeatTheClockSpec,
   parseStudySpec,
   type BatterySpecTemplate,
   type BatteryStudySpec,
+  type BeatTheClockSpec,
+  type BeatTheClockSpecTemplate,
   type StudySpec,
 } from "@senu/core";
 import type { SenuDatabase } from "../client.js";
-import { attempts, studies, studySpecs } from "../schema.js";
+import {
+  attempts,
+  studies,
+  studySpecs,
+  studyTargetingSpecs,
+} from "../schema.js";
 
 /**
  * Study Studio — the persistence seam for authored `StudySpec`s (epic #87,
@@ -54,6 +62,17 @@ export interface LaunchStudyInput {
   armValues: string[];
   targetCompletions: number | null;
   hmacSecretRef: string;
+  /**
+   * Quality-as-eligibility minimums (epic #115): a per-dimension threshold map. When
+   * NON-EMPTY, the launch transaction ALSO inserts a `study_targeting_specs` row
+   * (version 1) for the freshly-minted study, ATOMICALLY with the study + spec — so a
+   * launch can never commit a live study without its eligibility gate (the §8 v0
+   * task-list filter + the fail-closed `startTask` write gate read it). Empty/omitted
+   * ⇒ no targeting spec written (the study is open to all). The map is persisted
+   * verbatim as the `minimums` jsonb; the caller MUST have cleaned it (only real
+   * dimensions, θ∈[0,1]) — this layer persists, it does not re-validate the shape.
+   */
+  eligibilityMinimums?: Record<string, number>;
 }
 
 /** A study's CURRENT authored spec (config + provenance), resolved for the runtime. */
@@ -74,6 +93,17 @@ export interface CurrentBatterySpec {
   version: number;
   /** The validated `BatteryStudySpec` the battery runtime renders from. */
   spec: BatteryStudySpec;
+}
+
+/** A study's CURRENT authored BEAT THE CLOCK spec (epic #115), resolved for the
+ * Beat-the-Clock runtime. SEPARATE from the others because a Beat-the-Clock config
+ * validates through `parseBeatTheClockSpec` (its own shape). */
+export interface CurrentBeatTheClockSpec {
+  specId: string;
+  templateId: string;
+  version: number;
+  /** The validated `BeatTheClockSpec` the Beat-the-Clock runtime renders from. */
+  spec: BeatTheClockSpec;
 }
 
 export interface StudySpecRepo {
@@ -107,6 +137,23 @@ export interface StudySpecRepo {
   ): Promise<LaunchStudySpecResult>;
 
   /**
+   * Launch a BEAT THE CLOCK study (epic #115) from a SERVER-VALIDATED
+   * `BeatTheClockSpec`: mint the study row, insert its first `study_specs` row
+   * (version 1) under the Beat-the-Clock template id, and point
+   * `studies.current_spec_id` at it — all in ONE transaction, exactly like
+   * `launchStudySpec`. The persisted `config` is the Beat-the-Clock shape, so the
+   * study resolves on read via `getCurrentBeatTheClockSpec` (whose
+   * `parseBeatTheClockSpec` re-validates it against the template trust root) and
+   * renders through the Beat-the-Clock runtime. The caller MUST have re-run
+   * `preFlightCheckBeatTheClock` server-side (never trust the client); this layer
+   * persists, it does not re-gate. It NEVER touches the payout authority.
+   */
+  launchBeatTheClockSpec(
+    study: LaunchStudyInput,
+    spec: BeatTheClockSpec,
+  ): Promise<LaunchStudySpecResult>;
+
+  /**
    * Resolve a study's CURRENT spec by following `studies.current_spec_id`. Returns
    * null when the study is unknown or has no spec bound (the legacy/non-studio
    * path). The persisted `config` is re-validated through `parseStudySpec` on read
@@ -124,6 +171,19 @@ export interface StudySpecRepo {
    * re-validated through `parseBatterySpec` on read (defense in depth).
    */
   getCurrentBatterySpec(studyId: string): Promise<CurrentBatterySpec | null>;
+
+  /**
+   * Resolve a study's CURRENT spec as a BEAT THE CLOCK spec (epic #115), following
+   * the same `studies.current_spec_id` pointer. Returns null when the study is
+   * unknown, has no bound spec, OR its template is not the Beat-the-Clock template
+   * (so a non-BTC study never resolves here). The stored config is re-validated
+   * through `parseBeatTheClockSpec` AGAINST THE TEMPLATE on read (defense in depth —
+   * the lever dealId / opportunity-cost / payout-window checks must still hold, so a
+   * drifted row is rejected loudly rather than rendered).
+   */
+  getCurrentBeatTheClockSpec(
+    studyId: string,
+  ): Promise<CurrentBeatTheClockSpec | null>;
 
   /**
    * Record the SERVER-side play-start for an attempt (by its one-time token),
@@ -178,6 +238,25 @@ function batterySpecTemplate(): BatterySpecTemplate | undefined {
   };
 }
 
+/** The canonical Beat-the-Clock template id (epic #115). A row carrying it is a
+ * Beat-the-Clock row, so the single-outcome `getCurrentStudySpec` must SKIP it. */
+const BEAT_THE_CLOCK_TEMPLATE_ID = "beat_the_clock.v1";
+
+/** The Beat-the-Clock template's envelope, for re-validating a persisted BTC spec on
+ * read: the lever dealId references, the opportunity-cost invariant, and the
+ * payout-window / schema-id checks must hold, not just structural well-formedness —
+ * the runtime/payout read the template pool, so a drifted DB row must be rejected. */
+function beatTheClockSpecTemplate(): BeatTheClockSpecTemplate | undefined {
+  const t = getGameTemplate(BEAT_THE_CLOCK_TEMPLATE_ID);
+  if (!t) return undefined;
+  return {
+    id: t.id,
+    behaviorSchemaId: t.behaviorSchemaId,
+    personaSchemaId: t.personaSchemaId,
+    capabilities: t.capabilities,
+  };
+}
+
 export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
   /**
    * The shared launch transaction for BOTH the single-outcome and battery paths:
@@ -191,7 +270,7 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
   async function launch(
     study: LaunchStudyInput,
     templateId: string,
-    config: StudySpec | BatteryStudySpec,
+    config: StudySpec | BatteryStudySpec | BeatTheClockSpec,
   ): Promise<LaunchStudySpecResult> {
     return db.transaction(async (tx) => {
       const [studyRow] = await tx
@@ -241,6 +320,22 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
         })
         .where(eq(studies.id, studyId));
 
+      // QUALITY-AS-ELIGIBILITY (epic #115): when the launch carries eligibility
+      // minimums, insert the study's targeting spec (version 1) IN THE SAME
+      // TRANSACTION as the study + spec. Atomicity matters: if this insert failed
+      // outside the transaction, the study would already be LIVE and `listAvailableTasks`
+      // / `isEligibleForStudy` treat "no spec" as open-to-all — a silently ungated
+      // launch. Committing it together makes a launch all-or-nothing: either the study
+      // is live WITH its gate, or nothing is written. Empty ⇒ no gate (skip the insert).
+      const minimums = study.eligibilityMinimums;
+      if (minimums && Object.keys(minimums).length > 0) {
+        await tx.insert(studyTargetingSpecs).values({
+          studyId,
+          specVersion: 1,
+          minimums,
+        });
+      }
+
       return { studyId, specId: specRow.id, version };
     });
   }
@@ -251,6 +346,10 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
     },
 
     async launchBatterySpec(study, spec) {
+      return launch(study, spec.templateId, spec);
+    },
+
+    async launchBeatTheClockSpec(study, spec) {
       return launch(study, spec.templateId, spec);
     },
 
@@ -285,6 +384,10 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
       // as a single-outcome study; the battery template resolves via
       // `getCurrentBatterySpec` instead (codex P2).
       if (BATTERY_TEMPLATE_IDS.has(specRow.templateId)) return null;
+      // A Beat-the-Clock study must NOT resolve here either — its config is the BTC
+      // shape, which `parseStudySpec` would throw on. It resolves via
+      // `getCurrentBeatTheClockSpec` (epic #115).
+      if (specRow.templateId === BEAT_THE_CLOCK_TEMPLATE_ID) return null;
 
       // Re-validate the stored config on read — a tampered/legacy row never
       // reaches the runtime half-valid (throws, like an off-schema input).
@@ -330,6 +433,46 @@ export function createStudySpecRepo(db: SenuDatabase): StudySpecRepo {
       // input. (The template should always resolve; if it somehow can't, fall back
       // to the structural check rather than silently skipping validation.)
       const spec = parseBatterySpec(specRow.config, batterySpecTemplate());
+      return {
+        specId: specRow.id,
+        templateId: specRow.templateId,
+        version: specRow.version,
+        spec,
+      };
+    },
+
+    async getCurrentBeatTheClockSpec(studyId) {
+      if (!UUID_RE.test(studyId)) return null;
+      const [studyRow] = await db
+        .select({ currentSpecId: studies.currentSpecId })
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      if (!studyRow || !studyRow.currentSpecId) return null;
+
+      const [specRow] = await db
+        .select({
+          id: studySpecs.id,
+          templateId: studySpecs.templateId,
+          version: studySpecs.version,
+          config: studySpecs.config,
+        })
+        .from(studySpecs)
+        .where(eq(studySpecs.id, studyRow.currentSpecId));
+      if (!specRow) return null;
+      // Only a Beat-the-Clock row resolves here — a single-outcome / battery config
+      // is not a BTC shape (and is routed to its own resolver).
+      if (specRow.templateId !== BEAT_THE_CLOCK_TEMPLATE_ID) return null;
+
+      // Re-validate on read AGAINST THE TEMPLATE: not just structural well-formedness
+      // but the lever dealId references, opportunity-cost invariant, and payout-window
+      // / schema-id checks — the runtime + payout read the template pool, so a drifted
+      // row must be rejected loudly rather than rendered/paid against. Throws like an
+      // off-schema input. (The template should always resolve; if it somehow can't,
+      // fall back to the structural check rather than silently skipping validation.)
+      const spec = parseBeatTheClockSpec(
+        specRow.config,
+        beatTheClockSpecTemplate(),
+      );
       return {
         specId: specRow.id,
         templateId: specRow.templateId,

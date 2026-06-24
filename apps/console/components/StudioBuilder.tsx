@@ -4,17 +4,21 @@ import { useMemo, useState } from "react";
 import {
   GUESS_THE_PRICE_TEMPLATE_V1,
   COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
+  BEAT_THE_CLOCK_TEMPLATE_V1,
 } from "@senu/core/studio";
 import {
   DEFAULT_STUDIO_FORM,
   buildSpecFromForm,
   isBatteryForm,
+  isBtcForm,
   runPreFlightForForm,
   recommendedSampleSize,
   type StudioForm,
 } from "../lib/studioSpec";
 import { StudioPreview } from "./StudioPreview";
 import { BatteryItemsPreview } from "./BatteryItemsPreview";
+import { BeatTheClockConfig, BeatTheClockPreview } from "./BeatTheClockConfig";
+import { QualityEligibility } from "./QualityEligibility";
 import { StudioPreFlightGate } from "./StudioPreFlightGate";
 
 /**
@@ -55,6 +59,15 @@ const PARADIGMS: {
     metric: COUNTER_INTUITION_BATTERY_TEMPLATE_V1.metric,
     active: true,
   },
+  {
+    // Beat the Clock (epic #111/#115): a single-session timed-deal A/B — selectable,
+    // switches the form into Beat-the-Clock mode (per-arm presentation levers, payout
+    // firewall, deal pool, power-gated pre-flight).
+    id: BEAT_THE_CLOCK_TEMPLATE_V1.id,
+    name: BEAT_THE_CLOCK_TEMPLATE_V1.name,
+    metric: BEAT_THE_CLOCK_TEMPLATE_V1.metric,
+    active: true,
+  },
   { id: "family_feud.v1", name: "Family Feud", metric: "conversion", active: false },
   {
     id: "deal_or_no_deal.v1",
@@ -72,6 +85,7 @@ export function StudioBuilder() {
   >(null);
 
   const battery = isBatteryForm(form);
+  const btc = isBtcForm(form);
 
   // Recompute the spec + the REAL gate on every form change. The gate is dispatched
   // by paradigm (`runPreFlightForForm` → battery `preFlightCheckBattery` or the
@@ -200,7 +214,15 @@ export function StudioBuilder() {
         }}
       >
         <div className="form-card" style={{ maxWidth: "none" }}>
-          {battery ? (
+          {btc ? (
+            // BEAT THE CLOCK: the manipulation is the treatment arm's PRESENTATION
+            // lever over the curated deal pool. The deals + payout window are the
+            // arm-invariant ground truth (the firewall); the author tunes the lever,
+            // payout bounds, and session — never a per-arm payout. Authored in the
+            // dedicated BeatTheClockConfig below; the shared randomization/power knobs
+            // still apply.
+            <BeatTheClockConfig form={form} set={set} setNum={setNum} />
+          ) : battery ? (
             // BATTERY MODE: the 6 items are CODE-OWNED (the template's trust root),
             // not authored here (configurator-not-generator). There is no per-arm
             // anchor / intro-copy to author; the manipulation IS each curated item's
@@ -247,7 +269,11 @@ export function StudioBuilder() {
           <div className="form-row">
             <div className="field">
               <label htmlFor="baselineShare">
-                {battery ? "Control share (per item)" : "Baseline (calm) share"}
+                {battery
+                  ? "Control share (per item)"
+                  : btc
+                    ? "Control share"
+                    : "Baseline (calm) share"}
               </label>
               <input
                 id="baselineShare"
@@ -262,7 +288,9 @@ export function StudioBuilder() {
               <div className="hint">
                 {battery
                   ? "treatment gets the remainder, per item (sums to 1)."
-                  : "urgent gets the remainder (sums to 1)."}
+                  : btc
+                    ? "treatment gets the remainder (sums to 1)."
+                    : "urgent gets the remainder (sums to 1)."}
               </div>
             </div>
             <div className="field">
@@ -386,7 +414,7 @@ export function StudioBuilder() {
             </button>
           </div>
 
-          {!battery && (
+          {!battery && !btc && (
             <>
               <div className="section-label">Participant copy</div>
               <div className="field">
@@ -428,13 +456,21 @@ export function StudioBuilder() {
           </div>
         </div>
 
-        {/* RIGHT COLUMN — live preview + the real pre-flight gate */}
+        {/* RIGHT COLUMN — live preview + quality eligibility + the real pre-flight gate */}
         <div style={{ display: "grid", gap: 16 }}>
           {battery ? (
             <BatteryItemsPreview form={form} />
+          ) : btc ? (
+            <BeatTheClockPreview form={form} />
           ) : (
             <StudioPreview form={form} spec={spec} />
           )}
+          {/* Quality-as-eligibility (epic #115) — every paradigm. The author sets a
+              per-dimension minimum on the respondent quality vector; the launch
+              persists it as the study's targeting spec, which gates WHO is eligible
+              to take the study (mean ≥ θ ∧ nEff ≥ 3 per required dim). Quality
+              determines eligibility, never a post-hoc rank. */}
+          <QualityEligibility form={form} set={set} />
           <StudioPreFlightGate
             result={preflight}
             onLaunch={launch}

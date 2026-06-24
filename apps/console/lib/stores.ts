@@ -1,10 +1,11 @@
 import "server-only";
-import type { AdminAdmissionStore } from "@senu/core";
+import type { AdminAdmissionStore, QualityStore } from "@senu/core";
 import {
   createAdminAdmissionStore,
   createDb,
   createOperatorRepo,
   createPanelExportRepo,
+  createQualityStore,
   createStudySpecRepo,
   type OperatorRepo,
   type PanelExportRepo,
@@ -45,6 +46,13 @@ export function studySpecRepo(): StudySpecRepo {
 /** Issue #42: the operator admission store (settings + waitlist + promotion). */
 export function adminAdmissionStore(): AdminAdmissionStore {
   return createAdminAdmissionStore(db());
+}
+
+/** Issue #115: the respondent-quality store. The studio launch persists a study's
+ * quality-as-eligibility minimums through `upsertTargetingSpec`; the §8 v0 task-list
+ * filter (in the PWA) reads them to gate who is eligible to take the study. */
+export function qualityStore(): QualityStore {
+  return createQualityStore(db());
 }
 
 export function hasDatabase(): boolean {
