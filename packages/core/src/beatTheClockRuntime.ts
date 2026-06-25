@@ -454,13 +454,27 @@ export function buildBeatTheClockPayload(input: {
    * come from the trusted server payout, never the client — derived alongside the audit
    * so the export reads a server truth, not the ceilinged client `converted`. */
   payout?: BeatTheClockPayoutResult & { sessionDurationS: number };
+  /** The SPEC's frozen `primaryOutcome` (provenance). The Experiment 2 continuous
+   * primary (`earnedPaise`) + its sign-companion (`earnedAboveBar`) are emitted ONLY
+   * when the spec's primary IS `earnedPaise` — so a row never carries an outcome field
+   * the spec didn't pre-register on. A LEGACY `converted`-primary spec (Experiment 1)
+   * therefore writes NO `earnedPaise`, and the export legacy fallback resolves it on
+   * its declared `converted` (codex P2 — the exported primary tracks the frozen spec,
+   * never the schema id alone). Absent ⇒ emit the continuous fields (the Experiment 2
+   * default + back-compat for callers/tests that don't thread the spec). */
+  primaryOutcome?: string;
 }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     persona: { ...input.persona },
     converted: input.converted,
     arm: input.arm,
   };
-  if (input.payout !== undefined) {
+  // Emit the continuous Experiment 2 primary ONLY for a spec that pre-registered on it
+  // (or when the caller doesn't thread a primary — the Exp-2 default). A `converted`-
+  // primary spec writes no `earnedPaise`, so the export reflects its frozen outcome.
+  const emitsContinuousPrimary =
+    input.primaryOutcome === undefined || input.primaryOutcome === "earnedPaise";
+  if (input.payout !== undefined && emitsContinuousPrimary) {
     // EXPERIMENT 2 PRIMARY (server-derived from the arm-invariant payout, NOT the
     // client `converted`): the continuous realized ₹ + the binary sign-companion.
     const earnedPaise = Number(input.payout.payoutPaise);

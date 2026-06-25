@@ -3,6 +3,7 @@ import {
   preFlightCheckBeatTheClock,
   requiredBeatTheClockSampleSize,
   requiredBeatTheClockMeanSampleSize,
+  beatTheClockEarnedPaiseSdForBounds,
 } from "../src/beatTheClockValidator.js";
 import {
   BTC_NEUTRAL_LEVER,
@@ -293,6 +294,46 @@ describe("requiredBeatTheClockMeanSampleSize — two-sample mean sizing", () => 
     expect(() =>
       requiredBeatTheClockMeanSampleSize(BEAT_THE_CLOCK_EXPERIMENT_2, 0),
     ).toThrow();
+  });
+});
+
+describe("beatTheClockEarnedPaiseSdForBounds — window-adjusted σ (codex P2)", () => {
+  const DEFAULT = { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE };
+
+  it("returns the registered σ verbatim at the DEFAULT window", () => {
+    expect(
+      beatTheClockEarnedPaiseSdForBounds(DEFAULT, BTC_EARNED_PAISE_SD_PAISE),
+    ).toBe(BTC_EARNED_PAISE_SD_PAISE);
+  });
+
+  it("SCALES σ UP for a WIDER window (more variance ⇒ a wider config needs more N)", () => {
+    // Double the clamp width (₹20–₹100 = 8000 vs the default 4000) ⇒ 2× σ.
+    const wide = beatTheClockEarnedPaiseSdForBounds(
+      { minPaise: 2000, maxPaise: 10000 },
+      BTC_EARNED_PAISE_SD_PAISE,
+    );
+    expect(wide).toBeCloseTo(BTC_EARNED_PAISE_SD_PAISE * 2, 5);
+    // And that raises requiredN above the default-window figure (conservative gate).
+    const wideN = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      wide,
+    ).requiredN;
+    const defN = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE,
+    ).requiredN;
+    expect(wideN).toBeGreaterThan(defN);
+  });
+
+  it("FLOORS at the registered σ for a NARROWER window (never understates N)", () => {
+    // A narrower clamp can only REDUCE variance, so the default σ is already an over-
+    // estimate — we keep it rather than shrink N below the measured baseline.
+    expect(
+      beatTheClockEarnedPaiseSdForBounds(
+        { minPaise: 3000, maxPaise: 4000 },
+        BTC_EARNED_PAISE_SD_PAISE,
+      ),
+    ).toBe(BTC_EARNED_PAISE_SD_PAISE);
   });
 });
 

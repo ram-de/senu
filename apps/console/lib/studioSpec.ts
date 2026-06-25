@@ -39,6 +39,7 @@ import {
   requiredSampleSize,
   requiredBatterySampleSize,
   requiredBeatTheClockMeanSampleSize,
+  beatTheClockEarnedPaiseSdForBounds,
   QUALITY_DIMENSIONS,
   type BatteryStudySpec,
   type BeatTheClockSpec,
@@ -519,10 +520,15 @@ export function recommendedSampleSize(form: StudioForm): {
       Number.isFinite(form.btcMeanMdePaise) &&
       form.btcMeanMdePaise > 0;
     if (!meanMdeValid) return { requiredN: null };
-    const { requiredN } = requiredBeatTheClockMeanSampleSize(
-      buildBeatTheClockSpecFromForm(form),
+    const btcSpec = buildBeatTheClockSpecFromForm(form);
+    // Window-adjusted σ (codex P2) — IDENTICAL to what the gate sizes on, so the
+    // displayed/auto-filled requiredN can't drift from what blocks the launch when the
+    // operator widens the payout window.
+    const sizingSd = beatTheClockEarnedPaiseSdForBounds(
+      btcSpec.payoutBounds,
       BTC_EARNED_PAISE_SD_PAISE,
     );
+    const { requiredN } = requiredBeatTheClockMeanSampleSize(btcSpec, sizingSd);
     return { requiredN };
   }
   if (isBatteryForm(form)) {

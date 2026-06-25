@@ -385,6 +385,51 @@ describe("beatTheClockRuntime — completion payload", () => {
     expect(payload.earnedAboveBar).toBe(false);
   });
 
+  it("Experiment 2: a LEGACY `converted`-primary spec writes NO `earnedPaise` (export tracks the frozen spec, codex P2)", () => {
+    // When the spec's frozen primary is the legacy `converted` (Experiment 1), the
+    // payload must NOT carry `earnedPaise`/`earnedAboveBar` — so the export resolves
+    // the outcome the spec actually declared (via the legacy fallback), never one it
+    // didn't pre-register on. A continuous (or unthreaded) primary still emits them.
+    const legacy = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      primaryOutcome: "converted",
+      payout: {
+        payoutPaise: 5500 as never,
+        rawClaimedPaise: 8000,
+        countedDealIds: ["data", "mega"],
+        droppedDealIds: [],
+        countedTimeCostS: 30,
+        flooredUp: false,
+        cappedDown: true,
+        sessionDurationS: 120,
+      },
+    });
+    expect(legacy).not.toHaveProperty("earnedPaise");
+    expect(legacy).not.toHaveProperty("earnedAboveBar");
+    expect(legacy.converted).toBe(true); // the legacy outcome is still present
+    // The continuous primary (explicit) DOES emit them.
+    const continuous = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      primaryOutcome: "earnedPaise",
+      payout: {
+        payoutPaise: 5500 as never,
+        rawClaimedPaise: 8000,
+        countedDealIds: ["data", "mega"],
+        droppedDealIds: [],
+        countedTimeCostS: 30,
+        flooredUp: false,
+        cappedDown: true,
+        sessionDurationS: 120,
+      },
+    });
+    expect(continuous.earnedPaise).toBe(5500);
+    expect(continuous.earnedAboveBar).toBe(true);
+  });
+
   it("#114 audit: dropped ids are reduced to a COUNT, never carried verbatim", () => {
     const payload = buildBeatTheClockPayload({
       arm: "treatment",

@@ -2651,6 +2651,10 @@ function buildBeatTheClockCompletion(
     arm: arm.name,
     persona: sub.persona,
     converted: sub.converted,
+    // The spec's FROZEN primary: the continuous `earnedPaise` is emitted only for a
+    // spec pre-registered on it; a legacy `converted`-primary spec writes no
+    // `earnedPaise`, so the export reflects the outcome that spec actually declared.
+    primaryOutcome: spec.primaryOutcome,
     // Carry only the COUNTED (real, claimable, de-duplicated) ids — the exact set the
     // payout derives from — so the signed payload + the export reflect the truth.
     claimedDealIds: payout.countedDealIds,

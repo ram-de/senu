@@ -25,7 +25,12 @@
  * mirroring the result-type discipline of the other validators.
  */
 
-import { safeParseBeatTheClockSpec, effectiveLever } from "./beatTheClock.js";
+import {
+  safeParseBeatTheClockSpec,
+  effectiveLever,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
+} from "./beatTheClock.js";
 import type {
   BeatTheClockSpec,
   BtcLever,
@@ -180,6 +185,37 @@ export function requiredBeatTheClockMeanSampleSize(
   return { requiredN };
 }
 
+/**
+ * The `earnedPaise` SD (paise) to size a study's power on, ADJUSTED for its payout
+ * window (codex P2). The registered `BTC_EARNED_PAISE_SD_PAISE` (≈1248) was MEASURED
+ * by the non-ceiling sim at the DEFAULT ₹20–₹60 window. `earnedPaise` is clamped to
+ * `[minPaise, maxPaise]`, so a WIDER window admits MORE variance — sizing a wider
+ * config on the default σ would UNDERSTATE required N and let an underpowered study
+ * pass launch. We scale the registered σ by the clamp-WIDTH ratio relative to the
+ * default, FLOORED at 1 so the value is CONSERVATIVE: a wider window raises σ (and N);
+ * a narrower window keeps the default σ (never understates — a narrower clamp can only
+ * REDUCE variance, so the default is already an over-, not under-, estimate). The
+ * width is the dominant clamp bound on the SD; this stays conservative rather than
+ * re-running the sim per config. Returns the registered σ verbatim at the default
+ * window (so the default config is unchanged).
+ */
+export function beatTheClockEarnedPaiseSdForBounds(
+  bounds: { minPaise: number; maxPaise: number },
+  registeredSdPaise: number,
+  defaultBounds: { minPaise: number; maxPaise: number } = {
+    minPaise: BTC_DEFAULT_MIN_PAISE,
+    maxPaise: BTC_DEFAULT_MAX_PAISE,
+  },
+): number {
+  const configWidth = bounds.maxPaise - bounds.minPaise;
+  const defaultWidth = defaultBounds.maxPaise - defaultBounds.minPaise;
+  // Degenerate / non-positive widths ⇒ fall back to the registered σ (the gate's
+  // schema parse rejects an inverted window before this matters).
+  if (!(configWidth > 0) || !(defaultWidth > 0)) return registeredSdPaise;
+  const ratio = Math.max(1, configWidth / defaultWidth);
+  return registeredSdPaise * ratio;
+}
+
 // ---------------------------------------------------------------------------
 // Manipulation contrast.
 // ---------------------------------------------------------------------------
@@ -313,9 +349,17 @@ export function preFlightCheckBeatTheClock(
           detail: `primary outcome "${CONTINUOUS_PRIMARY_OUTCOME}" is continuous — supply earnedPaiseSd (the realized-₹ SD from the sim) so the mean-difference power can be sized`,
         });
       } else {
+        // ADJUST σ for THIS study's payout window (codex P2): the supplied σ was
+        // measured at the DEFAULT ₹20–₹60 clamp; a wider window admits more variance,
+        // so size on the width-scaled (conservative, ≥ supplied) σ — never the bare
+        // default — so a wider/longer config can't pass underpowered.
+        const sizingSd = beatTheClockEarnedPaiseSdForBounds(
+          parsed.spec.payoutBounds,
+          earnedPaiseSd,
+        );
         const { requiredN } = requiredBeatTheClockMeanSampleSize(
           parsed.spec,
-          earnedPaiseSd,
+          sizingSd,
         );
         const availableN = Math.min(reachableN, plannedN);
         const powered = availableN >= requiredN;
@@ -323,7 +367,7 @@ export function preFlightCheckBeatTheClock(
           id: "power",
           label: "Statistical power",
           status: powered ? "pass" : "block",
-          detail: `mean test: need N≥${requiredN} @ MDE ${mde}paise, σ=${earnedPaiseSd}paise, reachable ${reachableN}, planned ${plannedN}`,
+          detail: `mean test: need N≥${requiredN} @ MDE ${mde}paise, σ=${Math.round(sizingSd)}paise (window-adjusted from ${earnedPaiseSd}), reachable ${reachableN}, planned ${plannedN}`,
         });
       }
     } else if (mde >= 1) {
