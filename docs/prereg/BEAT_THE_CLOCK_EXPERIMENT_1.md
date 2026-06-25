@@ -165,4 +165,4 @@ The attention / response-time / consistency checks are repurposed as an
 
 ## 12. Amendments
 
-_(none — locked at pre-registration)_
+- **2026-06-25:** superseded by Experiment 2 (see `BEAT_THE_CLOCK_EXPERIMENT_2.md`) — outcome ceilinged; not for live use.

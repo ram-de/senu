@@ -74,8 +74,14 @@ describe("beat_the_clock.v1 template", () => {
     expect(t?.name).toBe("Beat the Clock");
     expect(t?.metric).toBe("conversion");
     expect(t?.capabilities.maxArms).toBe(2);
-    // The TRIAL outcome is `converted`; persona items are covariates.
-    expect(t?.capabilities.measures).toEqual(["converted"]);
+    // The TRIAL outcomes (Experiment 2): the continuous primary `earnedPaise`, the
+    // binary sign-companion `earnedAboveBar`, and the legacy `converted`. Persona
+    // items are covariates, never measures.
+    expect(t?.capabilities.measures).toEqual([
+      "earnedPaise",
+      "earnedAboveBar",
+      "converted",
+    ]);
     expect(t?.capabilities.covariates).toContain("budgetPressure");
     expect(t?.capabilities.measures).not.toContain("budgetPressure");
     // The role-named arm binding (§11): control IS baseline, treatment IS manipulation.

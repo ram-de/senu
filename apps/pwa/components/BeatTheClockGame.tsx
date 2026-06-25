@@ -114,8 +114,12 @@ export function BeatTheClockGame({
     async (trace: BehaviorTrace) => {
       setSubmitting(true);
       setError(null);
-      // CONVERTED = the participant cleared the floor by genuinely engaging (claimed
-      // at least one deal). The binary primary outcome the completion path carries.
+      // LEGACY `converted` (claims.length > 0): NO LONGER the primary outcome
+      // (Experiment 2). It ceilinged at ~100%, so the PRIMARY is now the CONTINUOUS
+      // `earnedPaise` + the binary `earnedAboveBar`, both DERIVED SERVER-SIDE from the
+      // arm-invariant payout (the server re-computes ₹ from `claimedDealIds`; it does
+      // NOT trust this client boolean for the outcome). We still send `converted` for
+      // back-compat / the signed payload, but the scored outcome is server truth.
       const converted = trace.claims.length > 0;
       // CHOICE-LINKED PAYOUT (#113): report the REAL, claimable deal ids the
       // participant banked. A decoy is never claimable (so it can't appear here), but

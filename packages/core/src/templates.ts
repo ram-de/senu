@@ -596,13 +596,50 @@ export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
 ];
 
 /**
+ * The pre-registered BAR for the binary sign-companion outcome `earnedAboveBar`
+ * (Experiment 2). A completion is `earnedAboveBar` iff its realized clamped payout
+ * `payout.payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`. The bar is FIXED in code and
+ * pre-registered BEFORE data — it is NOT "≥1 claim" (that ceilings at ~100%).
+ *
+ * ₹30 (3000 paise) sits just below the population MEAN realized ₹ in the sim
+ * (≈ ₹33). The deterministic non-ceiling sim (`beatTheClockSim.test.ts`) plays a
+ * spread of synthetic players against the real `BEAT_THE_CLOCK_DEALS_V1` pool at
+ * 120s and shows the `earnedPaise` distribution splits ≈40–60% at THIS bar (NOT
+ * ~100% like the old "≥1 claim"), which is what makes the binary companion
+ * variance-bearing. The ₹20–₹60 mid-point (₹40) sits in the right tail of the
+ * left-skewed distribution and splits too low; ₹30 sits near the centre of mass.
+ * See `BEAT_THE_CLOCK_EXPERIMENT_2.md` §6 for the bar choice + the sim evidence.
+ */
+export const BTC_EARNED_ABOVE_BAR_PAISE = 3000;
+
+/**
+ * The registered population SD of `earnedPaise` in PAISE, MEASURED by the
+ * deterministic non-ceiling sim (`beatTheClockSim.test.ts`) over the real
+ * `BEAT_THE_CLOCK_DEALS_V1` pool at 120s: σ ≈ 1248 paise (₹12.48). This σ feeds the
+ * two-sample MEAN power calc (`requiredBeatTheClockMeanSampleSize`) that sizes the
+ * Experiment 2 gate on the CONTINUOUS primary. The sim test asserts the live figure
+ * stays at this value (so a pool retune can't silently invalidate the power calc).
+ * See `BEAT_THE_CLOCK_EXPERIMENT_2.md` §7.
+ */
+export const BTC_EARNED_PAISE_SD_PAISE = 1248;
+
+/**
  * `BEAT_THE_CLOCK_TEMPLATE_V1` (id `beat_the_clock.v1`) — the single-session
  * timed-deal game template (epic #111; sidira#484). The participant first answers a
  * sealed PERSONA block (collected BEFORE the session, so persona is measured
  * independent of the manipulation), then plays a 2-minute session (#130) over the
- * curated `BEAT_THE_CLOCK_DEALS_V1` pool. The PRIMARY OUTCOME is `converted` (binary): did
- * the participant clear the guaranteed floor by genuinely engaging? The metric is
- * `conversion`.
+ * curated `BEAT_THE_CLOCK_DEALS_V1` pool.
+ *
+ * THE PRIMARY OUTCOME IS THE CONTINUOUS `earnedPaise` (Experiment 2 fix). The
+ * original binary `converted` (`claims.length > 0`) was CEILINGED — clearing the
+ * ₹20 floor takes ~3 fast deals in ~30s of a 120s session, so ≈100% of genuine
+ * players "convert", leaving no variance for the lever to move (see
+ * `BEAT_THE_CLOCK_EXPERIMENT_2.md`). The realized clamped ₹ a player earns
+ * (`payout.payoutPaise`, server-derived, arm-invariant) carries real spread, so it
+ * is the primary outcome; `earnedAboveBar` (`payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`)
+ * is the directional sign-binary companion (a fixed pre-registered bar chosen so the
+ * population splits ~40–60%, NOT "≥1 claim"). The legacy `converted` stays a measure
+ * for back-compat but is no longer the primary. The metric is `conversion`.
  *
  * THE A/B LAYER ONLY CHANGES PRESENTATION (§8/§9): the arm re-sorts the feed,
  * badges/decoys a deal, reframes value, or restyles the timer — but the realized ₹
@@ -630,8 +667,13 @@ export const BEAT_THE_CLOCK_TEMPLATE_V1: GameTemplate = {
       { name: "control", role: "baseline" },
       { name: "treatment", role: "manipulation" },
     ],
-    // The TRIAL outcome — the only valid primary outcome (binary `converted`).
-    measures: ["converted"],
+    // The TRIAL outcomes a `primaryOutcome` may name (Experiment 2):
+    //   - `earnedPaise`     — the CONTINUOUS realized clamped ₹ (the new primary,
+    //                         variance-bearing; scored on the signed MEAN difference);
+    //   - `earnedAboveBar`  — the binary `payoutPaise >= BAR` sign companion;
+    //   - `converted`       — the LEGACY binary `claims.length > 0` (ceilinged; kept a
+    //                         measure for back-compat, never the Exp-2 primary).
+    measures: ["earnedPaise", "earnedAboveBar", "converted"],
     // Pre-session persona covariates (collected BEFORE the session) — exported for
     // stratification, never a primary outcome.
     covariates: ["budgetPressure", "shoppingStyle", "riskAppetite"],

@@ -33,7 +33,11 @@ describe("beatTheClockRuntime — default fixture spec", () => {
       parseBeatTheClockSpec(spec, BEAT_THE_CLOCK_TEMPLATE_V1),
     ).not.toThrow();
     expect(spec.arms.map((a) => a.name)).toEqual(["control", "treatment"]);
-    expect(spec.primaryOutcome).toBe("converted");
+    // Experiment 2: the CONTINUOUS `earnedPaise` is the primary (not the ceilinged
+    // `converted`); the treatment is the H2 loud timer.
+    expect(spec.primaryOutcome).toBe("earnedPaise");
+    const treatment = spec.arms.find((a) => a.role === "manipulation")!;
+    expect(treatment.lever.timerStyle).toBe("loud");
   });
 
   it("persona item ids match the template covariates", () => {
@@ -355,6 +359,30 @@ describe("beatTheClockRuntime — completion payload", () => {
       cappedDown: false,
       sessionDurationS: 300,
     });
+    // EXPERIMENT 2: the primary outcomes are DERIVED SERVER-SIDE from the payout — the
+    // continuous realized ₹ + the binary sign-companion (5500 ≥ ₹30 bar ⇒ true).
+    expect(payload.earnedPaise).toBe(5500);
+    expect(payload.earnedAboveBar).toBe(true);
+  });
+
+  it("Experiment 2: earnedAboveBar is FALSE below the bar (floor payout)", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "control",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      payout: {
+        payoutPaise: 2000 as never, // the ₹20 floor — below the ₹30 bar
+        rawClaimedPaise: 700,
+        countedDealIds: ["quick"],
+        droppedDealIds: [],
+        countedTimeCostS: 8,
+        flooredUp: true,
+        cappedDown: false,
+        sessionDurationS: 120,
+      },
+    });
+    expect(payload.earnedPaise).toBe(2000);
+    expect(payload.earnedAboveBar).toBe(false);
   });
 
   it("#114 audit: dropped ids are reduced to a COUNT, never carried verbatim", () => {
