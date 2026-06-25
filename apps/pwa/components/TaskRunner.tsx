@@ -46,6 +46,8 @@ export function TaskRunner({
   tr,
   title,
   reward,
+  variablePayout,
+  rewardMaxFormatted,
   launchUrl,
   readyAfterMs,
   onClose,
@@ -55,6 +57,18 @@ export function TaskRunner({
   tr: (k: StringKey) => string;
   title: string;
   reward: string;
+  /**
+   * #129 — variable-payout (Beat the Clock) study: the realized ₹ varies with play,
+   * so the wrapper must NOT show a single flat number. When true, the header chip's
+   * `reward` is the GUARANTEED FLOOR (still locked until finish) and the footer line
+   * communicates the upside ("guaranteed — earn up to ₹60 by playing well"). The
+   * in-game runtime (#113) already shows the honest running ₹ inside the iframe; the
+   * wrapper frames floor + cap so neither surface implies a ₹ the server won't pay.
+   * Absent/false ⇒ a flat study, rendered byte-identical to before.
+   */
+  variablePayout?: boolean | undefined;
+  /** Formatted hard cap for a variable-payout study (the "up to ₹Y"). */
+  rewardMaxFormatted?: string | undefined;
   launchUrl: string;
   /** The task's minimum-duration / effort floor in ms — the participant legitimately
    *  can't finish before it, so it is the natural fallback un-lock for the finish CTA
@@ -78,6 +92,19 @@ export function TaskRunner({
   // "completed" outranks "fallback" and never downgrades (see setters below).
   const [readyReason, setReadyReason] = useState<null | "completed" | "fallback">(null);
   const ready = readyReason !== null;
+
+  // #129 — only treat this as a variable-payout study when we actually have a cap
+  // to show; otherwise fall back to the flat copy (defensive, keeps flat studies
+  // byte-identical even if `variablePayout` were ever set without a cap).
+  const isRange = Boolean(variablePayout && rewardMaxFormatted);
+  // The footer reminder line: flat = "₹X when you finish"; range = the floor is
+  // guaranteed and grows toward the cap by playing well (no flat misleading number).
+  const rangeReminder = isRange
+    ? tr("runner_reward_range_reminder").replace(
+        "{max}",
+        rewardMaxFormatted as string,
+      )
+    : null;
 
   // Calm count-up timer (instant tick, no spring — §5 frequency-gated).
   useEffect(() => {
@@ -141,8 +168,11 @@ export function TaskRunner({
           // a11y: the visible child is the bare amount; the aria-label REPLACES
           // it, so it must carry the amount too — else SR users hear "locked
           // until you finish" without the ₹ figure (codex P2).
-          aria-label={`${reward} — ${tr("runner_reward_locked")}`}
+          aria-label={`${reward} — ${
+            isRange ? tr("runner_reward_locked_range") : tr("runner_reward_locked")
+          }`}
           data-testid="runner-reward-locked"
+          data-variable-payout={isRange ? "true" : undefined}
         >
           <span className="lock" aria-hidden>
             🔒
@@ -174,9 +204,21 @@ export function TaskRunner({
         <p className="runner-quality-note" data-testid="runner-quality-note">
           {tr("runner_quality_note")}
         </p>
-        <div className="runner-reminder">
+        {/* #129 — FLAT study: "₹X when you finish" (unchanged). VARIABLE-PAYOUT
+            (Beat the Clock): the chip stays the guaranteed floor, and this line
+            frames the upside ("₹20 guaranteed — earn up to ₹60 by playing well")
+            rather than a single flat number. The honest running ₹ toward the cap
+            is shown by the in-game runtime (#113) inside the iframe. */}
+        <div
+          className="runner-reminder"
+          // Test hook ONLY on the variable-payout path — a flat study's reminder DOM
+          // stays byte-identical to before (#129 guardrail).
+          data-testid={isRange ? "runner-reminder" : undefined}
+        >
           <span className="amt">{reward}</span>{" "}
-          <span className="lab">{tr("runner_reward_reminder")}</span>
+          <span className="lab">
+            {rangeReminder ?? tr("runner_reward_reminder")}
+          </span>
         </div>
         {/* Finish CTA — gated until the study signals completion (#103), styled by
             WHY it un-locked (#103 follow-up):

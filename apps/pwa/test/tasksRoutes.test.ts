@@ -248,6 +248,54 @@ describe("GET /api/tasks/list", () => {
     expect(body.tasks[1].full).toBe(true);
   });
 
+  it("serializes the variable-payout RANGE for a BTC study, and omits it (flat) otherwise (#129)", async () => {
+    session = PARTICIPANT;
+    fakeStore.listAvailableStudies.mockResolvedValue([
+      {
+        studyId: "btc_study",
+        title: "Beat the Clock",
+        pricePaise: 2000n,
+        bonusPaise: 0n,
+        rewardMinPaise: 2000n,
+        rewardMaxPaise: 6000n,
+        minTimeS: 300,
+        full: false,
+      },
+      {
+        studyId: "flat_study",
+        title: "Split the Loot",
+        pricePaise: 5000n,
+        bonusPaise: 2000n,
+        minTimeS: 60,
+        full: false,
+      },
+    ]);
+    const res = await listGet();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+
+    // BTC study: variablePayout + floor (= pricePaise) + cap, formatted.
+    const btc = body.tasks.find((t: { studyId: string }) => t.studyId === "btc_study");
+    expect(btc.variablePayout).toBe(true);
+    expect(btc.rewardMinPaise).toBe(2000);
+    expect(btc.rewardMaxPaise).toBe(6000);
+    expect(btc.rewardMinFormatted).toBe("₹20.00");
+    expect(btc.rewardMaxFormatted).toBe("₹60.00");
+    // The flat reward stays the floor (back-compat with the existing chip).
+    expect(btc.rewardFormatted).toBe("₹20.00");
+
+    // Flat study: NO range keys at all — the payload is byte-identical to before
+    // (#129 guardrail). The client renders the existing flat chip unchanged because
+    // `variablePayout` is absent (falsy).
+    const flat = body.tasks.find((t: { studyId: string }) => t.studyId === "flat_study");
+    expect(flat).not.toHaveProperty("variablePayout");
+    expect(flat).not.toHaveProperty("rewardMinPaise");
+    expect(flat).not.toHaveProperty("rewardMaxPaise");
+    expect(flat).not.toHaveProperty("rewardMinFormatted");
+    expect(flat).not.toHaveProperty("rewardMaxFormatted");
+    expect(flat.rewardFormatted).toBe("₹50.00");
+  });
+
   it("applies the §8 v0 targeting filter: a study the participant fails is dropped (#47)", async () => {
     session = PARTICIPANT;
     fakeStore.listAvailableStudies.mockResolvedValue([

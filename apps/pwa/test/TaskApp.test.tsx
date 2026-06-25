@@ -107,6 +107,80 @@ describe("TaskApp — task list render (DESIGN §6 step 5)", () => {
   });
 });
 
+describe("TaskApp — variable-payout RANGE for Beat the Clock (#129)", () => {
+  beforeEach(() => {
+    // A variable-payout study: floor ₹20 (= pricePaise), cap ₹60. The API marks it
+    // variablePayout and carries the formatted floor/cap.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/tasks/list")) {
+          return jsonResponse({
+            ok: true,
+            tasks: [
+              {
+                studyId: "btc_1",
+                title: "Beat the Clock",
+                pricePaise: 2000,
+                rewardFormatted: "₹20.00",
+                bonusPaise: 0,
+                bonusFormatted: null,
+                variablePayout: true,
+                rewardMinPaise: 2000,
+                rewardMaxPaise: 6000,
+                rewardMinFormatted: "₹20.00",
+                rewardMaxFormatted: "₹60.00",
+                minTimeS: 300,
+                approxMinutes: 5,
+              },
+            ],
+          });
+        }
+        return jsonResponse({
+          ok: true,
+          totalEarnedFormatted: "₹0.00",
+          totalConfirmedFormatted: "₹0.00",
+          entries: [],
+        });
+      }),
+    );
+  });
+
+  it("shows a ₹20–₹60 RANGE + 'guaranteed · up to' sub-label on the card (not a flat ₹20), in marigold ink — never payout-green (§9)", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+
+    // The RANGE chip replaces the flat reward chip for a variable-payout study.
+    expect(screen.queryByTestId("reward-chip")).toBeNull();
+    const range = screen.getByTestId("reward-range-chip");
+    expect(range.textContent).toContain("₹20.00");
+    expect(range.textContent).toContain("₹60.00");
+    expect(range.textContent).toContain("–");
+    // Marigold ink, never payout-green (§9 — nothing confirmed at the list stage).
+    expect(range.className).toContain("task-pay-amt");
+    expect(range.className).not.toContain("payout");
+
+    // Sub-label communicates the floor as guaranteed and the cap as the upside.
+    const sub = screen.getByTestId("reward-range-sub");
+    expect(sub.textContent!.toLowerCase()).toContain("guaranteed");
+    expect(sub.textContent).toContain("₹20.00");
+    expect(sub.textContent).toContain("₹60.00");
+  });
+
+  it("on the brief, labels the earn figure as a guaranteed RANGE with an 'up to ₹60' hint (upside salient before play)", async () => {
+    render(<TaskApp tr={tr} name="Karthik" />);
+    await waitFor(() => expect(screen.getByTestId("task-card")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("task-card"));
+
+    const amt = await screen.findByTestId("brief-earn-amt");
+    expect(amt.textContent).toContain("₹20.00");
+    expect(amt.textContent).toContain("₹60.00");
+    const hint = screen.getByTestId("brief-earn-hint");
+    expect(hint.textContent).toContain("₹60.00");
+    expect(hint.textContent!.toLowerCase()).toContain("up to");
+  });
+});
+
 describe("TaskApp — full study greying (build: study budget cap)", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -535,6 +609,54 @@ describe("TaskRunner — in-app overlay chrome (DESIGN §8.1)", () => {
     // Head: title, calm count-up timer, and close are all present.
     expect(screen.getByLabelText("elapsed")).toBeTruthy();
     expect(screen.getByLabelText("Close task")).toBeTruthy();
+  });
+
+  it("for a variable-payout (Beat the Clock) study: the chip shows the guaranteed floor + the footer frames the upside (up to ₹60), never a flat number (#129)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Beat the Clock"
+        reward="₹20.00"
+        variablePayout
+        rewardMaxFormatted="₹60.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    // Header chip: the GUARANTEED floor, marked as a variable-payout chip, locked.
+    const locked = screen.getByTestId("runner-reward-locked");
+    expect(locked.getAttribute("data-variable-payout")).toBe("true");
+    expect(locked.textContent).toContain("₹20");
+    // a11y label uses the guaranteed-reward range copy.
+    expect(locked.getAttribute("aria-label")!.toLowerCase()).toContain("guaranteed");
+    // Footer reminder frames the UPSIDE (up to ₹60), not a flat "₹20 when you finish".
+    const reminder = screen.getByTestId("runner-reminder");
+    expect(reminder.textContent).toContain("₹60.00");
+    expect(reminder.textContent!.toLowerCase()).toContain("up to");
+    // Still no payout-green mid-task (§9).
+    expect(locked.className).not.toContain("payout");
+  });
+
+  it("a FLAT study renders the runner reminder byte-identical (no range copy, #129)", () => {
+    render(
+      <TaskRunner
+        tr={tr}
+        title="Split the Loot"
+        reward="₹40.00"
+        launchUrl="https://decisionlab.click/x?participant_id=TOK"
+        onClose={() => {}}
+        onFinished={() => {}}
+      />,
+    );
+    // No variable-payout marker, and no variable-only test hook — the flat reminder
+    // DOM is byte-identical to before (#129 guardrail).
+    const locked = screen.getByTestId("runner-reward-locked");
+    expect(locked.getAttribute("data-variable-payout")).toBeNull();
+    expect(screen.queryByTestId("runner-reminder")).toBeNull();
+    // The flat reminder is the unchanged "₹40 when you finish".
+    expect(screen.getByText(/when you finish/)).toBeTruthy();
+    expect(document.body.textContent!.toLowerCase()).not.toContain("up to");
   });
 
   it("surfaces the reward as a LOCKED pill in the head — pending, never payout-green (§9)", () => {

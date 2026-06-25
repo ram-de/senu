@@ -390,6 +390,20 @@ export interface TaskCard {
    * pre-settlement amount it renders marigold, never payout-green (DESIGN §9).
    */
   bonusPaise: bigint;
+  /**
+   * Variable-payout RANGE bounds, in paise — present ONLY for a choice-linked-payout
+   * study (Beat the Clock, #129) whose realized ₹ varies with play. `rewardMinPaise`
+   * is the GUARANTEED FLOOR (= `pricePaise`), `rewardMaxPaise` the reachable CAP,
+   * read from the current spec's `payoutBounds`. Both `undefined` ⇒ a FLAT study
+   * (base ± fixed bonus) — the card/wrapper render exactly as before (byte-identical).
+   *
+   * DISPLAY ONLY: these surface the range so a BTC task doesn't read as a flat low
+   * gig. The server-side computed payout (#113) remains the sole authority; nothing
+   * here implies a ₹ the server wouldn't pay (floor guaranteed, cap is the hard cap).
+   */
+  rewardMinPaise?: bigint;
+  /** Variable-payout CAP in paise (see `rewardMinPaise`). Absent ⇒ flat study. */
+  rewardMaxPaise?: bigint;
   minTimeS: number;
   /**
    * True when the study's budget is full (completed + live-issued ≥ target) —
