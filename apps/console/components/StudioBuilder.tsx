@@ -312,17 +312,36 @@ export function StudioBuilder() {
           <div className="form-row">
             <div className="field">
               <label htmlFor="mde">MDE</label>
-              <input
-                id="mde"
-                data-testid="field-mde"
-                type="number"
-                step="0.01"
-                min="0.01"
-                max="0.99"
-                value={form.mde}
-                onChange={(e) => setNum("mde", e.target.value)}
-              />
-              <div className="hint">absolute risk difference to detect.</div>
+              {btc ? (
+                // Beat the Clock's CONTINUOUS primary (`earnedPaise`, Experiment 2) is
+                // sized on a two-sample MEAN test, so its MDE is a MEAN DIFFERENCE in
+                // PAISE (`btcMeanMdePaise`), not the proportion `mde`.
+                <input
+                  id="mde"
+                  data-testid="field-mde"
+                  type="number"
+                  step="50"
+                  min="1"
+                  value={form.btcMeanMdePaise}
+                  onChange={(e) => setNum("btcMeanMdePaise", e.target.value)}
+                />
+              ) : (
+                <input
+                  id="mde"
+                  data-testid="field-mde"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="0.99"
+                  value={form.mde}
+                  onChange={(e) => setNum("mde", e.target.value)}
+                />
+              )}
+              <div className="hint">
+                {btc
+                  ? "mean ₹ difference to detect, in PAISE (e.g. 300 = ₹3)."
+                  : "absolute risk difference to detect."}
+              </div>
             </div>
             <div className="field">
               <label htmlFor="alpha">Alpha</label>

@@ -30,6 +30,7 @@ import {
   BTC_DEFAULT_SESSION_DURATION_S,
   BTC_DEFAULT_MIN_PAISE,
   BTC_DEFAULT_MAX_PAISE,
+  BTC_EARNED_PAISE_SD_PAISE,
   BTC_NEUTRAL_LEVER,
   getGameTemplate,
   preFlightCheck,
@@ -37,7 +38,7 @@ import {
   preFlightCheckBeatTheClock,
   requiredSampleSize,
   requiredBatterySampleSize,
-  requiredBeatTheClockSampleSize,
+  requiredBeatTheClockMeanSampleSize,
   QUALITY_DIMENSIONS,
   type BatteryStudySpec,
   type BeatTheClockSpec,
@@ -123,6 +124,12 @@ export interface StudioForm {
    * edit value/time WITHIN schema bounds, but the values are gated by parse + the
    * pre-flight (the deal pool is the ground truth the server-side payout reads). */
   btcDeals: BtcDeal[];
+  /** Beat the Clock's CONTINUOUS primary (`earnedPaise`, Experiment 2) is sized on a
+   * two-sample MEAN test, so its MDE is a MEAN DIFFERENCE in PAISE — NOT the shared
+   * proportion `mde` (which the single-outcome / battery paradigms use). Default 300
+   * (₹3). The pre-flight sizes power on this + the registered realized-₹ SD
+   * (`BTC_EARNED_PAISE_SD_PAISE`), never the proportion `mde`. */
+  btcMeanMdePaise: number;
 
   // -------------------------------------------------------------------------
   // Quality-as-ELIGIBILITY (issue #115) — applies to EVERY paradigm. The author
@@ -176,6 +183,9 @@ export const DEFAULT_STUDIO_FORM: StudioForm = {
   // The curated pool verbatim (copied so the form owns no shared reference); the
   // author may edit value/time within bounds. Deal copy/id/emoji are template-pinned.
   btcDeals: BEAT_THE_CLOCK_DEALS_V1.map((d) => ({ ...d, name: { ...d.name } })),
+  // BTC's continuous-primary mean-difference MDE (paise) — ₹3 by default. The 800
+  // planned N default clears the resulting requiredN (≈544 at the registered σ).
+  btcMeanMdePaise: 300,
   // No eligibility gate by default — an un-spec'd study is open to all (the
   // operator opts INTO a quality threshold; the absence of one gates no one).
   eligibilityMinimums: {},
@@ -362,11 +372,13 @@ export function runBatteryPreFlight(form: StudioForm): PreFlightResult {
 // the control arm ALWAYS runs `BTC_NEUTRAL_LEVER`, and ONLY the treatment arm
 // carries the author's lever. A lever is PRESENTATION-ONLY — it can re-sort, badge,
 // reframe, restyle, or decoy, but it has no field through which it could move the
-// realized payout (the firewall). The shared flat power/randomization knobs (mde /
-// alpha / plannedN / reachableN / blockSize / baselineShare) apply; `anchorLabel`/
-// `copyStrings` are single-outcome-only and ignored here. The gate is the REAL
-// `preFlightCheckBeatTheClock`, and the power figure displayed/auto-filled comes
-// from `requiredBeatTheClockSampleSize` — the SAME helper the gate enforces.
+// realized payout (the firewall). The flat randomization knobs (alpha / plannedN /
+// reachableN / blockSize / baselineShare) apply; the CONTINUOUS primary `earnedPaise`
+// (Experiment 2) is sized on its OWN mean-difference MDE (`btcMeanMdePaise`, paise),
+// NOT the shared proportion `mde`; `anchorLabel` / `copyStrings` are single-outcome-only
+// and ignored here. The gate is the REAL `preFlightCheckBeatTheClock`, and the power
+// figure displayed/auto-filled comes from `requiredBeatTheClockMeanSampleSize` (with
+// the registered realized-₹ σ) — the SAME helper + σ the gate enforces.
 // ---------------------------------------------------------------------------
 
 /**
@@ -403,8 +415,12 @@ export function buildBeatTheClockSpecFromForm(form: StudioForm): BeatTheClockSpe
       // two weights sum to exactly 1 (parseBeatTheClockSpec rejects a non-unit sum).
       allocation: [baseline, round1(1 - baseline)],
     },
-    power: { mde: form.mde, n: form.plannedN, alpha: form.alpha },
-    primaryOutcome: "converted",
+    // CONTINUOUS primary (Experiment 2): the MDE is a MEAN DIFFERENCE in PAISE
+    // (`btcMeanMdePaise`), NOT the shared proportion `mde`. The primary is the
+    // realized-₹ `earnedPaise` — the variance-bearing outcome the ab_outcome export
+    // declares — so the authored spec and the export schema agree (codex P1).
+    power: { mde: form.btcMeanMdePaise, n: form.plannedN, alpha: form.alpha },
+    primaryOutcome: "earnedPaise",
   };
 }
 
@@ -436,6 +452,9 @@ export function runBeatTheClockPreFlight(form: StudioForm): PreFlightResult {
     template,
     reachableN: form.reachableN,
     hasComprehensionCheck: form.hasComprehensionCheck,
+    // The CONTINUOUS primary (`earnedPaise`) is sized on the two-sample MEAN test with
+    // the registered realized-₹ SD from the non-ceiling sim (Experiment 2).
+    earnedPaiseSd: BTC_EARNED_PAISE_SD_PAISE,
   });
 }
 
@@ -488,12 +507,21 @@ export function recommendedSampleSize(form: StudioForm): {
     Number.isFinite(mde) &&
     mde > 0;
   if (isBtcForm(form)) {
-    // Single binary primary outcome (`converted`) — NO Bonferroni (there is ONE
-    // hypothesis, not a battery of k). The SAME two-proportion sizing the BTC power
-    // gate enforces, via the exported `requiredBeatTheClockSampleSize`.
-    if (!powerInputsValid) return { requiredN: null };
-    const { requiredN } = requiredBeatTheClockSampleSize(
+    // CONTINUOUS primary `earnedPaise` (Experiment 2) — NO Bonferroni (ONE hypothesis).
+    // Sized on the two-sample MEAN test via `requiredBeatTheClockMeanSampleSize` with
+    // the registered realized-₹ σ — the SAME helper + σ the BTC power gate enforces, so
+    // the displayed/auto-filled target can't drift from what blocks the launch. The MDE
+    // here is `btcMeanMdePaise` (a mean difference in paise, NOT the proportion `mde`).
+    const meanMdeValid =
+      Number.isFinite(alpha) &&
+      alpha > 0 &&
+      alpha < 1 &&
+      Number.isFinite(form.btcMeanMdePaise) &&
+      form.btcMeanMdePaise > 0;
+    if (!meanMdeValid) return { requiredN: null };
+    const { requiredN } = requiredBeatTheClockMeanSampleSize(
       buildBeatTheClockSpecFromForm(form),
+      BTC_EARNED_PAISE_SD_PAISE,
     );
     return { requiredN };
   }
