@@ -172,7 +172,7 @@ export interface BeatTheClockSpec {
   personaSchema: string;
   /** The registered behavior-export-schema id the completion is projected through. */
   behaviorSchema: string;
-  /** The session duration in SECONDS (default 300 = 5 minutes). */
+  /** The session duration in SECONDS (default 120 = 2 minutes, #130). */
   sessionDurationS: number;
   /** The arm-invariant realized-payout bounds in paise (default ₹20 / ₹60). */
   payoutBounds: BtcPayoutBounds;
@@ -186,8 +186,12 @@ export interface BeatTheClockSpec {
 // Defaults
 // ---------------------------------------------------------------------------
 
-/** Default session duration: 5 minutes (§8). */
-export const BTC_DEFAULT_SESSION_DURATION_S = 300;
+/** Default session duration: 2 minutes (#130). Retuned from the original 5 minutes
+ * (300s) so the ₹20–₹60 payout range is HONESTLY reachable against the retuned
+ * `BEAT_THE_CLOCK_DEALS_V1` pool: at 120s the floor is guaranteed, casual play lands
+ * mid-range, and a near-optimal session just reaches the ₹60 cap. Stays well under
+ * `BTC_MAX_SESSION_DURATION_S` (3600). */
+export const BTC_DEFAULT_SESSION_DURATION_S = 120;
 /** Default guaranteed floor: ₹20 (§8). */
 export const BTC_DEFAULT_MIN_PAISE = 2000;
 /** Default payout cap: ₹60 (§8). */
@@ -547,9 +551,10 @@ export function parseBeatTheClockSpec(
  * preserved (the arm carries no payout knob; realized ₹ is `clamp(sum claimed,
  * payoutBounds)` server-side, independent of arm). 50/50 over block size 2.
  *
- * POWER: MDE 0.07 (a realistic large effect — the design tunes a sincere player to
- * ₹40–50 vs a near-floor lazy player, so a savings-framing nudge plausibly moves
- * the floor-clearing rate ~7pp), alpha 0.05, planned N 1700. The
+ * POWER: MDE 0.07 (a realistic large effect — at the 120s default (#130) the retuned
+ * pool tunes a sincere player to ₹45–60 vs a near-floor lazy player, so a
+ * savings-framing nudge plausibly moves the floor-clearing rate ~7pp), alpha 0.05,
+ * planned N 1700. The
  * two-proportion 80%-power conservative sizing requires N≥1602 at this MDE, so the
  * planned 1700 clears the gate with margin (verified by the pre-flight test). The
  * Sidira-side PREDICTED DIRECTION the calibration scores: `treatment` > `control`

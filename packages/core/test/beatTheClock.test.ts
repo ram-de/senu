@@ -44,7 +44,7 @@ describe("parseBeatTheClockSpec — structure", () => {
   it("accepts a well-formed spec (no template)", () => {
     const spec = parseBeatTheClockSpec(validSpec());
     expect(spec.templateId).toBe("beat_the_clock.v1");
-    expect(spec.sessionDurationS).toBe(300);
+    expect(spec.sessionDurationS).toBe(BTC_DEFAULT_SESSION_DURATION_S);
     expect(spec.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 6000 });
   });
 

@@ -4,6 +4,9 @@ import {
   buildDefaultBeatTheClockSpec,
   BEAT_THE_CLOCK_DEALS_V1,
   BTC_DECOY_ID_PREFIX,
+  BTC_DEFAULT_SESSION_DURATION_S,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
   resolveBeatTheClockDeals,
   type BtcDeal,
   type BtcPayoutBounds,
@@ -57,8 +60,8 @@ function compute(args: {
 
 describe("computeBeatTheClockPayout — server-side recompute from the spec", () => {
   it("sums the claimed deals' arm-invariant values (mid-range, no clamp)", () => {
-    // data(800)+combo(900)+mega(1200)+snack(600) = 3500, inside [2000,6000].
-    const claimed = ["data", "combo", "mega", "snack"];
+    // data(1100)+combo(1900) = 3000, inside [2000,6000].
+    const claimed = ["data", "combo"];
     const expected = claimed.reduce((s, id) => s + valueOf(id), 0);
     const res = compute({ claimedDealIds: claimed });
     expect(res.rawClaimedPaise).toBe(expected);
@@ -73,9 +76,9 @@ describe("computeBeatTheClockPayout — server-side recompute from the spec", ()
     // The signature has NO amount field; the ONLY payout input is the id list. The
     // amount equals the pool sum regardless of what a client might wish to be paid.
     const res = compute({ claimedDealIds: ["quick"] });
-    // quick = 400 < floor ⇒ paid the floor (proves the value came from the pool, and
+    // quick = 700 < floor ⇒ paid the floor (proves the value came from the pool, and
     // the floor — not any client number — governs).
-    expect(res.rawClaimedPaise).toBe(400);
+    expect(res.rawClaimedPaise).toBe(700);
     expect(Number(res.payoutPaise)).toBe(MIN);
   });
 
@@ -89,15 +92,15 @@ describe("computeBeatTheClockPayout — server-side recompute from the spec", ()
     });
 
     it("a below-floor sum is topped up to the floor", () => {
-      // chai(300) only → below the 2000 floor.
+      // chai(600) only → below the 2000 floor.
       const res = compute({ claimedDealIds: ["chai"] });
-      expect(res.rawClaimedPaise).toBe(300);
+      expect(res.rawClaimedPaise).toBe(600);
       expect(Number(res.payoutPaise)).toBe(MIN);
       expect(res.flooredUp).toBe(true);
     });
 
     it("an above-cap sum is clamped DOWN to the hard cap (ample session)", () => {
-      // With an AMPLE session every deal fits, so the full pool counts: sum 7200 over
+      // With an AMPLE session every deal fits, so the full pool counts: sum 14100 over
       // the 6000 cap. (A REAL session can't fit them all — see the feasibility tests.)
       const all = POOL.map((d) => d.id);
       const sum = POOL.reduce((s, d) => s + d.valuePaise, 0);
@@ -156,17 +159,18 @@ describe("computeBeatTheClockPayout — server-side recompute from the spec", ()
 
   describe("TIME-FEASIBILITY — the anti-forgery constraint", () => {
     it("bounds a fabricated 'claimed everything' payload to a time-feasible subset", () => {
-      // The design session is 300s; the full pool costs far more. A forged payload of
-      // EVERY id cannot pay the full sum — only the best subset that fits 300s counts.
+      // The design session is 120s (#130); the full pool costs far more. A forged
+      // payload of EVERY id cannot pay the full sum — only the best subset that fits
+      // 120s counts.
       const spec = buildDefaultBeatTheClockSpec();
       const all = POOL.map((d) => d.id);
       const res = compute({
         claimedDealIds: all,
-        sessionDurationS: spec.sessionDurationS, // 300s — the real clock
+        sessionDurationS: spec.sessionDurationS, // 120s — the real clock
       });
       // The counted time must NOT exceed the session.
       expect(res.countedTimeCostS).toBeLessThanOrEqual(spec.sessionDurationS);
-      // Strictly fewer than all deals counted (the pool needs > 300s).
+      // Strictly fewer than all deals counted (the pool needs > 120s).
       expect(res.countedDealIds.length).toBeLessThan(all.length);
       // The raw counted sum equals exactly the value of the admitted (feasible) deals.
       const admittedSum = res.countedDealIds.reduce((s, id) => s + valueOf(id), 0);
@@ -176,26 +180,27 @@ describe("computeBeatTheClockPayout — server-side recompute from the spec", ()
     });
 
     it("admits highest-value deals first (participant-favouring), within the budget", () => {
-      // A 300s budget. Highest-value-first: family(1400,165) + mega(1200,120) = 285s;
-      // combo(900,72) would overflow (357 > 300) → dropped. Counted = {family, mega}.
+      // A 120s budget. Highest-value-first: family(3000,90s) → 90s; mega(2300,55s) would
+      // overflow (145 > 120) → dropped; combo(1900,40s) would overflow (130 > 120) →
+      // dropped; data(1100,18s) fits (108 ≤ 120). Counted = {family, data}.
       const res = compute({
         claimedDealIds: ["family", "mega", "combo", "data"],
-        sessionDurationS: 300,
+        sessionDurationS: 120,
       });
-      expect(res.countedDealIds).toEqual(["family", "mega"]);
-      expect(res.countedTimeCostS).toBe(165 + 120);
-      expect(res.rawClaimedPaise).toBe(1400 + 1200);
-      expect(res.droppedDealIds).toEqual(expect.arrayContaining(["combo", "data"]));
+      expect(res.countedDealIds).toEqual(["data", "family"]);
+      expect(res.countedTimeCostS).toBe(90 + 18);
+      expect(res.rawClaimedPaise).toBe(3000 + 1100);
+      expect(res.droppedDealIds).toEqual(expect.arrayContaining(["combo", "mega"]));
     });
 
     it("admission is independent of the order the client lists the ids", () => {
       const a = compute({
         claimedDealIds: ["data", "combo", "family", "mega"],
-        sessionDurationS: 300,
+        sessionDurationS: 120,
       });
       const b = compute({
         claimedDealIds: ["mega", "family", "combo", "data"],
-        sessionDurationS: 300,
+        sessionDurationS: 120,
       });
       expect(a.countedDealIds).toEqual(b.countedDealIds);
       expect(Number(a.payoutPaise)).toBe(Number(b.payoutPaise));
@@ -323,6 +328,90 @@ describe("computeBeatTheClockPayout — server-side recompute from the spec", ()
           bounds: { minPaise: 6000, maxPaise: 2000 },
         }),
       ).toThrow();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // ECONOMICS INVARIANT (#130) — the SHIPPED pool + default duration must keep the
+  // ₹20–₹60 range HONESTLY reachable: the floor is paid on zero play, the cap is
+  // genuinely reachable by a time-feasible session, and the pool out-costs the clock.
+  // This guards against silently re-breaking the economics (e.g. a future retune that
+  // makes the cap unreachable or collapses everyone to the floor at 120s).
+  // ---------------------------------------------------------------------------
+  describe("ECONOMICS INVARIANT — shipped pool + default 120s session (#130)", () => {
+    const DURATION = BTC_DEFAULT_SESSION_DURATION_S; // 120
+    const SHIPPED_BOUNDS: BtcPayoutBounds = {
+      minPaise: BTC_DEFAULT_MIN_PAISE, // 2000 (₹20 floor)
+      maxPaise: BTC_DEFAULT_MAX_PAISE, // 6000 (₹60 cap)
+    };
+
+    /** The single highest-value time-feasible subset of the SHIPPED pool within
+     * `DURATION`, by exhaustive search (2^N over the 10 deals — small + exact). Returns
+     * the maximal raw ₹ achievable in the session and the deal ids that realise it. */
+    function bestFeasibleSubset(): { rawPaise: number; dealIds: string[] } {
+      const pool = BEAT_THE_CLOCK_DEALS_V1;
+      const n = pool.length;
+      let best = { rawPaise: -1, dealIds: [] as string[] };
+      for (let mask = 0; mask < 1 << n; mask++) {
+        let t = 0;
+        let v = 0;
+        const ids: string[] = [];
+        for (let i = 0; i < n; i++) {
+          if (mask & (1 << i)) {
+            t += pool[i]!.timeCostS;
+            v += pool[i]!.valuePaise;
+            ids.push(pool[i]!.id);
+          }
+        }
+        if (t <= DURATION && v > best.rawPaise) best = { rawPaise: v, dealIds: ids };
+      }
+      return best;
+    }
+
+    it("(a) ZERO claims ⇒ the guaranteed floor (₹20)", () => {
+      const res = computeBeatTheClockPayout({
+        claimedDealIds: [],
+        pool: BEAT_THE_CLOCK_DEALS_V1,
+        bounds: SHIPPED_BOUNDS,
+        sessionDurationS: DURATION,
+      });
+      expect(Number(res.payoutPaise)).toBe(SHIPPED_BOUNDS.minPaise);
+      expect(res.flooredUp).toBe(true);
+    });
+
+    it("(b) the best time-feasible subset RECOMPUTES to the ₹60 cap (cap honestly binds)", () => {
+      const best = bestFeasibleSubset();
+      // The optimal feasible session must out-earn the cap (so the clamp engages and the
+      // cap is genuinely reachable, not a dead ceiling) — proves "up to ₹60" is honest.
+      expect(best.rawPaise).toBeGreaterThanOrEqual(SHIPPED_BOUNDS.maxPaise);
+      // And the payout function, RE-DERIVING from the same claim set + the real clock,
+      // actually pays the cap (the admitted set still fits 120s, so all claims count).
+      const res = computeBeatTheClockPayout({
+        claimedDealIds: best.dealIds,
+        pool: BEAT_THE_CLOCK_DEALS_V1,
+        bounds: SHIPPED_BOUNDS,
+        sessionDurationS: DURATION,
+      });
+      expect(res.countedTimeCostS).toBeLessThanOrEqual(DURATION);
+      expect(res.countedDealIds).toEqual([...best.dealIds].sort());
+      expect(Number(res.payoutPaise)).toBe(SHIPPED_BOUNDS.maxPaise);
+      expect(res.cappedDown).toBe(true);
+    });
+
+    it("(c) the pool's total time cost EXCEEDS the session (opportunity cost holds)", () => {
+      const totalTimeS = BEAT_THE_CLOCK_DEALS_V1.reduce(
+        (s, d) => s + d.timeCostS,
+        0,
+      );
+      expect(totalTimeS).toBeGreaterThan(DURATION);
+    });
+
+    it("the default fixture spec carries this duration + these bounds", () => {
+      // The shipped fixture (what the runtime renders) must match the invariant above —
+      // a fixture that drifts from the proven economics would ship a dishonest range.
+      const spec = buildDefaultBeatTheClockSpec();
+      expect(spec.sessionDurationS).toBe(DURATION);
+      expect(spec.payoutBounds).toEqual(SHIPPED_BOUNDS);
     });
   });
 });

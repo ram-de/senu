@@ -13,7 +13,7 @@ import type {
  *
  * FLOW (the order is the contamination firewall — persona BEFORE the manipulation):
  *   intro → PERSONA (covariates, pre-session) → COMPREHENSION check → SESSION (a
- *   5-minute timed dash over a feed of cash "deals", each costing in-session TIME to
+ *   timed dash (default 2 minutes, #130) over a feed of cash "deals", each costing in-session TIME to
  *   claim; the claim runs a per-deal countdown that draws down a SINGLE shared
  *   session clock; a sticky header shows the session timer + running ₹ earned) →
  *   DONE.

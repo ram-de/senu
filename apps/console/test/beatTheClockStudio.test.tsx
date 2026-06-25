@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BEAT_THE_CLOCK_TEMPLATE_V1,
   BEAT_THE_CLOCK_DEALS_V1,
+  BTC_DEFAULT_SESSION_DURATION_S,
   getGameTemplate,
   parseBeatTheClockSpec,
   type BeatTheClockSpecTemplate,
@@ -73,7 +74,7 @@ describe("studioSpec bridge — Beat the Clock dispatch & spec", () => {
     ]);
     // Default payout window ₹20 / ₹60.
     expect(parsed.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 6000 });
-    expect(parsed.sessionDurationS).toBe(300);
+    expect(parsed.sessionDurationS).toBe(BTC_DEFAULT_SESSION_DURATION_S);
   });
 
   it("the CONTROL arm always runs the neutral lever — the author can't manipulate it", () => {

@@ -313,8 +313,8 @@ export const GUESS_THE_PRICE_V1: BehaviorExportSchema = {
  * `beat_the_clock.v1` — the Study Studio "Beat the Clock" template's codebook
  * (epic #114; sidira#484). A single-session timed-deal game: the participant first
  * answers a sealed PERSONA block (collected BEFORE the timed session, so persona is
- * measured INDEPENDENT of the manipulation, §11 firewall), then plays a 5-minute
- * session under one of two arms (`control` = neutral presentation, `treatment` =
+ * measured INDEPENDENT of the manipulation, §11 firewall), then plays a 2-minute
+ * session (#130) under one of two arms (`control` = neutral presentation, `treatment` =
  * one presentation lever set). The PRIMARY OUTCOME is the binary `converted`; the
  * metric is `conversion`.
  *
