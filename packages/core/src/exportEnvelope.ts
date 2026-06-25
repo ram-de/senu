@@ -840,6 +840,18 @@ export function splitDataProducts(
   // payload carries `converted`, so a true Exp-2 row that merely LOST `earnedPaise`
   // (flat/no-payout, or malformed) must stay continuous and read `outcome: null` — it
   // is NOT recast as a legacy conversion. No stamp ⇒ no fallback (strict path).
+  //
+  // WHY STRICT-UNSTAMPED IS SAFE (the un-stamped legacy row codex asks about does not
+  // exist): there are NO pre-change BTC completions — Senu is undeployed and no
+  // `beat_the_clock.v1` row has ever been written (Experiment 1 never launched). Every
+  // row written from this code forward IS stamped: the sole production writer
+  // (pwa `buildBeatTheClockPayload` call) always threads `spec.primaryOutcome`, and a
+  // parsed spec's `primaryOutcome` is a required non-empty string. So an un-stamped
+  // `converted`-only row is genuinely ambiguous (legacy-vs-lost-continuous) AND
+  // impossible in practice — we choose the safe, unambiguous reading (strict null) over
+  // guessing a binary outcome from a field every payload happens to carry. Were Senu
+  // ever to ship rows BEFORE this commit, a one-time backfill stamp would be the
+  // migration — not a presence-based guess that the prior P2 correctly rejected.
   const discriminatorField = map.abOutcome.legacyDiscriminatorField;
   const stamped =
     discriminatorField !== undefined
