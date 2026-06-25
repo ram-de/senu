@@ -124,8 +124,17 @@ export interface DataProductMap {
      * (and tags the block `outcomeType: "binary"`) instead of silently emitting
      * `outcome: null`. So bumping `v1` to the continuous contract never DROPS a legacy
      * row's conversion outcome — it degrades gracefully to what that row actually has.
-     * Absent ⇒ no fallback (the strict path). Ignored for a binary primary. */
+     * Absent ⇒ no fallback (the strict path). Ignored for a binary primary.
+     *
+     * The fallback fires ONLY when `legacyDiscriminatorField` (below) is present and the
+     * row's stamped value equals this legacy primary — never on field presence alone. */
     legacyBinaryPrimary?: string;
+    /** For a `"continuous"` primary with a `legacyBinaryPrimary` fallback: the field the
+     * runtime STAMPS with the spec's frozen primary (`primaryOutcomeField`). The legacy
+     * fallback fires iff this stamp equals `legacyBinaryPrimary`, so a true continuous
+     * row that lost its primary value is never recast as a legacy conversion (codex P2).
+     * Absent ⇒ the fallback never fires (no unambiguous legacy discriminator). */
+    legacyDiscriminatorField?: string;
   };
 }
 
@@ -421,6 +430,16 @@ export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
     // LEGACY binary (claims.length > 0). Kept declared for back-compat export of any
     // pre-Experiment-2 row; no longer the primary (it ceilinged at ~100%).
     { name: "converted", source: "converted", type: "boolean" },
+    // PROVENANCE: the spec's FROZEN primary, stamped by the runtime. The export's
+    // legacy fallback fires ONLY when this says the row is a `converted`-primary row —
+    // never on field presence (codex P2), so a continuous row that lost `earnedPaise`
+    // is never recast as a legacy conversion.
+    {
+      name: "primaryOutcomeField",
+      source: "primaryOutcomeField",
+      type: "string",
+      allow: ["earnedPaise", "converted"],
+    },
     {
       name: "arm",
       source: "arm",
@@ -490,11 +509,13 @@ export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
       armField: "arm",
       outcomeType: "continuous",
       binaryOutcomeField: "earnedAboveBar",
-      // BACKWARD-COMPAT (codex P1): an Experiment-1 row under this same schema id
-      // carries only the legacy `converted` (no `earnedPaise`). The export then falls
-      // back to `converted` (binary) instead of nulling it — bumping v1 to the
-      // continuous contract never drops a legacy row's conversion outcome.
+      // BACKWARD-COMPAT (codex P1/P2): an Experiment-1 row under this same schema id
+      // carries only the legacy `converted` (no `earnedPaise`). The export falls back to
+      // `converted` (binary) instead of nulling it — but ONLY when the runtime's
+      // provenance stamp (`primaryOutcomeField`) marks the row as a `converted`-primary
+      // row, so a true continuous row that lost `earnedPaise` is never recast.
       legacyBinaryPrimary: "converted",
+      legacyDiscriminatorField: "primaryOutcomeField",
     },
   },
 };
@@ -811,17 +832,23 @@ export function splitDataProducts(
   // path — `outcomeType`/binary fields are OMITTED so those rows are unchanged.
   let isContinuous = map.abOutcome.outcomeType === "continuous";
 
-  // BACKWARD-COMPATIBILITY (codex P1): a row written under this schema id BEFORE the
-  // continuous primary existed has no `earnedPaise` field but DOES carry the legacy
-  // binary `converted`. Rather than emit `outcome: null` (silently losing the only
-  // outcome that row has), fall back to the legacy binary primary and tag the block
-  // `binary`. Only when the continuous field is genuinely absent AND the legacy field
-  // is present — a true Exp-2 row (which always carries `earnedPaise`) never falls back.
+  // BACKWARD-COMPATIBILITY (codex P1/P2): a row written under this schema id by a
+  // LEGACY `converted`-primary spec (Experiment 1) carries no `earnedPaise`, only the
+  // binary `converted`. Export it on its declared `converted` rather than nulling the
+  // only outcome it has. The trigger is the runtime's PROVENANCE STAMP
+  // (`legacyDiscriminatorField` == the legacy primary), NEVER field presence: every BTC
+  // payload carries `converted`, so a true Exp-2 row that merely LOST `earnedPaise`
+  // (flat/no-payout, or malformed) must stay continuous and read `outcome: null` — it
+  // is NOT recast as a legacy conversion. No stamp ⇒ no fallback (strict path).
+  const discriminatorField = map.abOutcome.legacyDiscriminatorField;
+  const stamped =
+    discriminatorField !== undefined
+      ? behavior.values[discriminatorField]
+      : undefined;
   if (
     isContinuous &&
-    outcomeRaw === undefined &&
     map.abOutcome.legacyBinaryPrimary !== undefined &&
-    behavior.values[map.abOutcome.legacyBinaryPrimary] !== undefined
+    stamped === map.abOutcome.legacyBinaryPrimary
   ) {
     primaryField = map.abOutcome.legacyBinaryPrimary;
     outcomeRaw = behavior.values[primaryField];

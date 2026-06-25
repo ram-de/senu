@@ -427,6 +427,8 @@ function btcPayload(over: Record<string, unknown> = {}): Record<string, unknown>
     earnedPaise: 5500,
     earnedAboveBar: true,
     converted: true,
+    // PROVENANCE: the runtime stamps the spec's frozen primary (an Exp-2 row here).
+    primaryOutcomeField: "earnedPaise",
     claimedDealIds: ["combo", "data", "mega"],
     // The carrier (buildBeatTheClockPayload) emits a COUNT of dropped claims, NOT the
     // raw dropped ids (those are untrusted client strings — codex HIGH).
@@ -479,6 +481,8 @@ describe("beat_the_clock.v1 behavior schema (allowlist projection)", () => {
       earnedPaise: 5500,
       earnedAboveBar: true,
       converted: true,
+      // Provenance stamp: the spec's frozen primary (the legacy-fallback discriminator).
+      primaryOutcomeField: "earnedPaise",
       arm: "treatment",
       // countedDealIds are PROVEN pool members (server-resolved) — safe to ride.
       "payout.countedDealIds": ["data", "mega"],
@@ -612,28 +616,33 @@ describe("beat_the_clock.v1 dual data products (persona_profile + ab_outcome)", 
     expect(split.abOutcome).not.toHaveProperty("payout.payoutPaise");
   });
 
-  it("a dropped/absent primary (and no legacy companion) reads as null, never fabricated", () => {
-    // BOTH the continuous primary AND the legacy `converted` absent ⇒ a genuine null
-    // on the continuous contract (no fabrication, no spurious fallback).
+  it("a dropped/absent continuous primary on a STAMPED Exp-2 row reads as null, never recast (codex P2)", () => {
+    // A TRUE Experiment-2 row (stamped `primaryOutcomeField: earnedPaise`) that LOST its
+    // `earnedPaise` (flat/no-payout path, or a malformed row) must read `outcome: null`
+    // on the continuous contract — NOT be recast as a legacy `converted` conversion,
+    // even though it still carries `converted`. The provenance stamp, not field
+    // presence, decides — so missing continuous data is never silently analyzed binary.
     const behavior = sanitizeBehavior(
-      btcPayload({ earnedPaise: undefined, converted: undefined }),
+      btcPayload({ earnedPaise: undefined, converted: true }), // stamp stays `earnedPaise`
       BEAT_THE_CLOCK_V1,
     );
     const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("earnedPaise");
     expect(split?.abOutcome.outcome).toBeNull();
     expect(split?.abOutcome.outcomeType).toBe("continuous");
   });
 
-  it("a LEGACY Experiment-1 row (only `converted`, no `earnedPaise`) falls back to the binary primary, not null (codex P1)", () => {
-    // A row written under this same schema id BEFORE the continuous primary existed:
-    // it carries the legacy binary `converted` but no `earnedPaise`. The export must
-    // NOT silently null the only outcome that row has — it degrades to the binary
-    // `converted` it actually carries, tagged `binary` (back-compat, no data loss).
+  it("a LEGACY `converted`-primary STAMPED row (no `earnedPaise`) falls back to the binary primary, not null (codex P1/P2)", () => {
+    // A row a legacy `converted`-primary spec wrote: the runtime stamped
+    // `primaryOutcomeField: converted` and emitted NO `earnedPaise`. The export must NOT
+    // null the only outcome it has — it degrades to the binary `converted`, tagged
+    // `binary` (back-compat, no data loss). The stamp is what makes this unambiguous.
     const behavior = sanitizeBehavior(
       btcPayload({
         earnedPaise: undefined,
         earnedAboveBar: undefined,
         converted: false,
+        primaryOutcomeField: "converted", // the legacy spec's frozen primary
       }),
       BEAT_THE_CLOCK_V1,
     );
@@ -647,6 +656,24 @@ describe("beat_the_clock.v1 dual data products (persona_profile + ab_outcome)", 
     expect(split?.abOutcome).not.toHaveProperty("binaryOutcome");
     expect(split?.abOutcome).not.toHaveProperty("binaryOutcomeField");
     expect(split?.abOutcome.arm).toBe("treatment");
+  });
+
+  it("an UNSTAMPED row (no provenance) never falls back — strict continuous null", () => {
+    // No `primaryOutcomeField` stamp ⇒ no unambiguous legacy discriminator ⇒ the export
+    // stays on the strict continuous path and reads null, never guessing from presence.
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        earnedPaise: undefined,
+        earnedAboveBar: undefined,
+        converted: false,
+        primaryOutcomeField: undefined,
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("earnedPaise");
+    expect(split?.abOutcome.outcome).toBeNull();
+    expect(split?.abOutcome.outcomeType).toBe("continuous");
   });
 });
 

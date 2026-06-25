@@ -409,6 +409,9 @@ describe("beatTheClockRuntime — completion payload", () => {
     expect(legacy).not.toHaveProperty("earnedPaise");
     expect(legacy).not.toHaveProperty("earnedAboveBar");
     expect(legacy.converted).toBe(true); // the legacy outcome is still present
+    // PROVENANCE: the row is STAMPED with the legacy primary so the export's fallback
+    // can unambiguously resolve it (never on field presence — codex P2).
+    expect(legacy.primaryOutcomeField).toBe("converted");
     // The continuous primary (explicit) DOES emit them.
     const continuous = buildBeatTheClockPayload({
       arm: "treatment",
@@ -428,6 +431,7 @@ describe("beatTheClockRuntime — completion payload", () => {
     });
     expect(continuous.earnedPaise).toBe(5500);
     expect(continuous.earnedAboveBar).toBe(true);
+    expect(continuous.primaryOutcomeField).toBe("earnedPaise");
   });
 
   it("#114 audit: dropped ids are reduced to a COUNT, never carried verbatim", () => {

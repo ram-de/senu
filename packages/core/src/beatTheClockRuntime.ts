@@ -469,6 +469,16 @@ export function buildBeatTheClockPayload(input: {
     converted: input.converted,
     arm: input.arm,
   };
+  // PROVENANCE STAMP (codex P2): record the spec's FROZEN primary on the row so the
+  // export can tell a genuinely-legacy `converted`-primary row from a true Exp-2 row
+  // that merely LOST its `earnedPaise` (flat/no-payout path, or a malformed row). The
+  // export's legacy fallback fires ONLY on this stamp — never on field presence alone
+  // (every BTC payload carries `converted`, so presence is ambiguous). A true Exp-2 row
+  // missing `earnedPaise` stays continuous and reads `outcome: null`, never recast as a
+  // legacy conversion. Stamped only when the caller threads a primary.
+  if (input.primaryOutcome !== undefined) {
+    payload.primaryOutcomeField = input.primaryOutcome;
+  }
   // Emit the continuous Experiment 2 primary ONLY for a spec that pre-registered on it
   // (or when the caller doesn't thread a primary — the Exp-2 default). A `converted`-
   // primary spec writes no `earnedPaise`, so the export reflects its frozen outcome.
