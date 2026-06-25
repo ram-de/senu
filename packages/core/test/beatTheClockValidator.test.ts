@@ -8,6 +8,8 @@ import {
   BTC_DEFAULT_SESSION_DURATION_S,
   BTC_DEFAULT_MIN_PAISE,
   BTC_DEFAULT_MAX_PAISE,
+  BEAT_THE_CLOCK_EXPERIMENT_1,
+  effectiveLever,
   type BeatTheClockSpec,
 } from "../src/beatTheClock.js";
 import { BEAT_THE_CLOCK_TEMPLATE_V1 } from "../src/templates.js";
@@ -173,5 +175,83 @@ describe("preFlightCheckBeatTheClock — other gates", () => {
     expect(byId(r, "power")?.status).toBe("block");
     expect(byId(r, "manipulation_present")?.status).toBe("block");
     expect(r.blocked).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The INAUGURAL first-experiment config (issue #116): it must be launch-ready by
+// the machine gate — schema-valid, a SINGLE presentation lever, and POWERED at the
+// planned N. This is the "pre-flight passes" deliverable: the pre-registered
+// config (BEAT_THE_CLOCK_EXPERIMENT_1) is ACCEPTED by preFlightCheckBeatTheClock.
+// ---------------------------------------------------------------------------
+describe("BEAT_THE_CLOCK_EXPERIMENT_1 — the inaugural config is launch-ready", () => {
+  // The planned campus cohort must clear the gate (planned N is the binding figure;
+  // the panel is assumed at least as large for this pre-flight).
+  const PLANNED_N = BEAT_THE_CLOCK_EXPERIMENT_1.power.n;
+
+  it("the power gate ACCEPTS at the pre-registered planned N (1700 ≥ required 1602)", () => {
+    // The required sample size at the config's MDE/alpha is the figure the gate
+    // enforces; the planned N must clear it.
+    const { requiredN } = requiredBeatTheClockSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_1,
+    );
+    expect(requiredN).toBe(1602);
+    expect(PLANNED_N).toBeGreaterThanOrEqual(requiredN);
+
+    const r = preFlightCheckBeatTheClock(
+      BEAT_THE_CLOCK_EXPERIMENT_1,
+      opts({ reachableN: PLANNED_N }),
+    );
+    // THE POWER GATE PASSES — the config is well-powered at the stated N.
+    expect(byId(r, "power")?.status).toBe("pass");
+  });
+
+  it("the whole pre-flight checklist is ACCEPTED (not blocked) for a real launch", () => {
+    const r = preFlightCheckBeatTheClock(
+      BEAT_THE_CLOCK_EXPERIMENT_1,
+      opts({ reachableN: PLANNED_N, hasComprehensionCheck: true }),
+    );
+    expect(r.blocked).toBe(false);
+    expect(byId(r, "schema_valid")?.status).toBe("pass");
+    expect(byId(r, "payout_firewall")?.status).toBe("pass");
+    expect(byId(r, "power")?.status).toBe("pass");
+    expect(byId(r, "manipulation_present")?.status).toBe("pass");
+    expect(byId(r, "firewall_no_leakage")?.status).toBe("pass");
+    expect(byId(r, "comprehension_gate")?.status).toBe("pass");
+    expect(byId(r, "demand_cue_lint")?.status).toBe("pass");
+  });
+
+  it("the treatment is a SINGLE presentation lever (E2 savings framing), payout arm-invariant", () => {
+    const control = BEAT_THE_CLOCK_EXPERIMENT_1.arms.find(
+      (a) => a.role === "baseline",
+    )!;
+    const treatment = BEAT_THE_CLOCK_EXPERIMENT_1.arms.find(
+      (a) => a.role === "manipulation",
+    )!;
+    const cEff = effectiveLever(control.lever);
+    const tEff = effectiveLever(treatment.lever);
+
+    // The ONLY effective difference is savingsFraming: every other rendered facet
+    // is identical between the arms (one clean lever, nothing else).
+    expect(cEff.savingsFraming).toBe(false);
+    expect(tEff.savingsFraming).toBe(true);
+    expect(tEff.sortMode).toBe(cEff.sortMode);
+    expect(tEff.timerStyle).toBe(cEff.timerStyle);
+    expect(tEff.urgencyBadge).toBeUndefined();
+    expect(tEff.decoy).toBeUndefined();
+    expect(cEff.urgencyBadge).toBeUndefined();
+    expect(cEff.decoy).toBeUndefined();
+
+    // Payout firewall: no arm carries a payout knob; the spec's bounds are the
+    // arm-invariant window (the realized ₹ is computed from claimed deals + these
+    // bounds, never the arm).
+    expect(BEAT_THE_CLOCK_EXPERIMENT_1.payoutBounds).toEqual({
+      minPaise: BTC_DEFAULT_MIN_PAISE,
+      maxPaise: BTC_DEFAULT_MAX_PAISE,
+    });
+  });
+
+  it("the primary outcome is the binary `converted` the ab_outcome export carries", () => {
+    expect(BEAT_THE_CLOCK_EXPERIMENT_1.primaryOutcome).toBe("converted");
   });
 });
