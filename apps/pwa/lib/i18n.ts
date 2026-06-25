@@ -137,6 +137,11 @@ const en: Dict = {
   feed_pays_instantly: "Pays instantly",
   feed_pay_bonus: "bonus",
   feed_pay_base: "base",
+  // #129 — variable-payout (Beat the Clock) RANGE sub-label on the task card: the
+  // ₹ a participant earns varies with play, so we show the floor + cap instead of a
+  // flat "base". `{min}`/`{max}` are filled with the formatted ₹ floor + cap. Honest:
+  // the floor is guaranteed, the cap is the hard cap the server clamps to (#113).
+  feed_pay_range_sub: "guaranteed {min} · up to {max}",
   task_time_min: "min",
   task_full: "Full",
   task_full_msg:
@@ -144,6 +149,10 @@ const en: Dict = {
   task_bonus_chip: "bonus",
   brief_back: "Back to tasks",
   brief_earn_label: "Base reward",
+  // #129 — on the brief, a variable-payout study labels the earn figure as a
+  // guaranteed floor (the cap is shown alongside the range value).
+  brief_earn_label_range: "Guaranteed reward",
+  brief_earn_range_hint: "Play well and earn up to {max}.",
   brief_step_1: "The task opens inside Senu — your progress is saved by us.",
   brief_step_2: "Play it honestly. There's no right answer.",
   brief_step_3: "Finish to get paid straight to your UPI.",
@@ -158,6 +167,12 @@ const en: Dict = {
   runner_secured: "A SENU TASK · SECURED",
   runner_reward_reminder: "when you finish",
   runner_reward_locked: "Reward, locked until you finish",
+  // #129 — variable-payout (Beat the Clock) wrapper copy. The header chip shows the
+  // GUARANTEED floor (still locked until finish), and the footer line communicates
+  // the upside: a guaranteed floor that can grow toward the cap by playing well. We
+  // never show a single flat number for a BTC study. `{max}` is the formatted cap.
+  runner_reward_range_reminder: "guaranteed — earn up to {max} by playing well",
+  runner_reward_locked_range: "Guaranteed reward, locked until you finish",
   runner_progress_saved: "PROGRESS SAVED BY SENU",
   runner_close: "Close task",
   runner_done_cta: "I've finished — check my work",
@@ -361,6 +376,7 @@ const ta: Dict = {
   feed_pays_instantly: "உடனடியாகப் பணம்",
   feed_pay_bonus: "போனஸ்",
   feed_pay_base: "அடிப்படை",
+  feed_pay_range_sub: "உறுதி {min} · {max} வரை",
   task_time_min: "நிமிடம்",
   task_full: "நிரம்பியது",
   task_full_msg:
@@ -368,6 +384,8 @@ const ta: Dict = {
   task_bonus_chip: "போனஸ்",
   brief_back: "பணிகளுக்கு திரும்பு",
   brief_earn_label: "அடிப்படை வெகுமதி",
+  brief_earn_label_range: "உறுதியான வெகுமதி",
+  brief_earn_range_hint: "நன்றாக விளையாடி {max} வரை சம்பாதியுங்கள்.",
   brief_step_1: "பணி Senu-க்குள் திறக்கும் — உங்கள் முன்னேற்றம் எங்களால் சேமிக்கப்படும்.",
   brief_step_2: "நேர்மையாக விளையாடுங்கள். சரியான பதில் இல்லை.",
   brief_step_3: "முடித்ததும் உங்கள் UPI-க்கு நேரடியாக பணம் பெறுங்கள்.",
@@ -382,6 +400,8 @@ const ta: Dict = {
   runner_secured: "ஒரு SENU பணி · பாதுகாப்பானது",
   runner_reward_reminder: "முடித்ததும்",
   runner_reward_locked: "வெகுமதி — முடிக்கும் வரை பூட்டப்பட்டுள்ளது",
+  runner_reward_range_reminder: "உறுதி — நன்றாக விளையாடி {max} வரை சம்பாதியுங்கள்",
+  runner_reward_locked_range: "உறுதியான வெகுமதி — முடிக்கும் வரை பூட்டப்பட்டுள்ளது",
   runner_progress_saved: "முன்னேற்றம் SENU-வால் சேமிக்கப்பட்டது",
   runner_close: "பணியை மூடு",
   runner_done_cta: "முடித்துவிட்டேன் — என் வேலையைச் சரிபார்",

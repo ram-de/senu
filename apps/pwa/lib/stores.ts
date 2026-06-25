@@ -381,8 +381,14 @@ const mem: MemState = (g.__senuMemState ??= {
       id: BEAT_THE_CLOCK_STUDY_ID,
       title: "Beat the Clock",
       taskUrl: beatTheClockTaskUrl(),
-      pricePaise: 4000n,
-      bonusPaise: 1000n,
+      // #129 — Beat the Clock has a CHOICE-LINKED variable payout: `pricePaise` is the
+      // GUARANTEED FLOOR (= the spec's payoutBounds.minPaise, ₹20) the server auto-
+      // releases, and the upside up to the ₹60 cap is the variable part the card /
+      // wrapper / intro surface. No separate fixed effort-bonus (the upside IS the
+      // variable payout), so bonusPaise is 0 — the dev fixture now matches the
+      // server's ₹20–₹60 bounds rather than advertising a flat ₹40 (+₹10 bonus).
+      pricePaise: 2000n,
+      bonusPaise: 0n,
       // A 5-minute timed session + a persona block — a higher floor than GTP.
       minTimeS: 45,
       targetCompletions: null,
@@ -866,11 +872,30 @@ function memTaskStore(): MemTaskStore {
             ).length;
             full = completed + live >= s.targetCompletions;
           }
+          // #129 — surface the variable-payout RANGE for the BTC fixture on the no-DB
+          // path too, so the local/dev card + wrapper match the game intro / server
+          // bounds (₹20–₹60) instead of reading as a flat floor. Mirrors the DB store:
+          // only attach the range when the spec's floor equals the study's guaranteed
+          // floor (pricePaise), so we never advertise a number the server won't pay.
+          let variable: { minPaise: number; maxPaise: number } | undefined;
+          if (s.id === BEAT_THE_CLOCK_STUDY_ID) {
+            const { minPaise, maxPaise } =
+              buildDefaultBeatTheClockSpec().payoutBounds;
+            if (minPaise === Number(s.pricePaise) && maxPaise > minPaise) {
+              variable = { minPaise, maxPaise };
+            }
+          }
           return {
             studyId: s.id,
             title: s.title,
             pricePaise: s.pricePaise,
             bonusPaise: s.bonusPaise,
+            ...(variable
+              ? {
+                  rewardMinPaise: BigInt(variable.minPaise),
+                  rewardMaxPaise: BigInt(variable.maxPaise),
+                }
+              : {}),
             minTimeS: s.minTimeS,
             full,
           };

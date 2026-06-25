@@ -1030,6 +1030,13 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   font-size: 18px;
   color: var(--senu-accent-ink);
 }
+/* #129 — the "up to ₹Y" upside line under a variable-payout brief earn block.
+   Quiet marigold ink (the cap is potential, never confirmed money → never §9-green). */
+.brief-earn-hint {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  color: var(--senu-accent-ink);
+}
 /* PROMINENT effort-bonus block (founder ask) — a marigold-accented card the
    student can't miss: what the bonus is + how to earn it, BEFORE playing. Marigold
    left-accent + faint wash keep saturated marigold to the accent + amount only, so
@@ -1950,6 +1957,19 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   color: var(--senu-ink-muted);
   margin: 0;
 }
+/* #129 — the upside line on the BTC intro: guaranteed floor + reachable cap, made
+   salient before the timer. Ink body with the ₹ figures emphasised; the cap is
+   potential, so its emphasis is accent-marigold ink, never payout-green (§9). */
+.game-upside {
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--senu-ink);
+  margin: 0;
+}
+.game-upside strong {
+  font-weight: 700;
+  color: var(--senu-accent-ink);
+}
 .game-step {
   font-size: 12px;
   font-weight: 600;
@@ -2166,7 +2186,19 @@ input.input::placeholder { color: var(--senu-ink-faint); }
   border-radius: var(--senu-r-pill);
 }
 .btc-deal-time { font-size: 11.5px; color: var(--senu-ink-muted); }
-.btc-claim { flex-shrink: 0; min-height: var(--senu-tap-min); padding: 9px 16px; }
+/* The deal-row Claim button is a COMPACT sibling beside the deal body — it must
+   NOT take the base `.btn { width: 100% }`, which made it overflow and cover the
+   deal name / ₹ value / time cost (#129 layout fix). Reset to intrinsic width so
+   it sizes to its label, never shrinks below the row's other content, and never
+   grows to swallow the card. `height: auto` lets the smaller tap-min apply. */
+.btc-claim {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 72px;
+  height: auto;
+  min-height: var(--senu-tap-min);
+  padding: 9px 16px;
+}
 .btc-claim.is-done { background: var(--senu-payout); }
 .btc-progress {
   position: absolute;

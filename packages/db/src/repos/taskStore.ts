@@ -12,7 +12,44 @@ import {
   type TaskStore,
 } from "@senu/core";
 import type { SenuDatabase } from "../client.js";
-import { attempts, completions, payouts, studies } from "../schema.js";
+import { attempts, completions, payouts, studies, studySpecs } from "../schema.js";
+
+/** The canonical Beat-the-Clock template id (#115) — a study carrying it has a
+ *  choice-linked, variable payout, so its card/wrapper surface the ₹ RANGE (#129).
+ *  Every other template (and the legacy null) is a FLAT study and is untouched. */
+const BEAT_THE_CLOCK_TEMPLATE_ID = "beat_the_clock.v1";
+
+/**
+ * Pull the variable-payout RANGE bounds (paise) out of a persisted Beat-the-Clock
+ * spec config jsonb, for the task-list card / wrapper (#129). DISPLAY ONLY — this
+ * reads the SAME `payoutBounds.{minPaise,maxPaise}` the runtime/payout authority
+ * (#113) already uses; it never computes or alters a payout. DEFENSIVE: an absent /
+ * malformed config, or a max that isn't strictly above the min, yields `null` (the
+ * card falls back to the flat floor render) rather than a misleading range. The
+ * floor is asserted against the study's `pricePaise` by the caller so a drifted
+ * spec can't advertise a floor below what the server guarantees.
+ */
+function btcRewardBounds(
+  config: unknown,
+): { minPaise: number; maxPaise: number } | null {
+  if (!config || typeof config !== "object") return null;
+  const bounds = (config as { payoutBounds?: unknown }).payoutBounds;
+  if (!bounds || typeof bounds !== "object") return null;
+  const { minPaise, maxPaise } = bounds as {
+    minPaise?: unknown;
+    maxPaise?: unknown;
+  };
+  if (
+    typeof minPaise !== "number" ||
+    typeof maxPaise !== "number" ||
+    !Number.isFinite(minPaise) ||
+    !Number.isFinite(maxPaise) ||
+    maxPaise <= minPaise
+  ) {
+    return null;
+  }
+  return { minPaise, maxPaise };
+}
 
 /**
  * Drizzle-backed task-play stores (sequencing step 3, DESIGN §6/§8.1). One factory
@@ -294,6 +331,12 @@ export function createTaskStore(
           bonusPaise: studies.bonusPaise,
           minTimeS: studies.minTimeS,
           targetCompletions: studies.targetCompletions,
+          // #129: the template id (denormalized) tells us which cards carry a
+          // choice-linked variable payout (Beat the Clock); `current_spec_id`
+          // points at the spec we read the payout RANGE bounds from. NULL for
+          // legacy/flat studies → no range, no behaviour change.
+          studyTemplateId: studies.studyTemplateId,
+          currentSpecId: studies.currentSpecId,
         })
         .from(studies)
         .where(
@@ -307,6 +350,34 @@ export function createTaskStore(
           ),
         )
         .orderBy(desc(studies.createdAt));
+
+      // #129 — variable-payout RANGE bounds for Beat-the-Clock cards. DISPLAY ONLY:
+      // resolve each BTC study's current spec and read its `payoutBounds` so the card
+      // /wrapper can show "₹20–₹60" instead of a flat floor. Flat studies have no BTC
+      // template → this map stays empty for them and they render byte-identical.
+      // One batched read of the referenced spec rows (no N+1; the payout authority
+      // #113 is untouched — we only mirror the bounds it already uses).
+      const btcSpecIds = rows
+        .filter(
+          (r) =>
+            r.studyTemplateId === BEAT_THE_CLOCK_TEMPLATE_ID &&
+            r.currentSpecId !== null,
+        )
+        .map((r) => r.currentSpecId as string);
+      const boundsBySpecId = new Map<
+        string,
+        { minPaise: number; maxPaise: number }
+      >();
+      if (btcSpecIds.length) {
+        const specRows = await db
+          .select({ id: studySpecs.id, config: studySpecs.config })
+          .from(studySpecs)
+          .where(inArray(studySpecs.id, btcSpecIds));
+        for (const s of specRows) {
+          const bounds = btcRewardBounds(s.config);
+          if (bounds) boundsBySpecId.set(s.id, bounds);
+        }
+      }
 
       // Budget-cap fill per study (build: study budget cap): a card is `full`
       // when completed + live-issued >= target. Counts are computed only for the
@@ -349,16 +420,40 @@ export function createTaskStore(
         }
       }
 
-      return rows.map((r) => ({
-        studyId: r.studyId,
-        title: r.title,
-        pricePaise: r.pricePaise,
-        bonusPaise: r.bonusPaise,
-        minTimeS: r.minTimeS,
-        full:
-          r.targetCompletions !== null &&
-          (fillByStudy.get(r.studyId) ?? 0) >= r.targetCompletions,
-      }));
+      return rows.map((r) => {
+        // #129: attach the variable-payout RANGE for a BTC study, but only when the
+        // resolved bounds are CONSISTENT with the study's guaranteed floor — the
+        // server pays `clamp(.., minPaise, maxPaise)` and `pricePaise` is the floor
+        // it auto-releases, so the advertised floor must equal `pricePaise` and the
+        // cap must exceed it. A drift (spec floor ≠ `pricePaise`) drops the range
+        // and the card renders the honest flat floor rather than a number we can't
+        // back. The realized payout (#113) is unchanged regardless.
+        const bounds = r.currentSpecId
+          ? boundsBySpecId.get(r.currentSpecId)
+          : undefined;
+        const variable =
+          bounds &&
+          bounds.minPaise === Number(r.pricePaise) &&
+          bounds.maxPaise > bounds.minPaise
+            ? bounds
+            : undefined;
+        return {
+          studyId: r.studyId,
+          title: r.title,
+          pricePaise: r.pricePaise,
+          bonusPaise: r.bonusPaise,
+          ...(variable
+            ? {
+                rewardMinPaise: BigInt(variable.minPaise),
+                rewardMaxPaise: BigInt(variable.maxPaise),
+              }
+            : {}),
+          minTimeS: r.minTimeS,
+          full:
+            r.targetCompletions !== null &&
+            (fillByStudy.get(r.studyId) ?? 0) >= r.targetCompletions,
+        };
+      });
     },
 
     // --- EarningsStore ---------------------------------------------------

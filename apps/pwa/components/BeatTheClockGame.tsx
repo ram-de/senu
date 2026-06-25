@@ -165,6 +165,11 @@ export function BeatTheClockGame({
       {phase === "intro" && (
         <Intro
           durationS={view.sessionDurationS}
+          // #129 — make the upside salient before the timer starts: state the
+          // GUARANTEED floor + the reachable CAP up front (the same floor/cap the
+          // runtime/payout authority uses; display only).
+          floorPaise={view.payoutFloorPaise}
+          capPaise={view.payoutCapPaise}
           onStart={() => setPhase("persona")}
         />
       )}
@@ -235,15 +240,29 @@ function clock(totalS: number): string {
 
 function Intro({
   durationS,
+  floorPaise,
+  capPaise,
   onStart,
 }: {
   durationS: number;
+  /** Guaranteed payout floor in paise (#129) — shown up front as "Guaranteed ₹X". */
+  floorPaise: number;
+  /** Payout cap in paise (#129) — shown up front as "earn up to ₹Y". */
+  capPaise: number;
   onStart: () => void;
 }) {
   const minutes = Math.round(durationS / 60);
   return (
     <div className="game-card" data-testid="btc-intro">
       <h1 className="game-title">Beat the Clock</h1>
+      {/* #129 — the upside, salient BEFORE the timer: a guaranteed floor that grows
+          toward the cap by grabbing the right deals. Whole-rupee labels (deals are
+          whole-rupee); these are the spec's payoutBounds — display only, the server
+          (#113) remains the payout authority. */}
+      <p className="game-upside" data-testid="btc-intro-upside">
+        Guaranteed <strong>{rupees(floorPaise)}</strong>. Grab cash deals against
+        the clock — earn up to <strong>{rupees(capPaise)}</strong>.
+      </p>
       <p className="game-lede">
         A {minutes}-minute dash. Grab the deals worth your time — but every deal
         costs seconds, and there are more than you can grab. Choose wisely.

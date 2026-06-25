@@ -35,6 +35,17 @@ export interface Task {
   bonusPaise: number;
   /** Formatted ₹ bonus, or null when the study has none. Marigold, never §9-green. */
   bonusFormatted: string | null;
+  /**
+   * #129 — variable-payout (Beat the Clock) RANGE. `true` ⇒ the ₹ a participant
+   * earns varies with play; the card/brief/wrapper show the floor→cap range instead
+   * of a flat reward. `false`/absent ⇒ a FLAT study (base ± fixed bonus), rendered
+   * exactly as before. DISPLAY ONLY — the server (#113) is the sole payout authority.
+   */
+  variablePayout?: boolean;
+  /** Formatted guaranteed floor (= rewardFormatted) for a variable-payout study. */
+  rewardMinFormatted?: string | null;
+  /** Formatted hard cap for a variable-payout study; null for a flat study. */
+  rewardMaxFormatted?: string | null;
   minTimeS: number;
   approxMinutes: number;
   /** Budget full → greyed card, can't be started (build: study budget cap). */
@@ -247,6 +258,11 @@ export function TaskApp({
         tr={tr}
         title={mode.started.task.title}
         reward={mode.started.task.rewardFormatted}
+        // #129 — for a variable-payout (Beat the Clock) study, hand the wrapper the
+        // floor (= reward) + cap so the chip + footer communicate the RANGE/upside
+        // instead of a flat ₹20. Absent for a flat study (wrapper unchanged).
+        variablePayout={mode.started.task.variablePayout}
+        rewardMaxFormatted={mode.started.task.rewardMaxFormatted ?? undefined}
         launchUrl={mode.started.launchUrl}
         // The minimum-duration effort floor is the natural fallback un-lock for the
         // finish CTA (#103): a participant can't legitimately finish before it, and
@@ -406,9 +422,9 @@ function TasksList({
               // can't start it (build: study budget cap). Reward chip stays
               // marigold; no payout-green on these chips (§9). `.hi` marigold edge
               // marks a high-value card (one carrying a bonus), per mock 02.
-              className={`task-card task${t.bonusFormatted && !t.full ? " hi" : ""}${
-                t.full ? " is-full" : ""
-              }`}
+              className={`task-card task${
+                (t.bonusFormatted || t.variablePayout) && !t.full ? " hi" : ""
+              }${t.full ? " is-full" : ""}`}
               onClick={() => onOpen(t)}
               disabled={t.full}
               aria-disabled={t.full}
@@ -444,19 +460,36 @@ function TasksList({
                 </div>
               </div>
               {/* Payout block — marigold ink (future/potential, never §9-green).
-                  Base reward big; bonus as the small marigold sub-line. */}
-              {!t.full && (
-                <div className="task-pay pay">
-                  <span className="task-pay-amt" data-testid="reward-chip">
-                    {t.rewardFormatted}
-                  </span>
-                  <small data-testid={t.bonusFormatted ? "bonus-chip" : undefined}>
-                    {t.bonusFormatted
-                      ? `+${t.bonusFormatted} ${tr("feed_pay_bonus")}`
-                      : tr("feed_pay_base")}
-                  </small>
-                </div>
-              )}
+                  FLAT study: base reward big + "+₹X bonus" / "base" sub-line
+                  (unchanged, byte-identical). VARIABLE-PAYOUT study (#129, Beat
+                  the Clock): a "₹20–₹60" RANGE + a "guaranteed ₹20 · up to ₹60"
+                  sub-label, so the upside is visible and it never reads as a flat
+                  low gig. The floor (rewardFormatted) is guaranteed; the cap is
+                  the hard cap the server clamps to (#113). */}
+              {!t.full &&
+                (t.variablePayout && t.rewardMaxFormatted ? (
+                  <div className="task-pay pay">
+                    <span className="task-pay-amt" data-testid="reward-range-chip">
+                      {t.rewardFormatted}–{t.rewardMaxFormatted}
+                    </span>
+                    <small data-testid="reward-range-sub">
+                      {tr("feed_pay_range_sub")
+                        .replace("{min}", t.rewardMinFormatted ?? t.rewardFormatted)
+                        .replace("{max}", t.rewardMaxFormatted)}
+                    </small>
+                  </div>
+                ) : (
+                  <div className="task-pay pay">
+                    <span className="task-pay-amt" data-testid="reward-chip">
+                      {t.rewardFormatted}
+                    </span>
+                    <small data-testid={t.bonusFormatted ? "bonus-chip" : undefined}>
+                      {t.bonusFormatted
+                        ? `+${t.bonusFormatted} ${tr("feed_pay_bonus")}`
+                        : tr("feed_pay_base")}
+                    </small>
+                  </div>
+                ))}
             </button>
           ))
         )}
@@ -490,10 +523,35 @@ function TaskBrief({
       </div>
       <div className="app-pad scroll grow" style={{ paddingTop: 14 }}>
         <div className="brief-earn">
-          <span className="k">{tr("brief_earn_label")}</span>
-          {/* Earn figure in marigold ink — not payout-green (nothing confirmed). */}
-          <span className="v">{task.rewardFormatted}</span>
+          {/* #129 — a variable-payout (Beat the Clock) study labels this as the
+              GUARANTEED floor and shows the ₹X–₹Y range, with an "up to ₹Y" hint
+              below, so the upside is salient before play. A flat study renders the
+              base reward exactly as before. Marigold ink, never §9-green. */}
+          {task.variablePayout && task.rewardMaxFormatted ? (
+            <span className="k">{tr("brief_earn_label_range")}</span>
+          ) : (
+            <span className="k">{tr("brief_earn_label")}</span>
+          )}
+          <span
+            className="v"
+            // Test hook ONLY on the variable-payout path — a flat brief's earn DOM
+            // stays byte-identical to before (#129 guardrail).
+            data-testid={
+              task.variablePayout && task.rewardMaxFormatted
+                ? "brief-earn-amt"
+                : undefined
+            }
+          >
+            {task.variablePayout && task.rewardMaxFormatted
+              ? `${task.rewardFormatted}–${task.rewardMaxFormatted}`
+              : task.rewardFormatted}
+          </span>
         </div>
+        {task.variablePayout && task.rewardMaxFormatted && (
+          <p className="brief-earn-hint" data-testid="brief-earn-hint">
+            {tr("brief_earn_range_hint").replace("{max}", task.rewardMaxFormatted)}
+          </p>
+        )}
         {/* PROMINENT effort-bonus block (founder ask): a student must see WHAT the
             bonus is and HOW to earn it before playing — never a footnote. The
             "how" describes genuine, controllable behaviours; it deliberately does

@@ -37,6 +37,14 @@ export async function GET(): Promise<Response> {
     ok: true,
     tasks: cards.map((c) => {
       const bonusPaise = Number(c.bonusPaise);
+      // #129 — a variable-payout (Beat the Clock) study carries a ₹ RANGE: the
+      // guaranteed floor (= pricePaise) and the reachable cap from the spec's
+      // payoutBounds. Absent ⇒ a FLAT study (the existing base ± fixed-bonus
+      // shape), which serializes byte-identically (no new keys). DISPLAY ONLY —
+      // the server-side computed payout (#113) stays the sole authority; the cap
+      // is the hard cap the server clamps to, nothing beyond it is implied.
+      const variablePayout =
+        c.rewardMinPaise !== undefined && c.rewardMaxPaise !== undefined;
       return {
         studyId: c.studyId,
         title: c.title,
@@ -47,6 +55,19 @@ export async function GET(): Promise<Response> {
         // Marigold on the client, never payout-green (§9) — nothing is paid yet.
         bonusPaise,
         bonusFormatted: bonusPaise > 0 ? formatPaise(bonusPaise) : null,
+        // Variable-payout RANGE (#129) — added ONLY for a BTC study. A flat study
+        // gets NO new keys, so its serialized payload is byte-identical to before
+        // (the client keys off `variablePayout` being truthy/absent). The min is the
+        // guaranteed floor (= pricePaise); the max is the hard cap the server clamps to.
+        ...(variablePayout
+          ? {
+              variablePayout: true,
+              rewardMinPaise: Number(c.rewardMinPaise),
+              rewardMaxPaise: Number(c.rewardMaxPaise),
+              rewardMinFormatted: formatPaise(Number(c.rewardMinPaise)),
+              rewardMaxFormatted: formatPaise(Number(c.rewardMaxPaise)),
+            }
+          : {}),
         minTimeS: c.minTimeS,
         approxMinutes: Math.max(1, Math.round(c.minTimeS / 60)),
         // Budget full → the card renders greyed/"Full" and can't be started (§cap).

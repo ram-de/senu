@@ -100,6 +100,17 @@ describe("BeatTheClockGame — persona-before-session firewall", () => {
   });
 });
 
+describe("BeatTheClockGame — intro surfaces the upside before the timer (#129)", () => {
+  it("states the guaranteed floor + the reachable cap up front", () => {
+    renderGame(makeView({ payoutFloorPaise: 2000, payoutCapPaise: 6000 }));
+    const upside = screen.getByTestId("btc-intro-upside");
+    expect(upside.textContent!.toLowerCase()).toContain("guaranteed");
+    expect(upside.textContent).toContain("₹20"); // floor
+    expect(upside.textContent).toContain("₹60"); // cap
+    expect(upside.textContent!.toLowerCase()).toContain("up to");
+  });
+});
+
 describe("BeatTheClockGame — blinding (no arm leaks to the client)", () => {
   it("renders the spec's session view without any arm identity in the DOM", () => {
     const spec = buildDefaultBeatTheClockSpec();
