@@ -115,6 +115,17 @@ export interface DataProductMap {
      * sign-companion (Beat the Clock's `earnedAboveBar`). Rides the `ab_outcome` block
      * alongside the continuous primary. Absent for a binary primary. */
     binaryOutcomeField?: string;
+    /**
+     * BACKWARD-COMPATIBILITY for a `"continuous"` primary (Beat the Clock Experiment 2,
+     * codex P1): a row written under the SAME schema id BEFORE the continuous primary
+     * existed (an Experiment-1 row carrying only the legacy `converted` field, never
+     * `earnedPaise`). When the declared continuous `primaryOutcome` field is ABSENT but
+     * this legacy field is PRESENT, the export falls back to the legacy BINARY outcome
+     * (and tags the block `outcomeType: "binary"`) instead of silently emitting
+     * `outcome: null`. So bumping `v1` to the continuous contract never DROPS a legacy
+     * row's conversion outcome — it degrades gracefully to what that row actually has.
+     * Absent ⇒ no fallback (the strict path). Ignored for a binary primary. */
+    legacyBinaryPrimary?: string;
   };
 }
 
@@ -479,6 +490,11 @@ export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
       armField: "arm",
       outcomeType: "continuous",
       binaryOutcomeField: "earnedAboveBar",
+      // BACKWARD-COMPAT (codex P1): an Experiment-1 row under this same schema id
+      // carries only the legacy `converted` (no `earnedPaise`). The export then falls
+      // back to `converted` (binary) instead of nulling it — bumping v1 to the
+      // continuous contract never drops a legacy row's conversion outcome.
+      legacyBinaryPrimary: "converted",
     },
   },
 };
@@ -788,18 +804,36 @@ export function splitDataProducts(
   }
 
   const armRaw = behavior.values[map.abOutcome.armField];
-  const outcomeRaw = behavior.values[map.abOutcome.primaryOutcome];
+  let primaryField = map.abOutcome.primaryOutcome;
+  let outcomeRaw = behavior.values[primaryField];
   // CONTINUOUS primary (Beat the Clock Experiment 2): carry the numeric primary +
   // the binary sign-companion. A binary primary (GTP / battery) takes the legacy
   // path — `outcomeType`/binary fields are OMITTED so those rows are unchanged.
-  const isContinuous = map.abOutcome.outcomeType === "continuous";
+  let isContinuous = map.abOutcome.outcomeType === "continuous";
+
+  // BACKWARD-COMPATIBILITY (codex P1): a row written under this schema id BEFORE the
+  // continuous primary existed has no `earnedPaise` field but DOES carry the legacy
+  // binary `converted`. Rather than emit `outcome: null` (silently losing the only
+  // outcome that row has), fall back to the legacy binary primary and tag the block
+  // `binary`. Only when the continuous field is genuinely absent AND the legacy field
+  // is present — a true Exp-2 row (which always carries `earnedPaise`) never falls back.
+  if (
+    isContinuous &&
+    outcomeRaw === undefined &&
+    map.abOutcome.legacyBinaryPrimary !== undefined &&
+    behavior.values[map.abOutcome.legacyBinaryPrimary] !== undefined
+  ) {
+    primaryField = map.abOutcome.legacyBinaryPrimary;
+    outcomeRaw = behavior.values[primaryField];
+    isContinuous = false; // a legacy row IS the binary shape — don't claim continuous.
+  }
 
   const abOutcome: AbOutcomeBlock = {
     kind: "ab_outcome",
     schema: schema.id,
     // VERBATIM — never session_persistence→retention.
     metric: map.abOutcome.metric,
-    primaryOutcome: map.abOutcome.primaryOutcome,
+    primaryOutcome: primaryField,
     arm: typeof armRaw === "string" ? armRaw : null,
     outcome: outcomeRaw === undefined ? null : outcomeRaw,
   };

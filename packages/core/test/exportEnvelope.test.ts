@@ -612,14 +612,41 @@ describe("beat_the_clock.v1 dual data products (persona_profile + ab_outcome)", 
     expect(split.abOutcome).not.toHaveProperty("payout.payoutPaise");
   });
 
-  it("a dropped/absent primary reads as null, never fabricated", () => {
+  it("a dropped/absent primary (and no legacy companion) reads as null, never fabricated", () => {
+    // BOTH the continuous primary AND the legacy `converted` absent ⇒ a genuine null
+    // on the continuous contract (no fabrication, no spurious fallback).
     const behavior = sanitizeBehavior(
-      btcPayload({ earnedPaise: undefined }),
+      btcPayload({ earnedPaise: undefined, converted: undefined }),
       BEAT_THE_CLOCK_V1,
     );
     const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
     expect(split?.abOutcome.outcome).toBeNull();
     expect(split?.abOutcome.outcomeType).toBe("continuous");
+  });
+
+  it("a LEGACY Experiment-1 row (only `converted`, no `earnedPaise`) falls back to the binary primary, not null (codex P1)", () => {
+    // A row written under this same schema id BEFORE the continuous primary existed:
+    // it carries the legacy binary `converted` but no `earnedPaise`. The export must
+    // NOT silently null the only outcome that row has — it degrades to the binary
+    // `converted` it actually carries, tagged `binary` (back-compat, no data loss).
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        earnedPaise: undefined,
+        earnedAboveBar: undefined,
+        converted: false,
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("converted");
+    expect(split?.abOutcome.outcome).toBe(false); // the legacy binary outcome, preserved
+    // Legacy binary shape == `outcomeType` ABSENT (the documented default, identical to
+    // GTP / battery), NOT claimed continuous.
+    expect(split?.abOutcome.outcomeType).toBeUndefined();
+    // The continuous-only companion fields are omitted on the legacy binary path.
+    expect(split?.abOutcome).not.toHaveProperty("binaryOutcome");
+    expect(split?.abOutcome).not.toHaveProperty("binaryOutcomeField");
+    expect(split?.abOutcome.arm).toBe("treatment");
   });
 });
 
