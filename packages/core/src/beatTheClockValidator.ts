@@ -60,8 +60,8 @@ export interface BeatTheClockPreFlightOpts {
    * `beatTheClockSim.test.ts`). REQUIRED when the spec's `primaryOutcome` is the
    * CONTINUOUS `earnedPaise` (Experiment 2): the power gate then sizes on the
    * two-sample MEAN test with this σ + the registered mean-difference MDE (in paise).
-   * Ignored for a proportion primary (`earnedAboveBar` / legacy `converted`), which
-   * keeps the two-proportion sizing. Absent + a continuous primary ⇒ the power check
+   * Ignored for the proportion primary (the legacy `converted`), which keeps the
+   * two-proportion sizing. Absent + a continuous primary ⇒ the power check
    * BLOCKS ("supply the earnedPaise SD"), so a mean primary can never be sized as a
    * proportion by accident.
    */
@@ -69,8 +69,9 @@ export interface BeatTheClockPreFlightOpts {
 }
 
 /** The CONTINUOUS Experiment 2 primary outcome — sized on the two-sample MEAN test
- * (needs `earnedPaiseSd`). Any other primary is a proportion (`earnedAboveBar` /
- * legacy `converted`), sized on the two-proportion test. */
+ * (needs `earnedPaiseSd`). The only other selectable primary is the legacy binary
+ * `converted`, sized on the two-proportion test. (`earnedAboveBar` is the continuous
+ * primary's sign-companion, not a selectable primary — see templates.ts `measures`.) */
 const CONTINUOUS_PRIMARY_OUTCOME = "earnedPaise";
 
 // ---------------------------------------------------------------------------
@@ -331,7 +332,7 @@ export function preFlightCheckBeatTheClock(
   //     supplied `earnedPaiseSd` (σ, paise) + the registered mean-difference MDE (in
   //     paise). A continuous MDE is NOT a proportion, so the (0,1) feasibility check
   //     does NOT apply; instead the SD must be supplied (else BLOCK).
-  //   - PROPORTION primary (`earnedAboveBar` / legacy `converted`): the unchanged
+  //   - PROPORTION primary (the legacy binary `converted`): the unchanged
   //     two-proportion sizing with the (0,1) risk-difference feasibility check.
   // Binds on min(reachableN, planned n) ≥ requiredN. NEVER warns. Reads the VALIDATED spec only.
   if (parsed.ok) {

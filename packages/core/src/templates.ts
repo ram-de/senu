@@ -670,10 +670,16 @@ export const BEAT_THE_CLOCK_TEMPLATE_V1: GameTemplate = {
     // The TRIAL outcomes a `primaryOutcome` may name (Experiment 2):
     //   - `earnedPaise`     — the CONTINUOUS realized clamped ₹ (the new primary,
     //                         variance-bearing; scored on the signed MEAN difference);
-    //   - `earnedAboveBar`  — the binary `payoutPaise >= BAR` sign companion;
     //   - `converted`       — the LEGACY binary `claims.length > 0` (ceilinged; kept a
     //                         measure for back-compat, never the Exp-2 primary).
-    measures: ["earnedPaise", "earnedAboveBar", "converted"],
+    // `earnedAboveBar` is DELIBERATELY NOT a selectable primary (codex P2): it is the
+    // continuous primary's binary SIGN-COMPANION — exported as a first-class FIELD and
+    // wired as the `binaryOutcomeField` that rides alongside `earnedPaise`, never the
+    // standalone declared primary. Listing it here would let the parser accept
+    // `primaryOutcome: "earnedAboveBar"`, which the payload/export path does not carry
+    // as a primary, so a launched study would analyze the wrong field. Omitted on
+    // purpose; it still exports as the companion.
+    measures: ["earnedPaise", "converted"],
     // Pre-session persona covariates (collected BEFORE the session) — exported for
     // stratification, never a primary outcome.
     covariates: ["budgetPressure", "shoppingStyle", "riskAppetite"],
