@@ -43,20 +43,22 @@ export default async function StudiesPage() {
                 <th className="num">target</th>
                 <th className="num">min-time</th>
                 <th>hmac ref</th>
-                <th></th>
+                <th className="num">edit</th>
               </tr>
             </thead>
             <tbody>
               {studies.map((s) => (
                 <tr key={s.id}>
                   <td>
-                    <span className="disp">{s.name}</span>
-                    {s.title !== s.name && (
-                      <span style={{ color: "var(--senu-ink-faint)" }}>
-                        {" "}
-                        · {s.title}
-                      </span>
-                    )}
+                    <a href={`/studies/${s.id}`} className="row-link">
+                      <span className="disp">{s.name}</span>
+                      {s.title !== s.name && (
+                        <span style={{ color: "var(--senu-ink-faint)" }}>
+                          {" "}
+                          · {s.title}
+                        </span>
+                      )}
+                    </a>
                     {s.lockedAt && (
                       <span
                         className="chip"
@@ -79,12 +81,9 @@ export default async function StudiesPage() {
                   <td style={{ color: "var(--senu-ink-faint)" }}>
                     {s.hmacSecretRef}
                   </td>
-                  <td>
-                    <a
-                      href={`/studies/${s.id}`}
-                      style={{ textDecoration: "underline" }}
-                    >
-                      detail
+                  <td className="num">
+                    <a href={`/studies/${s.id}`} className="row-action">
+                      edit →
                     </a>
                   </td>
                 </tr>
