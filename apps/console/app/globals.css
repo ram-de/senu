@@ -230,8 +230,17 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--senu-hairline);
   border-radius: var(--senu-r-admin);
   background: #fff;
-  overflow: hidden;
+  /* overflow-x auto, not hidden: long no-wrap rows (e.g. auto-named studies)
+   * can push the table past the container — `hidden` silently CLIPPED the
+   * rightmost action column off-screen, hiding the only edit affordance. */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
+/* Row links: the study name (and the right-edge action) navigate to the
+ * per-study detail/edit page. Underline on hover so the row reads as clickable. */
+table.t a.row-link { color: var(--senu-ink); text-decoration: none; }
+table.t a.row-link:hover { text-decoration: underline; }
+table.t a.row-action { color: var(--senu-ink); text-decoration: underline; white-space: nowrap; }
 table.t {
   width: 100%;
   border-collapse: collapse;
