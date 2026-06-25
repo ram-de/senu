@@ -205,7 +205,8 @@ describe("handleStudioLaunch — Counter-Intuition Battery (epic #98)", () => {
 });
 
 describe("handleStudioLaunch — Beat the Clock (epic #115)", () => {
-  /** The default 800 N powers the single binary `converted` outcome → PASSES. */
+  /** The default 800 N powers the CONTINUOUS `earnedPaise` mean test (requiredN ≈ 544
+   * at the registered σ + MDE 300 paise) → PASSES. */
   const BTC_FORM = {
     ...DEFAULT_STUDIO_FORM,
     templateId: BEAT_THE_CLOCK_TEMPLATE_ID,
@@ -221,7 +222,7 @@ describe("handleStudioLaunch — Beat the Clock (epic #115)", () => {
     expect(res.paradigm).toBe("beatTheClock");
     if (res.paradigm !== "beatTheClock") throw new Error("unreachable");
     expect(res.spec.templateId).toBe(BEAT_THE_CLOCK_TEMPLATE_V1.id);
-    expect(res.spec.primaryOutcome).toBe("converted");
+    expect(res.spec.primaryOutcome).toBe("earnedPaise");
     expect(res.spec.arms.map((a) => a.name)).toEqual(["control", "treatment"]);
     expect(res.checks.every((c) => c.status === "pass")).toBe(true);
   });

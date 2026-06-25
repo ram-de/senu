@@ -421,7 +421,14 @@ function btcPayload(over: Record<string, unknown> = {}): Record<string, unknown>
       riskAppetite: "bold",
     },
     arm: "treatment",
+    // Experiment 2: the PRIMARY is the continuous `earnedPaise` (= payout.payoutPaise,
+    // server-derived) + the binary `earnedAboveBar` (>= ₹30 bar). `converted` is the
+    // legacy ceilinged binary, kept for back-compat.
+    earnedPaise: 5500,
+    earnedAboveBar: true,
     converted: true,
+    // PROVENANCE: the runtime stamps the spec's frozen primary (an Exp-2 row here).
+    primaryOutcomeField: "earnedPaise",
     claimedDealIds: ["combo", "data", "mega"],
     // The carrier (buildBeatTheClockPayload) emits a COUNT of dropped claims, NOT the
     // raw dropped ids (those are untrusted client strings — codex HIGH).
@@ -470,7 +477,12 @@ describe("beat_the_clock.v1 behavior schema (allowlist projection)", () => {
       budgetPressure: "tight",
       shoppingStyle: "fast",
       riskAppetite: "bold",
+      // Experiment 2 primary + sign-companion (server-derived).
+      earnedPaise: 5500,
+      earnedAboveBar: true,
       converted: true,
+      // Provenance stamp: the spec's frozen primary (the legacy-fallback discriminator).
+      primaryOutcomeField: "earnedPaise",
       arm: "treatment",
       // countedDealIds are PROVEN pool members (server-resolved) — safe to ride.
       "payout.countedDealIds": ["data", "mega"],
@@ -587,26 +599,81 @@ describe("beat_the_clock.v1 dual data products (persona_profile + ab_outcome)", 
       "payout.payoutPaise",
     );
 
-    // (b) A/B OUTCOME — SAME shape as Guess the Price (arm + conversion outcome,
-    // metric verbatim). Sidira #478 reads it uniformly across both task types.
+    // (b) A/B OUTCOME — Experiment 2 CONTINUOUS primary (`earnedPaise`, the realized
+    // ₹ scored on the signed MEAN difference) + the binary sign-companion
+    // (`earnedAboveBar`). `metric` is `conversion`, verbatim.
     expect(split.abOutcome.kind).toBe("ab_outcome");
     expect(split.abOutcome.metric).toBe("conversion");
     expect(split.abOutcome.metric).not.toBe("retention");
-    expect(split.abOutcome.primaryOutcome).toBe("converted");
+    expect(split.abOutcome.outcomeType).toBe("continuous");
+    expect(split.abOutcome.primaryOutcome).toBe("earnedPaise");
+    expect(split.abOutcome.outcome).toBe(5500); // continuous ₹ (paise)
+    expect(split.abOutcome.binaryOutcomeField).toBe("earnedAboveBar");
+    expect(split.abOutcome.binaryOutcome).toBe(true);
     expect(split.abOutcome.arm).toBe("treatment");
-    expect(split.abOutcome.outcome).toBe(true);
     // The ab_outcome carries no persona covariate and no payout-audit field.
     expect(split.abOutcome).not.toHaveProperty("budgetPressure");
     expect(split.abOutcome).not.toHaveProperty("payout.payoutPaise");
   });
 
-  it("a dropped/absent outcome reads as null, never fabricated", () => {
+  it("a dropped/absent continuous primary on a STAMPED Exp-2 row reads as null, never recast (codex P2)", () => {
+    // A TRUE Experiment-2 row (stamped `primaryOutcomeField: earnedPaise`) that LOST its
+    // `earnedPaise` (flat/no-payout path, or a malformed row) must read `outcome: null`
+    // on the continuous contract — NOT be recast as a legacy `converted` conversion,
+    // even though it still carries `converted`. The provenance stamp, not field
+    // presence, decides — so missing continuous data is never silently analyzed binary.
     const behavior = sanitizeBehavior(
-      btcPayload({ converted: undefined }),
+      btcPayload({ earnedPaise: undefined, converted: true }), // stamp stays `earnedPaise`
       BEAT_THE_CLOCK_V1,
     );
     const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("earnedPaise");
     expect(split?.abOutcome.outcome).toBeNull();
+    expect(split?.abOutcome.outcomeType).toBe("continuous");
+  });
+
+  it("a LEGACY `converted`-primary STAMPED row (no `earnedPaise`) falls back to the binary primary, not null (codex P1/P2)", () => {
+    // A row a legacy `converted`-primary spec wrote: the runtime stamped
+    // `primaryOutcomeField: converted` and emitted NO `earnedPaise`. The export must NOT
+    // null the only outcome it has — it degrades to the binary `converted`, tagged
+    // `binary` (back-compat, no data loss). The stamp is what makes this unambiguous.
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        earnedPaise: undefined,
+        earnedAboveBar: undefined,
+        converted: false,
+        primaryOutcomeField: "converted", // the legacy spec's frozen primary
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("converted");
+    expect(split?.abOutcome.outcome).toBe(false); // the legacy binary outcome, preserved
+    // Legacy binary shape == `outcomeType` ABSENT (the documented default, identical to
+    // GTP / battery), NOT claimed continuous.
+    expect(split?.abOutcome.outcomeType).toBeUndefined();
+    // The continuous-only companion fields are omitted on the legacy binary path.
+    expect(split?.abOutcome).not.toHaveProperty("binaryOutcome");
+    expect(split?.abOutcome).not.toHaveProperty("binaryOutcomeField");
+    expect(split?.abOutcome.arm).toBe("treatment");
+  });
+
+  it("an UNSTAMPED row (no provenance) never falls back — strict continuous null", () => {
+    // No `primaryOutcomeField` stamp ⇒ no unambiguous legacy discriminator ⇒ the export
+    // stays on the strict continuous path and reads null, never guessing from presence.
+    const behavior = sanitizeBehavior(
+      btcPayload({
+        earnedPaise: undefined,
+        earnedAboveBar: undefined,
+        converted: false,
+        primaryOutcomeField: undefined,
+      }),
+      BEAT_THE_CLOCK_V1,
+    );
+    const split = splitDataProducts(behavior, BEAT_THE_CLOCK_V1);
+    expect(split?.abOutcome.primaryOutcome).toBe("earnedPaise");
+    expect(split?.abOutcome.outcome).toBeNull();
+    expect(split?.abOutcome.outcomeType).toBe("continuous");
   });
 });
 
@@ -620,9 +687,11 @@ describe("buildSenuExportEnvelope — Beat the Clock dual products per row", () 
     expect(r.abOutcome?.kind).toBe("ab_outcome");
     expect(r.personaProfile?.values.budgetPressure).toBe("tight");
     expect(r.abOutcome?.metric).toBe("conversion");
-    expect(r.abOutcome?.primaryOutcome).toBe("converted");
+    expect(r.abOutcome?.outcomeType).toBe("continuous");
+    expect(r.abOutcome?.primaryOutcome).toBe("earnedPaise");
     expect(r.abOutcome?.arm).toBe("treatment");
-    expect(r.abOutcome?.outcome).toBe(true);
+    expect(r.abOutcome?.outcome).toBe(5500);
+    expect(r.abOutcome?.binaryOutcome).toBe(true);
     // The flat behavior block still carries the choice audit (payout.* fields).
     expect(r.behavior.schema).toBe("beat_the_clock.v1");
     expect(r.behavior.values["payout.payoutPaise"]).toBe(5500);

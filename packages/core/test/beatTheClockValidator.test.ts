@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   preFlightCheckBeatTheClock,
   requiredBeatTheClockSampleSize,
+  requiredBeatTheClockMeanSampleSize,
+  beatTheClockEarnedPaiseSdForBounds,
 } from "../src/beatTheClockValidator.js";
 import {
   BTC_NEUTRAL_LEVER,
@@ -9,10 +11,14 @@ import {
   BTC_DEFAULT_MIN_PAISE,
   BTC_DEFAULT_MAX_PAISE,
   BEAT_THE_CLOCK_EXPERIMENT_1,
+  BEAT_THE_CLOCK_EXPERIMENT_2,
   effectiveLever,
   type BeatTheClockSpec,
 } from "../src/beatTheClock.js";
-import { BEAT_THE_CLOCK_TEMPLATE_V1 } from "../src/templates.js";
+import {
+  BEAT_THE_CLOCK_TEMPLATE_V1,
+  BTC_EARNED_PAISE_SD_PAISE,
+} from "../src/templates.js";
 
 function validSpec(): BeatTheClockSpec {
   return {
@@ -253,5 +259,164 @@ describe("BEAT_THE_CLOCK_EXPERIMENT_1 — the inaugural config is launch-ready",
 
   it("the primary outcome is the binary `converted` the ab_outcome export carries", () => {
     expect(BEAT_THE_CLOCK_EXPERIMENT_1.primaryOutcome).toBe("converted");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// EXPERIMENT 2 (the superseding config): the CONTINUOUS `earnedPaise` primary +
+// the H2 loud-timer counter-intuitive lever. The mean-difference power gate must
+// ACCEPT at the planned N. This is the Experiment 2 "pre-flight passes" deliverable.
+// ---------------------------------------------------------------------------
+describe("requiredBeatTheClockMeanSampleSize — two-sample mean sizing", () => {
+  it("sizes the CONTINUOUS primary on σ + the mean-difference MDE (paise)", () => {
+    // σ=1248, MDE=300, α=0.05, balanced: perArm = ceil((1.96+0.8416)^2 · 2 · 1248^2 / 300^2)
+    // = 272 → total ceil(272/0.5)=544 → already a multiple of blockSize 2.
+    const { requiredN } = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE,
+    );
+    expect(requiredN).toBe(544);
+  });
+
+  it("a larger σ (more spread) demands a larger N", () => {
+    const wide = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE * 2,
+    ).requiredN;
+    const tight = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE,
+    ).requiredN;
+    expect(wide).toBeGreaterThan(tight);
+  });
+
+  it("rejects a non-positive σ", () => {
+    expect(() =>
+      requiredBeatTheClockMeanSampleSize(BEAT_THE_CLOCK_EXPERIMENT_2, 0),
+    ).toThrow();
+  });
+});
+
+describe("beatTheClockEarnedPaiseSdForBounds — window-adjusted σ (codex P2)", () => {
+  const DEFAULT = { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE };
+
+  it("returns the registered σ verbatim at the DEFAULT window", () => {
+    expect(
+      beatTheClockEarnedPaiseSdForBounds(DEFAULT, BTC_EARNED_PAISE_SD_PAISE),
+    ).toBe(BTC_EARNED_PAISE_SD_PAISE);
+  });
+
+  it("SCALES σ UP for a WIDER window (more variance ⇒ a wider config needs more N)", () => {
+    // Double the clamp width (₹20–₹100 = 8000 vs the default 4000) ⇒ 2× σ.
+    const wide = beatTheClockEarnedPaiseSdForBounds(
+      { minPaise: 2000, maxPaise: 10000 },
+      BTC_EARNED_PAISE_SD_PAISE,
+    );
+    expect(wide).toBeCloseTo(BTC_EARNED_PAISE_SD_PAISE * 2, 5);
+    // And that raises requiredN above the default-window figure (conservative gate).
+    const wideN = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      wide,
+    ).requiredN;
+    const defN = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE,
+    ).requiredN;
+    expect(wideN).toBeGreaterThan(defN);
+  });
+
+  it("FLOORS at the registered σ for a NARROWER window (never understates N)", () => {
+    // A narrower clamp can only REDUCE variance, so the default σ is already an over-
+    // estimate — we keep it rather than shrink N below the measured baseline.
+    expect(
+      beatTheClockEarnedPaiseSdForBounds(
+        { minPaise: 3000, maxPaise: 4000 },
+        BTC_EARNED_PAISE_SD_PAISE,
+      ),
+    ).toBe(BTC_EARNED_PAISE_SD_PAISE);
+  });
+});
+
+describe("BEAT_THE_CLOCK_EXPERIMENT_2 — the superseding config is launch-ready", () => {
+  const PLANNED_N = BEAT_THE_CLOCK_EXPERIMENT_2.power.n;
+  const exp2Opts = (over = {}) =>
+    opts({
+      reachableN: PLANNED_N,
+      earnedPaiseSd: BTC_EARNED_PAISE_SD_PAISE,
+      ...over,
+    });
+
+  it("the CONTINUOUS primary is `earnedPaise`, the lever is the H2 loud timer", () => {
+    expect(BEAT_THE_CLOCK_EXPERIMENT_2.primaryOutcome).toBe("earnedPaise");
+    const control = BEAT_THE_CLOCK_EXPERIMENT_2.arms.find(
+      (a) => a.role === "baseline",
+    )!;
+    const treatment = BEAT_THE_CLOCK_EXPERIMENT_2.arms.find(
+      (a) => a.role === "manipulation",
+    )!;
+    const cEff = effectiveLever(control.lever);
+    const tEff = effectiveLever(treatment.lever);
+    // The ONLY effective difference is the timer style (calm → loud); every other
+    // rendered facet is identical (one clean counter-intuitive lever, nothing else).
+    expect(cEff.timerStyle).toBe("calm");
+    expect(tEff.timerStyle).toBe("loud");
+    expect(tEff.sortMode).toBe(cEff.sortMode);
+    expect(tEff.savingsFraming).toBe(cEff.savingsFraming);
+    expect(tEff.urgencyBadge).toBeUndefined();
+    expect(tEff.decoy).toBeUndefined();
+    // Payout firewall: the arm carries no payout knob; the bounds are the invariant
+    // window (realized ₹ from claimed deals + bounds, never the arm).
+    expect(BEAT_THE_CLOCK_EXPERIMENT_2.payoutBounds).toEqual({
+      minPaise: BTC_DEFAULT_MIN_PAISE,
+      maxPaise: BTC_DEFAULT_MAX_PAISE,
+    });
+  });
+
+  it("the mean-difference power gate ACCEPTS at the planned N (1116 ≥ required 544)", () => {
+    const { requiredN } = requiredBeatTheClockMeanSampleSize(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      BTC_EARNED_PAISE_SD_PAISE,
+    );
+    expect(requiredN).toBe(544);
+    expect(PLANNED_N).toBeGreaterThanOrEqual(requiredN);
+    const r = preFlightCheckBeatTheClock(BEAT_THE_CLOCK_EXPERIMENT_2, exp2Opts());
+    expect(byId(r, "power")?.status).toBe("pass");
+  });
+
+  it("the WHOLE pre-flight checklist is ACCEPTED (not blocked) for a real launch", () => {
+    const r = preFlightCheckBeatTheClock(BEAT_THE_CLOCK_EXPERIMENT_2, exp2Opts());
+    expect(r.blocked).toBe(false);
+    expect(byId(r, "schema_valid")?.status).toBe("pass");
+    expect(byId(r, "payout_firewall")?.status).toBe("pass");
+    expect(byId(r, "power")?.status).toBe("pass");
+    expect(byId(r, "manipulation_present")?.status).toBe("pass");
+    expect(byId(r, "firewall_no_leakage")?.status).toBe("pass");
+    expect(byId(r, "comprehension_gate")?.status).toBe("pass");
+    expect(byId(r, "demand_cue_lint")?.status).toBe("pass");
+  });
+
+  it("the continuous power gate BLOCKS when the earnedPaise SD is not supplied", () => {
+    // A mean primary sized as a proportion by accident is exactly the bug Experiment 2
+    // fixes — without σ the gate must refuse, never silently mis-size.
+    const r = preFlightCheckBeatTheClock(
+      BEAT_THE_CLOCK_EXPERIMENT_2,
+      opts({ reachableN: PLANNED_N }), // no earnedPaiseSd
+    );
+    expect(byId(r, "power")?.status).toBe("block");
+    expect(byId(r, "power")?.detail).toContain("earnedPaiseSd");
+    expect(r.blocked).toBe(true);
+  });
+
+  it("blocks an underpowered continuous study (planned < required)", () => {
+    const s: BeatTheClockSpec = {
+      ...BEAT_THE_CLOCK_EXPERIMENT_2,
+      power: { ...BEAT_THE_CLOCK_EXPERIMENT_2.power, n: 100 },
+    };
+    const r = preFlightCheckBeatTheClock(
+      s,
+      opts({ reachableN: 1_000_000, earnedPaiseSd: BTC_EARNED_PAISE_SD_PAISE }),
+    );
+    expect(byId(r, "power")?.status).toBe("block");
+    expect(r.blocked).toBe(true);
   });
 });

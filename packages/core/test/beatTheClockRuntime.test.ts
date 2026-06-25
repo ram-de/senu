@@ -33,7 +33,11 @@ describe("beatTheClockRuntime — default fixture spec", () => {
       parseBeatTheClockSpec(spec, BEAT_THE_CLOCK_TEMPLATE_V1),
     ).not.toThrow();
     expect(spec.arms.map((a) => a.name)).toEqual(["control", "treatment"]);
-    expect(spec.primaryOutcome).toBe("converted");
+    // Experiment 2: the CONTINUOUS `earnedPaise` is the primary (not the ceilinged
+    // `converted`); the treatment is the H2 loud timer.
+    expect(spec.primaryOutcome).toBe("earnedPaise");
+    const treatment = spec.arms.find((a) => a.role === "manipulation")!;
+    expect(treatment.lever.timerStyle).toBe("loud");
   });
 
   it("persona item ids match the template covariates", () => {
@@ -355,6 +359,79 @@ describe("beatTheClockRuntime — completion payload", () => {
       cappedDown: false,
       sessionDurationS: 300,
     });
+    // EXPERIMENT 2: the primary outcomes are DERIVED SERVER-SIDE from the payout — the
+    // continuous realized ₹ + the binary sign-companion (5500 ≥ ₹30 bar ⇒ true).
+    expect(payload.earnedPaise).toBe(5500);
+    expect(payload.earnedAboveBar).toBe(true);
+  });
+
+  it("Experiment 2: earnedAboveBar is FALSE below the bar (floor payout)", () => {
+    const payload = buildBeatTheClockPayload({
+      arm: "control",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      payout: {
+        payoutPaise: 2000 as never, // the ₹20 floor — below the ₹30 bar
+        rawClaimedPaise: 700,
+        countedDealIds: ["quick"],
+        droppedDealIds: [],
+        countedTimeCostS: 8,
+        flooredUp: true,
+        cappedDown: false,
+        sessionDurationS: 120,
+      },
+    });
+    expect(payload.earnedPaise).toBe(2000);
+    expect(payload.earnedAboveBar).toBe(false);
+  });
+
+  it("Experiment 2: a LEGACY `converted`-primary spec writes NO `earnedPaise` (export tracks the frozen spec, codex P2)", () => {
+    // When the spec's frozen primary is the legacy `converted` (Experiment 1), the
+    // payload must NOT carry `earnedPaise`/`earnedAboveBar` — so the export resolves
+    // the outcome the spec actually declared (via the legacy fallback), never one it
+    // didn't pre-register on. A continuous (or unthreaded) primary still emits them.
+    const legacy = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      primaryOutcome: "converted",
+      payout: {
+        payoutPaise: 5500 as never,
+        rawClaimedPaise: 8000,
+        countedDealIds: ["data", "mega"],
+        droppedDealIds: [],
+        countedTimeCostS: 30,
+        flooredUp: false,
+        cappedDown: true,
+        sessionDurationS: 120,
+      },
+    });
+    expect(legacy).not.toHaveProperty("earnedPaise");
+    expect(legacy).not.toHaveProperty("earnedAboveBar");
+    expect(legacy.converted).toBe(true); // the legacy outcome is still present
+    // PROVENANCE: the row is STAMPED with the legacy primary so the export's fallback
+    // can unambiguously resolve it (never on field presence — codex P2).
+    expect(legacy.primaryOutcomeField).toBe("converted");
+    // The continuous primary (explicit) DOES emit them.
+    const continuous = buildBeatTheClockPayload({
+      arm: "treatment",
+      persona: { budgetPressure: "tight", shoppingStyle: "fast", riskAppetite: "bold" },
+      converted: true,
+      primaryOutcome: "earnedPaise",
+      payout: {
+        payoutPaise: 5500 as never,
+        rawClaimedPaise: 8000,
+        countedDealIds: ["data", "mega"],
+        droppedDealIds: [],
+        countedTimeCostS: 30,
+        flooredUp: false,
+        cappedDown: true,
+        sessionDurationS: 120,
+      },
+    });
+    expect(continuous.earnedPaise).toBe(5500);
+    expect(continuous.earnedAboveBar).toBe(true);
+    expect(continuous.primaryOutcomeField).toBe("earnedPaise");
   });
 
   it("#114 audit: dropped ids are reduced to a COUNT, never carried verbatim", () => {

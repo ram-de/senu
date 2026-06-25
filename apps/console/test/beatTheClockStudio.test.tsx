@@ -34,8 +34,9 @@ afterEach(cleanup);
  * Quality-as-eligibility is exercised here + in handler.test.ts (server side).
  */
 
-/** A powered Beat-the-Clock form (the default 800 N is enough for the single
- * binary `converted` outcome at MDE 0.1 / α 0.05, so it PASSES unless perturbed). */
+/** A powered Beat-the-Clock form. The CONTINUOUS primary `earnedPaise` (Experiment 2)
+ * is sized on the two-sample MEAN test at the registered σ + MDE 300 paise (₹3) ⇒
+ * requiredN ≈ 544, so the default 800 N PASSES unless perturbed. */
 const BTC_FORM: StudioForm = {
   ...DEFAULT_STUDIO_FORM,
   templateId: BEAT_THE_CLOCK_TEMPLATE_ID,
@@ -66,7 +67,8 @@ describe("studioSpec bridge — Beat the Clock dispatch & spec", () => {
     // Throws on an invalid spec; a clean parse is the assertion.
     const parsed = parseBeatTheClockSpec(spec, btcTemplate());
     expect(parsed.templateId).toBe(BEAT_THE_CLOCK_TEMPLATE_V1.id);
-    expect(parsed.primaryOutcome).toBe("converted");
+    // Experiment 2: the CONTINUOUS realized-₹ primary (not the ceilinged `converted`).
+    expect(parsed.primaryOutcome).toBe("earnedPaise");
     // Role-named arms: control IS baseline, treatment IS manipulation.
     expect(parsed.arms.map((a) => [a.name, a.role])).toEqual([
       ["control", "baseline"],

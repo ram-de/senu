@@ -53,6 +53,7 @@ import {
   BTC_DEFAULT_MIN_PAISE,
   BTC_DEFAULT_MAX_PAISE,
 } from "./beatTheClock.js";
+import { BTC_EARNED_ABOVE_BAR_PAISE } from "./templates.js";
 
 // ---------------------------------------------------------------------------
 // Persona + comprehension items — the PRE-SESSION block (firewall before the arm)
@@ -433,7 +434,11 @@ export type BeatTheClockPersona = Record<string, string>;
 export function buildBeatTheClockPayload(input: {
   arm: string;
   persona: BeatTheClockPersona;
-  /** The primary outcome: did the participant clear the floor by engaging? */
+  /** LEGACY binary (`claims.length > 0`) — the participant cleared the floor by
+   * engaging. CEILINGED at ~100%; kept in the payload for back-compat but it is NO
+   * LONGER the Experiment 2 primary. The PRIMARY (`earnedPaise`) + its sign-companion
+   * (`earnedAboveBar`) are SERVER-DERIVED from `payout` below, NEVER from this client
+   * boolean. */
   converted: boolean;
   /** The REAL, claimable deal ids the participant banked (choice-linked payout,
    * #113). Omitted on the flat path. The server re-derives ₹ from these + the spec;
@@ -441,14 +446,51 @@ export function buildBeatTheClockPayload(input: {
   claimedDealIds?: readonly string[];
   /** The server's already-computed choice-linked payout RESULT + the session duration
    * it was computed against (#114 export audit). Read-only — recording it here NEVER
-   * changes the realized ₹ (`computeBeatTheClockPayout` derived it independently). */
+   * changes the realized ₹ (`computeBeatTheClockPayout` derived it independently).
+   *
+   * When supplied, the EXPERIMENT 2 PRIMARY outcomes are DERIVED here SERVER-SIDE from
+   * `payout.payoutPaise` (the arm-invariant realized ₹): `earnedPaise` = that clamped
+   * amount, and `earnedAboveBar` = `payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`. Both
+   * come from the trusted server payout, never the client — derived alongside the audit
+   * so the export reads a server truth, not the ceilinged client `converted`. */
   payout?: BeatTheClockPayoutResult & { sessionDurationS: number };
+  /** The SPEC's frozen `primaryOutcome` (provenance). The Experiment 2 continuous
+   * primary (`earnedPaise`) + its sign-companion (`earnedAboveBar`) are emitted ONLY
+   * when the spec's primary IS `earnedPaise` — so a row never carries an outcome field
+   * the spec didn't pre-register on. A LEGACY `converted`-primary spec (Experiment 1)
+   * therefore writes NO `earnedPaise`, and the export legacy fallback resolves it on
+   * its declared `converted` (codex P2 — the exported primary tracks the frozen spec,
+   * never the schema id alone). Absent ⇒ emit the continuous fields (the Experiment 2
+   * default + back-compat for callers/tests that don't thread the spec). */
+  primaryOutcome?: string;
 }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     persona: { ...input.persona },
     converted: input.converted,
     arm: input.arm,
   };
+  // PROVENANCE STAMP (codex P2): record the spec's FROZEN primary on the row so the
+  // export can tell a genuinely-legacy `converted`-primary row from a true Exp-2 row
+  // that merely LOST its `earnedPaise` (flat/no-payout path, or a malformed row). The
+  // export's legacy fallback fires ONLY on this stamp — never on field presence alone
+  // (every BTC payload carries `converted`, so presence is ambiguous). A true Exp-2 row
+  // missing `earnedPaise` stays continuous and reads `outcome: null`, never recast as a
+  // legacy conversion. Stamped only when the caller threads a primary.
+  if (input.primaryOutcome !== undefined) {
+    payload.primaryOutcomeField = input.primaryOutcome;
+  }
+  // Emit the continuous Experiment 2 primary ONLY for a spec that pre-registered on it
+  // (or when the caller doesn't thread a primary — the Exp-2 default). A `converted`-
+  // primary spec writes no `earnedPaise`, so the export reflects its frozen outcome.
+  const emitsContinuousPrimary =
+    input.primaryOutcome === undefined || input.primaryOutcome === "earnedPaise";
+  if (input.payout !== undefined && emitsContinuousPrimary) {
+    // EXPERIMENT 2 PRIMARY (server-derived from the arm-invariant payout, NOT the
+    // client `converted`): the continuous realized ₹ + the binary sign-companion.
+    const earnedPaise = Number(input.payout.payoutPaise);
+    payload.earnedPaise = earnedPaise;
+    payload.earnedAboveBar = earnedPaise >= BTC_EARNED_ABOVE_BAR_PAISE;
+  }
   if (input.claimedDealIds !== undefined) {
     // Carried in a stable order so the canonical checksum/signature is deterministic.
     payload.claimedDealIds = [...input.claimedDealIds].sort();
@@ -492,11 +534,13 @@ export function buildBeatTheClockPayload(input: {
 // ---------------------------------------------------------------------------
 
 /** Build the default, template-valid Beat-the-Clock `BeatTheClockSpec`. A pure
- * builder over `BEAT_THE_CLOCK_TEMPLATE_V1`: `control` (neutral) vs `treatment`
- * (loud timer), block size 2, 50/50, primary outcome `converted`, the design-default
- * 2-minute session (#130, `BTC_DEFAULT_SESSION_DURATION_S`) and ₹20/₹60 bounds. This
- * is the fixture the runtime renders from until the DB-backed studio launch (#115)
- * lands. */
+ * builder over `BEAT_THE_CLOCK_TEMPLATE_V1` — the EXPERIMENT 2 config: `control`
+ * (neutral, calm timer) vs `treatment` (the H2 LOUD timer, the counter-intuitive
+ * lever), block size 2, 50/50, the CONTINUOUS primary outcome `earnedPaise` (sized
+ * on the two-sample mean test, MDE 300 paise), the design-default 2-minute session
+ * (#130, `BTC_DEFAULT_SESSION_DURATION_S`) and ₹20/₹60 bounds. This is the fixture
+ * the runtime renders from until the DB-backed studio launch (#115) lands; it mirrors
+ * `BEAT_THE_CLOCK_EXPERIMENT_2` so the live game IS the registered experiment. */
 export function buildDefaultBeatTheClockSpec(): BeatTheClockSpec {
   return {
     templateId: "beat_the_clock.v1",
@@ -513,7 +557,9 @@ export function buildDefaultBeatTheClockSpec(): BeatTheClockSpec {
     sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
     payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
     randomization: { blockSize: 2, allocation: [0.5, 0.5] },
-    power: { mde: 0.1, n: 1116, alpha: 0.05 },
-    primaryOutcome: "converted",
+    // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (300 = ₹3), not a
+    // proportion. With the sim σ (1248 paise) ⇒ requiredN 544; planned 1116 clears it.
+    power: { mde: 300, n: 1116, alpha: 0.05 },
+    primaryOutcome: "earnedPaise",
   };
 }

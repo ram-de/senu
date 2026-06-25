@@ -586,6 +586,62 @@ export const BEAT_THE_CLOCK_EXPERIMENT_1: BeatTheClockSpec = {
   primaryOutcome: "converted",
 };
 
+/**
+ * `BEAT_THE_CLOCK_EXPERIMENT_2` — the SUPERSEDING config (epic ram-de/senu#116;
+ * pairs with Sidira #478 and ram-de/sidira-simulator#484). It fixes the two
+ * scientific-validity flaws an external review found in Experiment 1 BEFORE any data
+ * run; the sealed pre-registration is `docs/prereg/BEAT_THE_CLOCK_EXPERIMENT_2.md`,
+ * which SUPERSEDES `BEAT_THE_CLOCK_EXPERIMENT_1.md`.
+ *
+ * FLAW 1 (ceilinged outcome) → FIX: the primary outcome is the CONTINUOUS
+ * `earnedPaise` (the realized clamped ₹, server-derived from the arm-invariant
+ * payout), scored on the SIGNED MEAN DIFFERENCE (treatment − control). The old binary
+ * `converted = claims.length > 0` ceilinged at ≈100% (no variance). A binary
+ * companion `earnedAboveBar` (`payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`, ₹30) is the
+ * directional sign-proportion read; the non-ceiling sim (`beatTheClockSim.test.ts`)
+ * shows it splits ≈57% (NOT ~100%) with σ ≈ ₹12.48 spread.
+ *
+ * FLAW 2 (the obvious sanity-check lever) → FIX: the manipulation is the H2 LOUD
+ * TIMER — a counter-intuitive lever whose direction humans can't reliably call —
+ * NOT the self-evident E2 savings framing. `control` is the neutral baseline
+ * (`timerStyle:"calm"`, value sort, nothing else); `treatment` is the SINGLE change
+ * `timerStyle:"loud"`. The arm carries NO payout knob (the firewall is preserved).
+ *
+ * POWER: the primary is now a CONTINUOUS two-sample MEAN test, sized by
+ * `requiredBeatTheClockMeanSampleSize` with the sim σ (`BTC_EARNED_PAISE_SD_PAISE`,
+ * 1248 paise) and a registered mean-difference MDE of 300 paise (₹3): requiredN =
+ * 544. Planned N = 1116 clears the gate with wide margin. Fixed-N, no peeking.
+ *
+ * The leakage firewall, server-side arm assignment, and the arm-invariant payout
+ * function are UNCHANGED — only the outcome definition + the lever differ from Exp 1.
+ */
+export const BEAT_THE_CLOCK_EXPERIMENT_2: BeatTheClockSpec = {
+  templateId: "beat_the_clock.v1",
+  arms: [
+    // control — the neutral baseline: value sort, CALM timer, nothing else.
+    {
+      name: "control",
+      role: "baseline",
+      lever: { ...BTC_NEUTRAL_LEVER },
+    },
+    // treatment — the SINGLE lever change: the H2 LOUD timer (counter-intuitive).
+    {
+      name: "treatment",
+      role: "manipulation",
+      lever: { ...BTC_NEUTRAL_LEVER, timerStyle: "loud" },
+    },
+  ],
+  personaSchema: "beat_the_clock.persona.v1",
+  behaviorSchema: "beat_the_clock.v1",
+  sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
+  payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
+  randomization: { blockSize: 2, allocation: [0.5, 0.5] },
+  // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (300 = ₹3), NOT a
+  // proportion. With σ = 1248 paise (the sim) ⇒ requiredN 544; planned 1116 clears it.
+  power: { mde: 300, n: 1116, alpha: 0.05 },
+  primaryOutcome: "earnedPaise",
+};
+
 /** Non-throwing variant: `{ ok: true, spec }` or `{ ok: false, issues }`. Mirrors
  * the result-type discipline elsewhere in the package. */
 export function safeParseBeatTheClockSpec(

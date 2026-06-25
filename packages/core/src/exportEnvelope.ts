@@ -98,6 +98,43 @@ export interface DataProductMap {
     primaryOutcome: string;
     /** The declared field that carries the assigned arm. */
     armField: string;
+    /**
+     * The PRIMARY-OUTCOME SHAPE (Beat the Clock Experiment 2). DEFAULT (absent) =
+     * `"binary"`: the primary is a binary conversion outcome (Guess the Price's
+     * `bought`, the battery's per-item booleans) and the `ab_outcome` block carries
+     * exactly the legacy shape — so this does NOT regress GTP / battery.
+     *
+     * `"continuous"`: the primary is a CONTINUOUS number (Beat the Clock's
+     * `earnedPaise`, scored on the signed MEAN difference). The `ab_outcome` block
+     * then ALSO carries a `binaryOutcome` companion (the directional sign-proportion
+     * `earnedAboveBar`) named by `binaryOutcomeField`, so a continuous-primary study
+     * still exposes a proportion read without losing the continuous primary.
+     */
+    outcomeType?: "binary" | "continuous";
+    /** For a `"continuous"` primary ONLY: the declared field carrying the BINARY
+     * sign-companion (Beat the Clock's `earnedAboveBar`). Rides the `ab_outcome` block
+     * alongside the continuous primary. Absent for a binary primary. */
+    binaryOutcomeField?: string;
+    /**
+     * BACKWARD-COMPATIBILITY for a `"continuous"` primary (Beat the Clock Experiment 2,
+     * codex P1): a row written under the SAME schema id BEFORE the continuous primary
+     * existed (an Experiment-1 row carrying only the legacy `converted` field, never
+     * `earnedPaise`). When the declared continuous `primaryOutcome` field is ABSENT but
+     * this legacy field is PRESENT, the export falls back to the legacy BINARY outcome
+     * (and tags the block `outcomeType: "binary"`) instead of silently emitting
+     * `outcome: null`. So bumping `v1` to the continuous contract never DROPS a legacy
+     * row's conversion outcome — it degrades gracefully to what that row actually has.
+     * Absent ⇒ no fallback (the strict path). Ignored for a binary primary.
+     *
+     * The fallback fires ONLY when `legacyDiscriminatorField` (below) is present and the
+     * row's stamped value equals this legacy primary — never on field presence alone. */
+    legacyBinaryPrimary?: string;
+    /** For a `"continuous"` primary with a `legacyBinaryPrimary` fallback: the field the
+     * runtime STAMPS with the spec's frozen primary (`primaryOutcomeField`). The legacy
+     * fallback fires iff this stamp equals `legacyBinaryPrimary`, so a true continuous
+     * row that lost its primary value is never recast as a legacy conversion (codex P2).
+     * Absent ⇒ the fallback never fires (no unambiguous legacy discriminator). */
+    legacyDiscriminatorField?: string;
   };
 }
 
@@ -152,8 +189,24 @@ export interface AbOutcomeBlock {
   primaryOutcome: string;
   /** The assigned arm (e.g. "calm"/"urgent"), or null if absent/dropped. */
   arm: string | null;
-  /** The primary-outcome value, or null if absent/dropped at sanitization. */
+  /** The primary-outcome value, or null if absent/dropped at sanitization. For a
+   * `"continuous"` primary (Beat the Clock `earnedPaise`) this is the realized ₹ as a
+   * NUMBER; for a `"binary"` primary it is the boolean conversion outcome. */
   outcome: BehaviorValue | null;
+  /**
+   * The PRIMARY-OUTCOME SHAPE (Beat the Clock Experiment 2). Absent ⇒ `"binary"` (the
+   * legacy GTP / battery conversion shape — UNCHANGED). `"continuous"` ⇒ the primary
+   * `outcome` is a number scored on the signed MEAN difference, and `binaryOutcome` /
+   * `binaryOutcomeField` carry the directional sign-proportion companion.
+   */
+  outcomeType?: "binary" | "continuous";
+  /** For a `"continuous"` primary ONLY: the BINARY directional sign-companion value
+   * (Beat the Clock `earnedAboveBar` = `payoutPaise >= BAR`), or null if absent/dropped.
+   * Absent (field omitted) for a binary primary, so GTP / battery rows are unchanged. */
+  binaryOutcome?: BehaviorValue | null;
+  /** For a `"continuous"` primary ONLY: the declared field name the `binaryOutcome`
+   * came from (provenance, e.g. `earnedAboveBar`). Absent for a binary primary. */
+  binaryOutcomeField?: string;
   /**
    * For a BATTERY item (epic #98): the item's stable id, so a battery completion's
    * many `ab_outcome` blocks are distinguishable. Absent for single-outcome tasks.
@@ -367,8 +420,26 @@ export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
       type: "string",
       allow: ["safe", "balanced", "bold"],
     },
-    // --- the A/B trial outcome + assigned arm ---
+    // --- the A/B trial outcome + assigned arm (Experiment 2) ---
+    // PRIMARY: the CONTINUOUS realized clamped ₹ (server-derived from the arm-invariant
+    // payout). Scored on the signed MEAN difference. Replaces the ceilinged `converted`.
+    { name: "earnedPaise", source: "earnedPaise", type: "number" },
+    // BINARY sign-companion: payoutPaise >= BAR (₹30). The directional sign-proportion
+    // read; server-derived. NOT "≥1 claim" (that ceilings ~100%).
+    { name: "earnedAboveBar", source: "earnedAboveBar", type: "boolean" },
+    // LEGACY binary (claims.length > 0). Kept declared for back-compat export of any
+    // pre-Experiment-2 row; no longer the primary (it ceilinged at ~100%).
     { name: "converted", source: "converted", type: "boolean" },
+    // PROVENANCE: the spec's FROZEN primary, stamped by the runtime. The export's
+    // legacy fallback fires ONLY when this says the row is a `converted`-primary row —
+    // never on field presence (codex P2), so a continuous row that lost `earnedPaise`
+    // is never recast as a legacy conversion.
+    {
+      name: "primaryOutcomeField",
+      source: "primaryOutcomeField",
+      type: "string",
+      allow: ["earnedPaise", "converted"],
+    },
     {
       name: "arm",
       source: "arm",
@@ -427,10 +498,24 @@ export const BEAT_THE_CLOCK_V1: BehaviorExportSchema = {
   // uniformly with Guess the Price (arm + conversion outcome, nothing else).
   dataProducts: {
     personaProfile: ["budgetPressure", "shoppingStyle", "riskAppetite"],
+    // CONTINUOUS primary (Experiment 2): the realized clamped ₹ `earnedPaise`, scored
+    // on the signed MEAN difference, with the binary sign-companion `earnedAboveBar`
+    // riding alongside. `metric` is `conversion`, carried verbatim. The payout-audit
+    // fields stay in the flat `behavior` block (CHOICE behavior, neither covariate nor
+    // outcome metric). GTP / battery keep their binary (`outcomeType` absent) shape.
     abOutcome: {
       metric: "conversion",
-      primaryOutcome: "converted",
+      primaryOutcome: "earnedPaise",
       armField: "arm",
+      outcomeType: "continuous",
+      binaryOutcomeField: "earnedAboveBar",
+      // BACKWARD-COMPAT (codex P1/P2): an Experiment-1 row under this same schema id
+      // carries only the legacy `converted` (no `earnedPaise`). The export falls back to
+      // `converted` (binary) instead of nulling it — but ONLY when the runtime's
+      // provenance stamp (`primaryOutcomeField`) marks the row as a `converted`-primary
+      // row, so a true continuous row that lost `earnedPaise` is never recast.
+      legacyBinaryPrimary: "converted",
+      legacyDiscriminatorField: "primaryOutcomeField",
     },
   },
 };
@@ -740,7 +825,66 @@ export function splitDataProducts(
   }
 
   const armRaw = behavior.values[map.abOutcome.armField];
-  const outcomeRaw = behavior.values[map.abOutcome.primaryOutcome];
+  let primaryField = map.abOutcome.primaryOutcome;
+  let outcomeRaw = behavior.values[primaryField];
+  // CONTINUOUS primary (Beat the Clock Experiment 2): carry the numeric primary +
+  // the binary sign-companion. A binary primary (GTP / battery) takes the legacy
+  // path — `outcomeType`/binary fields are OMITTED so those rows are unchanged.
+  let isContinuous = map.abOutcome.outcomeType === "continuous";
+
+  // BACKWARD-COMPATIBILITY (codex P1/P2): a row written under this schema id by a
+  // LEGACY `converted`-primary spec (Experiment 1) carries no `earnedPaise`, only the
+  // binary `converted`. Export it on its declared `converted` rather than nulling the
+  // only outcome it has. The trigger is the runtime's PROVENANCE STAMP
+  // (`legacyDiscriminatorField` == the legacy primary), NEVER field presence: every BTC
+  // payload carries `converted`, so a true Exp-2 row that merely LOST `earnedPaise`
+  // (flat/no-payout, or malformed) must stay continuous and read `outcome: null` — it
+  // is NOT recast as a legacy conversion. No stamp ⇒ no fallback (strict path).
+  //
+  // WHY STRICT-UNSTAMPED IS SAFE (the un-stamped legacy row codex asks about does not
+  // exist): there are NO pre-change BTC completions — Senu is undeployed and no
+  // `beat_the_clock.v1` row has ever been written (Experiment 1 never launched). Every
+  // row written from this code forward IS stamped: the sole production writer
+  // (pwa `buildBeatTheClockPayload` call) always threads `spec.primaryOutcome`, and a
+  // parsed spec's `primaryOutcome` is a required non-empty string. So an un-stamped
+  // `converted`-only row is genuinely ambiguous (legacy-vs-lost-continuous) AND
+  // impossible in practice — we choose the safe, unambiguous reading (strict null) over
+  // guessing a binary outcome from a field every payload happens to carry. Were Senu
+  // ever to ship rows BEFORE this commit, a one-time backfill stamp would be the
+  // migration — not a presence-based guess that the prior P2 correctly rejected.
+  const discriminatorField = map.abOutcome.legacyDiscriminatorField;
+  const stamped =
+    discriminatorField !== undefined
+      ? behavior.values[discriminatorField]
+      : undefined;
+  if (
+    isContinuous &&
+    map.abOutcome.legacyBinaryPrimary !== undefined &&
+    stamped === map.abOutcome.legacyBinaryPrimary
+  ) {
+    primaryField = map.abOutcome.legacyBinaryPrimary;
+    outcomeRaw = behavior.values[primaryField];
+    isContinuous = false; // a legacy row IS the binary shape — don't claim continuous.
+  }
+
+  const abOutcome: AbOutcomeBlock = {
+    kind: "ab_outcome",
+    schema: schema.id,
+    // VERBATIM — never session_persistence→retention.
+    metric: map.abOutcome.metric,
+    primaryOutcome: primaryField,
+    arm: typeof armRaw === "string" ? armRaw : null,
+    outcome: outcomeRaw === undefined ? null : outcomeRaw,
+  };
+  if (isContinuous) {
+    abOutcome.outcomeType = "continuous";
+    const binaryField = map.abOutcome.binaryOutcomeField;
+    if (binaryField !== undefined) {
+      const binRaw = behavior.values[binaryField];
+      abOutcome.binaryOutcome = binRaw === undefined ? null : binRaw;
+      abOutcome.binaryOutcomeField = binaryField;
+    }
+  }
 
   return {
     personaProfile: {
@@ -748,15 +892,7 @@ export function splitDataProducts(
       schema: schema.id,
       values: personaValues,
     },
-    abOutcome: {
-      kind: "ab_outcome",
-      schema: schema.id,
-      // VERBATIM — never session_persistence→retention.
-      metric: map.abOutcome.metric,
-      primaryOutcome: map.abOutcome.primaryOutcome,
-      arm: typeof armRaw === "string" ? armRaw : null,
-      outcome: outcomeRaw === undefined ? null : outcomeRaw,
-    },
+    abOutcome,
   };
 }
 

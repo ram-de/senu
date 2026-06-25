@@ -25,7 +25,12 @@
  * mirroring the result-type discipline of the other validators.
  */
 
-import { safeParseBeatTheClockSpec, effectiveLever } from "./beatTheClock.js";
+import {
+  safeParseBeatTheClockSpec,
+  effectiveLever,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
+} from "./beatTheClock.js";
 import type {
   BeatTheClockSpec,
   BtcLever,
@@ -50,7 +55,24 @@ export interface BeatTheClockPreFlightOpts {
   reachableN: number;
   /** Whether the authored study includes a comprehension check (the gate). */
   hasComprehensionCheck: boolean;
+  /**
+   * The population SD of `earnedPaise` in PAISE (from the non-ceiling sim,
+   * `beatTheClockSim.test.ts`). REQUIRED when the spec's `primaryOutcome` is the
+   * CONTINUOUS `earnedPaise` (Experiment 2): the power gate then sizes on the
+   * two-sample MEAN test with this σ + the registered mean-difference MDE (in paise).
+   * Ignored for the proportion primary (the legacy `converted`), which keeps the
+   * two-proportion sizing. Absent + a continuous primary ⇒ the power check
+   * BLOCKS ("supply the earnedPaise SD"), so a mean primary can never be sized as a
+   * proportion by accident.
+   */
+  earnedPaiseSd?: number;
 }
+
+/** The CONTINUOUS Experiment 2 primary outcome — sized on the two-sample MEAN test
+ * (needs `earnedPaiseSd`). The only other selectable primary is the legacy binary
+ * `converted`, sized on the two-proportion test. (`earnedAboveBar` is the continuous
+ * primary's sign-companion, not a selectable primary — see templates.ts `measures`.) */
+const CONTINUOUS_PRIMARY_OUTCOME = "earnedPaise";
 
 // ---------------------------------------------------------------------------
 // Power — the BLOCKING check (single primary outcome, no Bonferroni).
@@ -104,6 +126,95 @@ export function requiredBeatTheClockSampleSize(spec: BeatTheClockSpec): {
 
   const requiredN = Math.ceil(baseRequired / blockSize) * blockSize;
   return { requiredN };
+}
+
+/**
+ * Required TOTAL sample size for the CONTINUOUS primary outcome `earnedPaise`
+ * (Experiment 2): a TWO-SAMPLE MEAN (difference-in-means) z-test at the spec's
+ * `alpha` (two-sided), fixed 80% power. This is the gate the Experiment 2 prereg
+ * sizes on — the primary is now the continuous realized ₹, not a proportion, so the
+ * proportion helper above (kept for the `earnedAboveBar` binary companion) is the
+ * WRONG sizing for the primary.
+ *
+ * Formula (equal allocation, equal variance): per-arm
+ *   n = (z_{1−α/2} + z_{0.80})² · 2σ² / Δ²
+ * where σ (`sdPaise`) is the population SD of `earnedPaise` (in paise — from the
+ * non-ceiling sim) and Δ (`spec.power.mde`) is the registered MINIMUM DETECTABLE mean
+ * DIFFERENCE in paise. For an unequal split the binding (least-allocated) arm sets
+ * the per-arm requirement, then we round UP to whole randomization blocks. The
+ * statistical constants (`zTwoSided`/`Z_080`) are the SAME shared ones the proportion
+ * gate uses — the statistics never fork, only the variance term differs (σ² for a
+ * mean vs p(1−p) for a proportion).
+ *
+ * EXPORTED so the studio + the prereg test can show requiredN vs planned N.
+ */
+export function requiredBeatTheClockMeanSampleSize(
+  spec: BeatTheClockSpec,
+  sdPaise: number,
+): { requiredN: number } {
+  const { mde, alpha } = spec.power; // mde is a MEAN DIFFERENCE in paise here
+  if (!(sdPaise > 0) || !Number.isFinite(sdPaise)) {
+    throw new Error(
+      `requiredBeatTheClockMeanSampleSize: sdPaise must be a positive finite number (got ${sdPaise})`,
+    );
+  }
+  const z = zTwoSided(alpha) + Z_080;
+  // Per-arm two-sample mean test: n = (z)² · 2σ² / Δ².
+  const perArm = Math.ceil((z * z * 2 * sdPaise * sdPaise) / (mde * mde));
+  const armCount = Math.max(1, spec.arms.length);
+
+  // The least-allocated arm is the binding constraint (mirrors the proportion gate).
+  const alloc = spec.randomization?.allocation;
+  const validWeights =
+    Array.isArray(alloc) &&
+    alloc.length === armCount &&
+    alloc.every((w) => typeof w === "number" && Number.isFinite(w) && w > 0);
+  const minWeight = validWeights
+    ? Math.min(...(alloc as number[]))
+    : 1 / armCount;
+  const baseRequired = Math.ceil(perArm / minWeight);
+
+  const rawBlockSize = spec.randomization?.blockSize;
+  const blockSize =
+    typeof rawBlockSize === "number" &&
+    Number.isInteger(rawBlockSize) &&
+    rawBlockSize > 0
+      ? rawBlockSize
+      : armCount;
+
+  const requiredN = Math.ceil(baseRequired / blockSize) * blockSize;
+  return { requiredN };
+}
+
+/**
+ * The `earnedPaise` SD (paise) to size a study's power on, ADJUSTED for its payout
+ * window (codex P2). The registered `BTC_EARNED_PAISE_SD_PAISE` (≈1248) was MEASURED
+ * by the non-ceiling sim at the DEFAULT ₹20–₹60 window. `earnedPaise` is clamped to
+ * `[minPaise, maxPaise]`, so a WIDER window admits MORE variance — sizing a wider
+ * config on the default σ would UNDERSTATE required N and let an underpowered study
+ * pass launch. We scale the registered σ by the clamp-WIDTH ratio relative to the
+ * default, FLOORED at 1 so the value is CONSERVATIVE: a wider window raises σ (and N);
+ * a narrower window keeps the default σ (never understates — a narrower clamp can only
+ * REDUCE variance, so the default is already an over-, not under-, estimate). The
+ * width is the dominant clamp bound on the SD; this stays conservative rather than
+ * re-running the sim per config. Returns the registered σ verbatim at the default
+ * window (so the default config is unchanged).
+ */
+export function beatTheClockEarnedPaiseSdForBounds(
+  bounds: { minPaise: number; maxPaise: number },
+  registeredSdPaise: number,
+  defaultBounds: { minPaise: number; maxPaise: number } = {
+    minPaise: BTC_DEFAULT_MIN_PAISE,
+    maxPaise: BTC_DEFAULT_MAX_PAISE,
+  },
+): number {
+  const configWidth = bounds.maxPaise - bounds.minPaise;
+  const defaultWidth = defaultBounds.maxPaise - defaultBounds.minPaise;
+  // Degenerate / non-positive widths ⇒ fall back to the registered σ (the gate's
+  // schema parse rejects an inverted window before this matters).
+  if (!(configWidth > 0) || !(defaultWidth > 0)) return registeredSdPaise;
+  const ratio = Math.max(1, configWidth / defaultWidth);
+  return registeredSdPaise * ratio;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +289,7 @@ export function preFlightCheckBeatTheClock(
   spec: BeatTheClockSpec,
   opts: BeatTheClockPreFlightOpts,
 ): PreFlightResult {
-  const { template, reachableN, hasComprehensionCheck } = opts;
+  const { template, reachableN, hasComprehensionCheck, earnedPaiseSd } = opts;
   const checks: PreFlightCheck[] = [];
 
   // 1. SCHEMA_VALID — reuse the spec parser (+ template envelope); never
@@ -216,13 +327,52 @@ export function preFlightCheckBeatTheClock(
     });
   }
 
-  // 3. POWER — THE BLOCKING ONE. Single binary primary outcome (`converted`); same
-  // two-proportion sizing as the single-outcome path. Binds on min(reachableN,
-  // planned n) ≥ requiredN. NEVER warns. Reads the VALIDATED spec only.
+  // 3. POWER — THE BLOCKING ONE. Sized on the PRIMARY OUTCOME (Experiment 2):
+  //   - CONTINUOUS primary (`earnedPaise`): a two-sample MEAN test sized with the
+  //     supplied `earnedPaiseSd` (σ, paise) + the registered mean-difference MDE (in
+  //     paise). A continuous MDE is NOT a proportion, so the (0,1) feasibility check
+  //     does NOT apply; instead the SD must be supplied (else BLOCK).
+  //   - PROPORTION primary (the legacy binary `converted`): the unchanged
+  //     two-proportion sizing with the (0,1) risk-difference feasibility check.
+  // Binds on min(reachableN, planned n) ≥ requiredN. NEVER warns. Reads the VALIDATED spec only.
   if (parsed.ok) {
     const mde = parsed.spec.power.mde;
-    // FEASIBILITY: an absolute risk-difference MDE must lie in (0,1).
-    if (mde >= 1) {
+    const plannedN = parsed.spec.power.n;
+    const isContinuous =
+      parsed.spec.primaryOutcome === CONTINUOUS_PRIMARY_OUTCOME;
+    if (isContinuous) {
+      // CONTINUOUS PRIMARY (the Experiment 2 default): two-sample MEAN sizing.
+      if (earnedPaiseSd === undefined || !(earnedPaiseSd > 0)) {
+        checks.push({
+          id: "power",
+          label: "Statistical power",
+          status: "block",
+          detail: `primary outcome "${CONTINUOUS_PRIMARY_OUTCOME}" is continuous — supply earnedPaiseSd (the realized-₹ SD from the sim) so the mean-difference power can be sized`,
+        });
+      } else {
+        // ADJUST σ for THIS study's payout window (codex P2): the supplied σ was
+        // measured at the DEFAULT ₹20–₹60 clamp; a wider window admits more variance,
+        // so size on the width-scaled (conservative, ≥ supplied) σ — never the bare
+        // default — so a wider/longer config can't pass underpowered.
+        const sizingSd = beatTheClockEarnedPaiseSdForBounds(
+          parsed.spec.payoutBounds,
+          earnedPaiseSd,
+        );
+        const { requiredN } = requiredBeatTheClockMeanSampleSize(
+          parsed.spec,
+          sizingSd,
+        );
+        const availableN = Math.min(reachableN, plannedN);
+        const powered = availableN >= requiredN;
+        checks.push({
+          id: "power",
+          label: "Statistical power",
+          status: powered ? "pass" : "block",
+          detail: `mean test: need N≥${requiredN} @ MDE ${mde}paise, σ=${Math.round(sizingSd)}paise (window-adjusted from ${earnedPaiseSd}), reachable ${reachableN}, planned ${plannedN}`,
+        });
+      }
+    } else if (mde >= 1) {
+      // PROPORTION primary FEASIBILITY: an absolute risk-difference MDE must lie in (0,1).
       checks.push({
         id: "power",
         label: "Statistical power",
@@ -231,7 +381,6 @@ export function preFlightCheckBeatTheClock(
       });
     } else {
       const { requiredN } = requiredBeatTheClockSampleSize(parsed.spec);
-      const plannedN = parsed.spec.power.n;
       const availableN = Math.min(reachableN, plannedN);
       const powered = availableN >= requiredN;
       checks.push({
