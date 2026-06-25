@@ -59,8 +59,9 @@ afterEach(() => {
 async function seedLiveAttempt(opts?: {
   skipStart?: boolean;
   /** Seconds ago to record the play-start (the SERVER-observed elapsed time). Default
-   * is well past the 300s session so the feasibility time budget is the full session;
-   * a small value simulates an early/forged submit that hasn't spent the session time. */
+   * is well past the 120s session (#130) so the feasibility time budget is the full
+   * session; a small value simulates an early/forged submit that hasn't spent the
+   * session time. */
   startedSecondsAgo?: number;
 }): Promise<{ participantId: string; token: string }> {
   const { taskStore, recordGuessThePriceStart } = await import("../lib/stores");
@@ -77,8 +78,8 @@ async function seedLiveAttempt(opts?: {
   });
   expect(res.ok).toBe(true);
   // The play-start clock is shared across the native runtimes (recordGuessThePrice
-  // Start). Default 600s ago: past the 300s session, so the time-feasibility budget is
-  // the full session (a participant who genuinely played the whole session).
+  // Start). Default 600s ago: past the 120s session (#130), so the time-feasibility
+  // budget is the full session (a participant who genuinely played the whole session).
   if (!opts?.skipStart) {
     const agoS = opts?.startedSecondsAgo ?? 600;
     await recordGuessThePriceStart(token, Date.now() - agoS * 1000);
@@ -116,7 +117,7 @@ describe("beat-the-clock submit route — server-side completion", () => {
 
     const expectedArm = assignBeatTheClockArm(buildDefaultBeatTheClockSpec(), token).name;
     // Claim a mid-range set whose sum sits inside [floor, cap].
-    const claimedDealIds = ["data", "combo", "mega"]; // 800+900+1200 = 2900
+    const claimedDealIds = ["data", "combo", "mega"]; // 1100+1900+2300 = 5300 (113s ≤ 120s)
     const res = await postSubmit({
       token,
       persona: VALID_PERSONA,
@@ -139,15 +140,15 @@ describe("beat-the-clock submit route — server-side completion", () => {
     // BLINDING: the response never reveals the participant's condition.
     expect("arm" in data).toBe(false);
     expect(data.converted).toBe(true);
-    // The amount is the SERVER recompute (2900), NOT the flat 4000, NOT the client lie.
+    // The amount is the SERVER recompute (5300), NOT the flat 4000, NOT the client lie.
     expect(data.amountPaise).toBe(expectedPaise(claimedDealIds));
-    expect(data.amountPaise).toBe(2900);
+    expect(data.amountPaise).toBe(5300);
 
     const { taskStore } = await import("../lib/stores");
     const status = await taskStore().getAttemptStatus(token, participantId);
     expect(status?.completed).toBe(true);
     expect(status?.payoutState).toBe("created");
-    expect(Number(status?.amountPaise)).toBe(2900);
+    expect(Number(status?.amountPaise)).toBe(5300);
   });
 
   it("zero valid claims ⇒ the guaranteed floor (cold-start trust)", async () => {
@@ -166,11 +167,12 @@ describe("beat-the-clock submit route — server-side completion", () => {
 
   it("bounds a forged 'claimed everything' payload to the time-feasible subset", async () => {
     // ANTI-FORGERY: a participant who edits the POST to assert EVERY deal id does NOT
-    // get the cap — the pool needs > the 300s session, so the server admits only the
-    // best time-feasible subset (highest-value-first: family+mega = 2600 in 285s).
+    // get the cap by fraud — the pool needs > the 120s session (#130), so the server
+    // admits only the best time-feasible subset (highest-value-first: family + stat =
+    // 4500 in 118s), which is strictly below the ₹60 cap.
     const { participantId, token } = await seedLiveAttempt();
     session = { stage: "participant", participantId };
-    const allIds = BEAT_THE_CLOCK_DEALS_V1.map((d) => d.id); // 609s total > 300s
+    const allIds = BEAT_THE_CLOCK_DEALS_V1.map((d) => d.id); // 292s total > 120s
     const res = await postSubmit({
       token,
       persona: VALID_PERSONA,
@@ -181,27 +183,27 @@ describe("beat-the-clock submit route — server-side completion", () => {
     const data = (await res.json()) as { amountPaise: number };
     // NOT the cap — the time-feasible best subset (server-computed, deterministic).
     expect(data.amountPaise).toBe(expectedPaise(allIds));
-    expect(data.amountPaise).toBe(2600);
+    expect(data.amountPaise).toBe(4500);
     expect(data.amountPaise).toBeLessThan(BOUNDS.maxPaise);
   });
 
   it("ties feasibility to SERVER-observed elapsed time, not just the session length", async () => {
     // ANTI-FORGERY (codex follow-up): a participant who waits only past minTimeS (here
-    // ~90s) then POSTs deals that need 285s of session time does NOT get paid for them.
+    // ~50s) then POSTs deals that need far more session time does NOT get paid for them.
     // The feasibility budget is min(sessionDurationS, server-observed durationS), so
-    // only deals that fit the ~90s they were truly in-session count. mega(120s) alone
-    // already overflows 90s → no real claim counts → the guaranteed floor.
-    const { participantId, token } = await seedLiveAttempt({ startedSecondsAgo: 90 });
+    // only deals that fit the ~50s they were truly in-session count. mega(55s) and
+    // family(90s) each overflow 50s → no real claim counts → the guaranteed floor.
+    const { participantId, token } = await seedLiveAttempt({ startedSecondsAgo: 50 });
     session = { stage: "participant", participantId };
     const res = await postSubmit({
       token,
       persona: VALID_PERSONA,
       converted: true,
       comprehensionChoice: CORRECT,
-      claimedDealIds: ["family", "mega"], // needs 285s; only ~90s elapsed
+      claimedDealIds: ["family", "mega"], // family 90s + mega 55s; only ~50s elapsed
     });
     const data = (await res.json()) as { amountPaise: number };
-    // family(165s) and mega(120s) each exceed the ~90s budget → both dropped → floor.
+    // family(90s) and mega(55s) each exceed the ~50s budget → both dropped → floor.
     expect(data.amountPaise).toBe(BOUNDS.minPaise);
   });
 
@@ -209,7 +211,7 @@ describe("beat-the-clock submit route — server-side completion", () => {
     const { participantId, token } = await seedLiveAttempt();
     session = { stage: "participant", participantId };
     const decoyId = `${BTC_DECOY_ID_PREFIX}mega`;
-    const claimedDealIds = ["data", "not_real", decoyId, "combo"];
+    const claimedDealIds = ["chai", "not_real", decoyId, "quick"];
     const res = await postSubmit({
       token,
       persona: VALID_PERSONA,
@@ -218,7 +220,8 @@ describe("beat-the-clock submit route — server-side completion", () => {
       claimedDealIds,
     });
     const data = (await res.json()) as { amountPaise: number };
-    // Only data(800)+combo(900)=1700 → below floor → paid the floor (2000).
+    // The unknown + decoy ids never count; only chai(600)+quick(700)=1300 → below the
+    // floor → paid the guaranteed floor (2000). Proves the drops paid nothing.
     expect(data.amountPaise).toBe(expectedPaise(claimedDealIds));
     expect(data.amountPaise).toBe(BOUNDS.minPaise);
   });
@@ -227,7 +230,7 @@ describe("beat-the-clock submit route — server-side completion", () => {
     // Find two tokens that the server assigns to DIFFERENT arms, then submit the
     // SAME claimed set under each. The choice-linked ₹ must be byte-identical — the
     // arm influences presentation, never the payout (the firewall, preserved).
-    const claimedDealIds = ["data", "combo"]; // 1700 → floored to 2000 either way
+    const claimedDealIds = ["data", "combo"]; // 1100+1900 = 3000, identical under either arm
     const seen = new Map<string, number>();
     for (let i = 0; i < 40 && seen.size < 2; i++) {
       const { participantId, token } = await seedLiveAttempt();
@@ -384,7 +387,7 @@ describe("beat-the-clock submit route — server-side completion", () => {
     // re-derived from `claimedDealIds` against the spec.
     const { participantId, token } = await seedLiveAttempt();
     session = { stage: "participant", participantId };
-    const claimedDealIds = ["mega"]; // 1200 → floored to 2000
+    const claimedDealIds = ["mega"]; // 2300, within [2000,6000]
     const res = await postSubmit({
       token,
       persona: VALID_PERSONA,
@@ -399,7 +402,7 @@ describe("beat-the-clock submit route — server-side completion", () => {
     expect(data.ok).toBe(true);
     expect(data).not.toHaveProperty("claims");
     expect(data).not.toHaveProperty("earnedPaise");
-    // The amount came from `claimedDealIds` (mega → floor), NOT the lied trace/amount.
+    // The amount came from `claimedDealIds` (mega → 2300), NOT the lied trace/amount.
     expect(data.amountPaise).toBe(expectedPaise(claimedDealIds));
   });
 

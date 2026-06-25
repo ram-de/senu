@@ -117,7 +117,7 @@ export interface StudioForm {
   btcMinPaise: number;
   /** The arm-invariant realized-payout cap in PAISE (default ₹60 = 6000). */
   btcMaxPaise: number;
-  /** The session duration in SECONDS (default 300 = 5 minutes). */
+  /** The session duration in SECONDS (default 120 = 2 minutes, #130). */
   btcSessionDurationS: number;
   /** The curated deal pool. Defaults to `BEAT_THE_CLOCK_DEALS_V1`; the author may
    * edit value/time WITHIN schema bounds, but the values are gated by parse + the

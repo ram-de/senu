@@ -11,6 +11,9 @@ import {
 } from "../../../../lib/studioSpec";
 import {
   QUALITY_DIMENSIONS,
+  BTC_DEFAULT_SESSION_DURATION_S,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
   type BatteryStudySpec,
   type BeatTheClockSpec,
   type StudySpec,
@@ -112,9 +115,9 @@ export const studioLaunchSchema = z.object({
     sortMode: "value",
     timerStyle: "loud",
   }),
-  btcMinPaise: z.number().finite().default(2000),
-  btcMaxPaise: z.number().finite().default(6000),
-  btcSessionDurationS: z.number().finite().default(300),
+  btcMinPaise: z.number().finite().default(BTC_DEFAULT_MIN_PAISE),
+  btcMaxPaise: z.number().finite().default(BTC_DEFAULT_MAX_PAISE),
+  btcSessionDurationS: z.number().finite().default(BTC_DEFAULT_SESSION_DURATION_S),
   btcDeals: z.array(btcDealSchema).default([]),
 
   // Quality-as-eligibility (epic #115) — every paradigm. Persisted as the study's

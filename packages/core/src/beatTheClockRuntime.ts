@@ -47,7 +47,12 @@ import type {
   BtcLocalizedText,
 } from "./beatTheClock.js";
 import type { BeatTheClockPayoutResult } from "./beatTheClockPayout.js";
-import { effectiveLever } from "./beatTheClock.js";
+import {
+  effectiveLever,
+  BTC_DEFAULT_SESSION_DURATION_S,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
+} from "./beatTheClock.js";
 
 // ---------------------------------------------------------------------------
 // Persona + comprehension items — the PRE-SESSION block (firewall before the arm)
@@ -489,8 +494,9 @@ export function buildBeatTheClockPayload(input: {
 /** Build the default, template-valid Beat-the-Clock `BeatTheClockSpec`. A pure
  * builder over `BEAT_THE_CLOCK_TEMPLATE_V1`: `control` (neutral) vs `treatment`
  * (loud timer), block size 2, 50/50, primary outcome `converted`, the design-default
- * 5-minute session and ₹20/₹60 bounds. This is the fixture the runtime renders from
- * until the DB-backed studio launch (#115) lands. */
+ * 2-minute session (#130, `BTC_DEFAULT_SESSION_DURATION_S`) and ₹20/₹60 bounds. This
+ * is the fixture the runtime renders from until the DB-backed studio launch (#115)
+ * lands. */
 export function buildDefaultBeatTheClockSpec(): BeatTheClockSpec {
   return {
     templateId: "beat_the_clock.v1",
@@ -504,8 +510,8 @@ export function buildDefaultBeatTheClockSpec(): BeatTheClockSpec {
     ],
     personaSchema: "beat_the_clock.persona.v1",
     behaviorSchema: "beat_the_clock.v1",
-    sessionDurationS: 300,
-    payoutBounds: { minPaise: 2000, maxPaise: 6000 },
+    sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
+    payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
     randomization: { blockSize: 2, allocation: [0.5, 0.5] },
     power: { mde: 0.1, n: 1116, alpha: 0.05 },
     primaryOutcome: "converted",

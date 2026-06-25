@@ -502,14 +502,21 @@ export const COUNTER_INTUITION_BATTERY_TEMPLATE_V1: GameTemplate = {
  * The curated Beat the Clock DEAL POOL (§8), declared IN CODE — the trust root the
  * server-side payout is computed from (so values are reviewable + version-pinned,
  * never authored at runtime). Ten cash "deals", each costing real in-session TIME
- * to claim; collectively they need far more time than the 5-minute session allows,
+ * to claim; collectively they need far more time than the 2-minute session allows,
  * so a participant cannot claim them all → every claim is a real opportunity-cost
- * decision (fast-cheap vs slow-big). Values are in PAISE (₹4 = 400 paise); time
- * costs in SECONDS. The TOTAL time cost (609s) FAR EXCEEDS the 300s session, so a
+ * decision (fast-cheap vs slow-big). Values are in PAISE (₹7 = 700 paise); time
+ * costs in SECONDS. The TOTAL time cost (292s) FAR EXCEEDS the 120s session, so a
  * participant physically cannot claim every deal — the opportunity-cost premise.
- * The pool spans a steep ₹/second gradient — from `quick` (₹4 / 18s ≈ 22 paise/s)
- * to `family` (₹14 / 165s ≈ 8 paise/s) — so the value-vs-efficiency sort (the H1
- * lever) is a genuine tradeoff.
+ *
+ * RETUNED for #130 so the ₹20–₹60 range is HONESTLY reachable within the default
+ * 120s session (`BTC_DEFAULT_SESSION_DURATION_S`): the floor (₹20) is guaranteed,
+ * grabbing the biggest deals top-down (the default value sort) lands a CASUAL player
+ * around ₹45 (family + stat = 118s), and an EFFICIENCY-aware near-optimal session
+ * (many cheap-but-dense deals) reaches the ₹60 cap (best 120s subset ≈ ₹73 raw →
+ * clamped to ₹60). The pool spans a steep ₹/second gradient — from `quick`
+ * (₹7 / 8s ≈ 88 paise/s) to `family` (₹30 / 90s ≈ 33 paise/s) — so the
+ * value-vs-efficiency sort (the H1 lever) is a genuine tradeoff: chasing the big
+ * numbers (value sort) earns LESS than optimising the rate (efficiency sort).
  *
  * ⚠️  BILINGUAL `ta` STRINGS ARE DRAFT TRANSLATIONS — every Tamil string below
  *     needs a NATIVE-SPEAKER REVIEW PASS before it is shown to participants. `en`
@@ -520,71 +527,71 @@ export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
     id: "quick",
     name: { en: "Quick Grab", ta: "விரைவு பிடி" },
     emoji: "⚡",
-    valuePaise: 400,
-    timeCostS: 18,
+    valuePaise: 700,
+    timeCostS: 8,
   },
   {
     id: "flash",
     name: { en: "Flash Deal", ta: "ஃபிளாஷ் டீல்" },
     emoji: "✨",
-    valuePaise: 500,
-    timeCostS: 24,
+    valuePaise: 800,
+    timeCostS: 10,
   },
   {
     id: "snack",
     name: { en: "Snack Saver", ta: "சிற்றுண்டி சேமிப்பு" },
     emoji: "🍿",
-    valuePaise: 600,
-    timeCostS: 36,
+    valuePaise: 900,
+    timeCostS: 12,
   },
   {
     id: "chai",
     name: { en: "Chai + Bun", ta: "சாயா + பன்" },
     emoji: "☕",
-    valuePaise: 300,
-    timeCostS: 24,
+    valuePaise: 600,
+    timeCostS: 9,
   },
   {
     id: "lucky",
     name: { en: "Lucky Pick", ta: "அதிர்ஷ்ட தேர்வு" },
     emoji: "🎁",
-    valuePaise: 600,
-    timeCostS: 42,
+    valuePaise: 1300,
+    timeCostS: 22,
   },
   {
     id: "data",
     name: { en: "Data Top-up", ta: "டேட்டா டாப்-அப்" },
     emoji: "📶",
-    valuePaise: 800,
-    timeCostS: 60,
+    valuePaise: 1100,
+    timeCostS: 18,
   },
   {
     id: "stat",
     name: { en: "Stationery Pack", ta: "எழுதுபொருள் தொகுப்பு" },
     emoji: "✏️",
-    valuePaise: 500,
-    timeCostS: 48,
+    valuePaise: 1500,
+    timeCostS: 28,
   },
   {
     id: "combo",
     name: { en: "Combo Deal", ta: "காம்போ டீல்" },
     emoji: "🍔",
-    valuePaise: 900,
-    timeCostS: 72,
+    valuePaise: 1900,
+    timeCostS: 40,
   },
   {
     id: "mega",
     name: { en: "Mega Combo", ta: "மெகா காம்போ" },
     emoji: "🍕",
-    valuePaise: 1200,
-    timeCostS: 120,
+    valuePaise: 2300,
+    timeCostS: 55,
   },
   {
     id: "family",
     name: { en: "Family Pack", ta: "குடும்ப தொகுப்பு" },
     emoji: "🛒",
-    valuePaise: 1400,
-    timeCostS: 165,
+    valuePaise: 3000,
+    timeCostS: 90,
   },
 ];
 
@@ -592,8 +599,8 @@ export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
  * `BEAT_THE_CLOCK_TEMPLATE_V1` (id `beat_the_clock.v1`) — the single-session
  * timed-deal game template (epic #111; sidira#484). The participant first answers a
  * sealed PERSONA block (collected BEFORE the session, so persona is measured
- * independent of the manipulation), then plays a 5-minute session over the curated
- * `BEAT_THE_CLOCK_DEALS_V1` pool. The PRIMARY OUTCOME is `converted` (binary): did
+ * independent of the manipulation), then plays a 2-minute session (#130) over the
+ * curated `BEAT_THE_CLOCK_DEALS_V1` pool. The PRIMARY OUTCOME is `converted` (binary): did
  * the participant clear the guaranteed floor by genuinely engaging? The metric is
  * `conversion`.
  *

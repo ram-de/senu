@@ -12,6 +12,9 @@ import {
 } from "../src/beatTheClockRuntime.js";
 import {
   parseBeatTheClockSpec,
+  BTC_DEFAULT_SESSION_DURATION_S,
+  BTC_DEFAULT_MIN_PAISE,
+  BTC_DEFAULT_MAX_PAISE,
   type BtcLever,
 } from "../src/beatTheClock.js";
 import {
@@ -256,9 +259,9 @@ describe("beatTheClockRuntime — session view (blinding)", () => {
 
   it("exposes presentation but never the arm name/role", () => {
     const view = beatTheClockSessionView(spec, POOL, "tok_view");
-    expect(view.sessionDurationS).toBe(300);
-    expect(view.payoutFloorPaise).toBe(2000);
-    expect(view.payoutCapPaise).toBe(6000);
+    expect(view.sessionDurationS).toBe(BTC_DEFAULT_SESSION_DURATION_S);
+    expect(view.payoutFloorPaise).toBe(BTC_DEFAULT_MIN_PAISE);
+    expect(view.payoutCapPaise).toBe(BTC_DEFAULT_MAX_PAISE);
     expect(["calm", "loud"]).toContain(view.timerStyle);
     // The serialized view must contain no arm identity.
     const json = JSON.stringify(view);

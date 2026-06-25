@@ -13,7 +13,7 @@
 ## 1. What this is (read first)
 
 The **inaugural** Beat the Clock A/B. Beat the Clock is the single-session,
-5-minute, pure-cash timed-deal game (template `beat_the_clock.v1`): a participant
+2-minute (default, #130), pure-cash timed-deal game (template `beat_the_clock.v1`): a participant
 faces a feed of cash "deals" that each cost real in-session **time** to claim; the
 pool collectively needs more time than the session allows, so every claim is a real
 opportunity-cost decision. The realized payout is `clamp(sum(claimed valuePaise),
@@ -99,7 +99,7 @@ conservative p = 0.5 max-variance sizing (`requiredBeatTheClockSampleSize`).
 
 | Parameter | Value |
 |-----------|-------|
-| Assumed baseline conversion | ≈ 0.70 (design tunes a sincere player to ₹40–50; lazy play stays near the ₹20 floor) |
+| Assumed baseline conversion | ≈ 0.70 (at the 120s default the retuned pool tunes a sincere player to ₹45–60; lazy play stays near the ₹20 floor) |
 | MDE (absolute risk difference) | **0.07** (7pp — a realistic large effect for an easy framing lever) |
 | Alpha (two-sided) | 0.05 |
 | Power | 0.80 |
