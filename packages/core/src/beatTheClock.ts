@@ -518,6 +518,69 @@ export function parseBeatTheClockSpec(
   return spec;
 }
 
+// ---------------------------------------------------------------------------
+// The inaugural first-experiment config (issue #116)
+// ---------------------------------------------------------------------------
+
+/**
+ * `BEAT_THE_CLOCK_EXPERIMENT_1` — the concrete, founder-vetted config for the
+ * INAUGURAL Beat the Clock A/B (issue ram-de/senu#116; pairs with Sidira #478 and
+ * ram-de/sidira-simulator#484). A checked-in, schema-valid `BeatTheClockSpec` the
+ * console can load as the first launch's seed; the pre-registration lives at
+ * `docs/prereg/BEAT_THE_CLOCK_EXPERIMENT_1.md`.
+ *
+ * THE LEVER: the E2 EASY lever — `savingsFraming` (a "Save ₹X" pill + enlarged ₹
+ * value on EVERY card), and NOTHING else. It is deliberately the cleanest of the
+ * five locked levers (§8 of the design ANALYSIS) for a directional `converted`
+ * prediction: E2's stated effect is "↑ OVERALL claim rate" — a SESSION-LEVEL push
+ * that maps directly onto the binary primary outcome `converted` (did the
+ * participant clear the floor by genuinely engaging?). E1 (urgency badge) by
+ * contrast only pins ONE deal to the top, so its natural effect is on WHICH deal is
+ * claimed, not on the session-level conversion — a muddier directional read. The
+ * three HARD levers (sort, timer, decoy) are intentionally NOT used here: their
+ * direction is ambiguous (the high-signal tests for later), whereas the inaugural
+ * run wants a clean, easy-to-predict sanity-check effect.
+ *
+ * THE ARMS (role-named, §11): `control` carries the neutral baseline lever (value
+ * sort, calm timer, NO savings pill); `treatment` carries the SAME lever PLUS
+ * `savingsFraming: true` — a SINGLE presentation change, arm-INVARIANT payout
+ * preserved (the arm carries no payout knob; realized ₹ is `clamp(sum claimed,
+ * payoutBounds)` server-side, independent of arm). 50/50 over block size 2.
+ *
+ * POWER: MDE 0.07 (a realistic large effect — the design tunes a sincere player to
+ * ₹40–50 vs a near-floor lazy player, so a savings-framing nudge plausibly moves
+ * the floor-clearing rate ~7pp), alpha 0.05, planned N 1700. The
+ * two-proportion 80%-power conservative sizing requires N≥1602 at this MDE, so the
+ * planned 1700 clears the gate with margin (verified by the pre-flight test). The
+ * Sidira-side PREDICTED DIRECTION the calibration scores: `treatment` > `control`
+ * on `converted` (savings framing lifts conversion), predicted lift ≈ +7pp.
+ */
+export const BEAT_THE_CLOCK_EXPERIMENT_1: BeatTheClockSpec = {
+  templateId: "beat_the_clock.v1",
+  arms: [
+    // control — the neutral baseline: value sort, calm timer, no savings pill.
+    {
+      name: "control",
+      role: "baseline",
+      lever: { ...BTC_NEUTRAL_LEVER },
+    },
+    // treatment — the SINGLE lever change: the E2 "Save ₹X" savings framing.
+    {
+      name: "treatment",
+      role: "manipulation",
+      lever: { ...BTC_NEUTRAL_LEVER, savingsFraming: true },
+    },
+  ],
+  personaSchema: "beat_the_clock.persona.v1",
+  behaviorSchema: "beat_the_clock.v1",
+  sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
+  payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
+  randomization: { blockSize: 2, allocation: [0.5, 0.5] },
+  // MDE 0.07 ⇒ requiredN 1602; planned 1700 clears the power gate with margin.
+  power: { mde: 0.07, n: 1700, alpha: 0.05 },
+  primaryOutcome: "converted",
+};
+
 /** Non-throwing variant: `{ ok: true, spec }` or `{ ok: false, issues }`. Mirrors
  * the result-type discipline elsewhere in the package. */
 export function safeParseBeatTheClockSpec(
