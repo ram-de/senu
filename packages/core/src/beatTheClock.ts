@@ -583,7 +583,11 @@ export const BEAT_THE_CLOCK_EXPERIMENT_1: BeatTheClockSpec = {
   personaSchema: "beat_the_clock.persona.v1",
   behaviorSchema: "beat_the_clock.v1",
   sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
-  payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
+  // FROZEN at the original V1 ₹20–₹60 window (codex P2). Experiment 1 is a superseded,
+  // not-for-live-use historical record; it must stay reproducible and must NOT inherit
+  // the V2 uplift's ₹80 cap. Pinned to literals so a change to BTC_DEFAULT_MAX_PAISE
+  // (the V2 default) never silently rewrites this preregistered config.
+  payoutBounds: { minPaise: 2000, maxPaise: 6000 },
   randomization: { blockSize: 2, allocation: [0.5, 0.5] },
   // MDE 0.07 ⇒ requiredN 1602; planned 1700 clears the power gate with margin.
   power: { mde: 0.07, n: 1700, alpha: 0.05 },

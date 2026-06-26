@@ -251,9 +251,12 @@ describe("BEAT_THE_CLOCK_EXPERIMENT_1 — the inaugural config is launch-ready",
     // Payout firewall: no arm carries a payout knob; the spec's bounds are the
     // arm-invariant window (the realized ₹ is computed from claimed deals + these
     // bounds, never the arm).
+    // Experiment 1 is FROZEN at its original V1 ₹20–₹60 window — it does NOT inherit the
+    // V2 uplift's ₹80 default cap (codex P2). Asserted as literals so the historical
+    // config stays reproducible regardless of the live default.
     expect(BEAT_THE_CLOCK_EXPERIMENT_1.payoutBounds).toEqual({
-      minPaise: BTC_DEFAULT_MIN_PAISE,
-      maxPaise: BTC_DEFAULT_MAX_PAISE,
+      minPaise: 2000,
+      maxPaise: 6000,
     });
   });
 
