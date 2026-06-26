@@ -120,8 +120,9 @@ export const studioLaunchSchema = z.object({
   btcSessionDurationS: z.number().finite().default(BTC_DEFAULT_SESSION_DURATION_S),
   btcDeals: z.array(btcDealSchema).default([]),
   // BTC's CONTINUOUS-primary mean-difference MDE in PAISE (Experiment 2) — sized on
-  // the two-sample MEAN test, NOT the proportion `mde`. Default ₹3 (300 paise).
-  btcMeanMdePaise: z.number().finite().default(300),
+  // the two-sample MEAN test, NOT the proportion `mde`. Default ₹4.50 (450 paise) —
+  // the V2-uplift Experiment 2 MDE (σ rose with the ₹43-mean pool).
+  btcMeanMdePaise: z.number().finite().default(450),
 
   // Quality-as-eligibility (epic #115) — every paradigm. Persisted as the study's
   // targeting-spec minimums; the §8 v0 task-list filter gates eligibility on them.

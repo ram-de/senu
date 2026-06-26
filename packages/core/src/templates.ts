@@ -504,93 +504,102 @@ export const COUNTER_INTUITION_BATTERY_TEMPLATE_V1: GameTemplate = {
  * never authored at runtime). Ten cash "deals", each costing real in-session TIME
  * to claim; collectively they need far more time than the 2-minute session allows,
  * so a participant cannot claim them all → every claim is a real opportunity-cost
- * decision (fast-cheap vs slow-big). Values are in PAISE (₹7 = 700 paise); time
+ * decision (fast-cheap vs slow-big). Values are in PAISE (₹9 = 900 paise); time
  * costs in SECONDS. The TOTAL time cost (292s) FAR EXCEEDS the 120s session, so a
  * participant physically cannot claim every deal — the opportunity-cost premise.
  *
- * RETUNED for #130 so the ₹20–₹60 range is HONESTLY reachable within the default
- * 120s session (`BTC_DEFAULT_SESSION_DURATION_S`): the floor (₹20) is guaranteed,
- * grabbing the biggest deals top-down (the default value sort) lands a CASUAL player
- * around ₹45 (family + stat = 118s), and an EFFICIENCY-aware near-optimal session
- * (many cheap-but-dense deals) reaches the ₹60 cap (best 120s subset ≈ ₹73 raw →
- * clamped to ₹60). The pool spans a steep ₹/second gradient — from `quick`
- * (₹7 / 8s ≈ 88 paise/s) to `family` (₹30 / 90s ≈ 33 paise/s) — so the
- * value-vs-efficiency sort (the H1 lever) is a genuine tradeoff: chasing the big
- * numbers (value sort) earns LESS than optimising the rate (efficiency sort).
+ * VERSION V2 — PAYOUT UPLIFT "FROM THE TOP" (Experiment 2 amendment): every deal's
+ * `valuePaise` is scaled ≈1.3× off the V1 pool (and rounded to clean figures) to lift
+ * the mean realized payout from ≈₹33 to ≈₹43 — more attractive recruiting WITHOUT
+ * harming the experiment. The uplift is applied at the TOP (deal values + cap), NEVER
+ * by raising the floor: the registered hypothesis is loud → LOWER earnings, so a higher
+ * floor would CENSOR the downside (floored players can't show the drop). Raising from
+ * the top instead reduces floor-bunching, which OPENS the downside — strictly better
+ * for detecting the effect. The clamp window is ₹20–₹80 (floor unchanged at ₹20; cap
+ * raised ₹60→₹80 so it binds at roughly the same low rate, not more). `timeCostS` are
+ * UNCHANGED, so the total cost still ≫ 120s (premise intact) and — because one constant
+ * scales every value — the ₹/second RANK ORDER is preserved, so the H1 value-vs-
+ * efficiency structure and the counter-intuitive design are unchanged.
+ *
+ * The pool spans a steep ₹/second gradient — from `quick` (₹9 / 8s ≈ 113 paise/s) to
+ * `family` (₹45 / 90s ≈ 50 paise/s) — so the value-vs-efficiency sort (the H1 lever)
+ * is a genuine tradeoff: chasing the big numbers (value sort) earns LESS than
+ * optimising the rate (efficiency sort). The ₹/second RANK ORDER is identical to V1
+ * (quick > flash > snack > chai > data > lucky > stat > combo > mega > family).
  *
  * ⚠️  BILINGUAL `ta` STRINGS ARE DRAFT TRANSLATIONS — every Tamil string below
  *     needs a NATIVE-SPEAKER REVIEW PASS before it is shown to participants. `en`
  *     is AUTHORITATIVE; absent `ta` falls back to `en` at render. NOT final copy.
  */
-export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
+export const BEAT_THE_CLOCK_DEALS_V2: BtcDeal[] = [
   {
     id: "quick",
     name: { en: "Quick Grab", ta: "விரைவு பிடி" },
     emoji: "⚡",
-    valuePaise: 700,
+    valuePaise: 900,
     timeCostS: 8,
   },
   {
     id: "flash",
     name: { en: "Flash Deal", ta: "ஃபிளாஷ் டீல்" },
     emoji: "✨",
-    valuePaise: 800,
+    valuePaise: 1000,
     timeCostS: 10,
   },
   {
     id: "snack",
     name: { en: "Snack Saver", ta: "சிற்றுண்டி சேமிப்பு" },
     emoji: "🍿",
-    valuePaise: 900,
+    valuePaise: 1150,
     timeCostS: 12,
   },
   {
     id: "chai",
     name: { en: "Chai + Bun", ta: "சாயா + பன்" },
     emoji: "☕",
-    valuePaise: 600,
+    valuePaise: 800,
     timeCostS: 9,
   },
   {
     id: "lucky",
     name: { en: "Lucky Pick", ta: "அதிர்ஷ்ட தேர்வு" },
     emoji: "🎁",
-    valuePaise: 1300,
+    valuePaise: 1800,
     timeCostS: 22,
   },
   {
     id: "data",
     name: { en: "Data Top-up", ta: "டேட்டா டாப்-அப்" },
     emoji: "📶",
-    valuePaise: 1100,
+    valuePaise: 1500,
     timeCostS: 18,
   },
   {
     id: "stat",
     name: { en: "Stationery Pack", ta: "எழுதுபொருள் தொகுப்பு" },
     emoji: "✏️",
-    valuePaise: 1500,
+    valuePaise: 2200,
     timeCostS: 28,
   },
   {
     id: "combo",
     name: { en: "Combo Deal", ta: "காம்போ டீல்" },
     emoji: "🍔",
-    valuePaise: 1900,
+    valuePaise: 2800,
     timeCostS: 40,
   },
   {
     id: "mega",
     name: { en: "Mega Combo", ta: "மெகா காம்போ" },
     emoji: "🍕",
-    valuePaise: 2300,
+    valuePaise: 3300,
     timeCostS: 55,
   },
   {
     id: "family",
     name: { en: "Family Pack", ta: "குடும்ப தொகுப்பு" },
     emoji: "🛒",
-    valuePaise: 3000,
+    valuePaise: 4500,
     timeCostS: 90,
   },
 ];
@@ -601,34 +610,34 @@ export const BEAT_THE_CLOCK_DEALS_V1: BtcDeal[] = [
  * `payout.payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`. The bar is FIXED in code and
  * pre-registered BEFORE data — it is NOT "≥1 claim" (that ceilings at ~100%).
  *
- * ₹30 (3000 paise) sits just below the population MEAN realized ₹ in the sim
- * (≈ ₹33). The deterministic non-ceiling sim (`beatTheClockSim.test.ts`) plays a
- * spread of synthetic players against the real `BEAT_THE_CLOCK_DEALS_V1` pool at
- * 120s and shows the `earnedPaise` distribution splits ≈40–60% at THIS bar (NOT
- * ~100% like the old "≥1 claim"), which is what makes the binary companion
- * variance-bearing. The ₹20–₹60 mid-point (₹40) sits in the right tail of the
- * left-skewed distribution and splits too low; ₹30 sits near the centre of mass.
+ * ₹43 (4300 paise) is the ≈50/50 SPLIT POINT of the realized-₹ distribution on the
+ * V2 pool — re-centred from the V1 ₹30 bar after the payout uplift lifted the mean to
+ * ≈₹43. The deterministic non-ceiling sim (`beatTheClockSim.test.ts`) plays a spread
+ * of synthetic players against the real `BEAT_THE_CLOCK_DEALS_V2` pool at 120s and
+ * shows `earnedAboveBar` splits ≈49% at THIS bar (NOT ~100% like the old "≥1 claim"),
+ * which is what makes the binary companion variance-bearing and maximally powered.
  * See `BEAT_THE_CLOCK_EXPERIMENT_2.md` §6 for the bar choice + the sim evidence.
  */
-export const BTC_EARNED_ABOVE_BAR_PAISE = 3000;
+export const BTC_EARNED_ABOVE_BAR_PAISE = 4300;
 
 /**
  * The registered population SD of `earnedPaise` in PAISE, MEASURED by the
  * deterministic non-ceiling sim (`beatTheClockSim.test.ts`) over the real
- * `BEAT_THE_CLOCK_DEALS_V1` pool at 120s: σ ≈ 1248 paise (₹12.48). This σ feeds the
+ * `BEAT_THE_CLOCK_DEALS_V2` pool at 120s: σ ≈ 1864 paise (₹18.64). Rose from the V1
+ * ₹12.48 because scaling the deal values up scales the spread up too. This σ feeds the
  * two-sample MEAN power calc (`requiredBeatTheClockMeanSampleSize`) that sizes the
  * Experiment 2 gate on the CONTINUOUS primary. The sim test asserts the live figure
  * stays at this value (so a pool retune can't silently invalidate the power calc).
  * See `BEAT_THE_CLOCK_EXPERIMENT_2.md` §7.
  */
-export const BTC_EARNED_PAISE_SD_PAISE = 1248;
+export const BTC_EARNED_PAISE_SD_PAISE = 1864;
 
 /**
  * `BEAT_THE_CLOCK_TEMPLATE_V1` (id `beat_the_clock.v1`) — the single-session
  * timed-deal game template (epic #111; sidira#484). The participant first answers a
  * sealed PERSONA block (collected BEFORE the session, so persona is measured
  * independent of the manipulation), then plays a 2-minute session (#130) over the
- * curated `BEAT_THE_CLOCK_DEALS_V1` pool.
+ * curated `BEAT_THE_CLOCK_DEALS_V2` pool.
  *
  * THE PRIMARY OUTCOME IS THE CONTINUOUS `earnedPaise` (Experiment 2 fix). The
  * original binary `converted` (`claims.length > 0`) was CEILINGED — clearing the
@@ -637,8 +646,8 @@ export const BTC_EARNED_PAISE_SD_PAISE = 1248;
  * `BEAT_THE_CLOCK_EXPERIMENT_2.md`). The realized clamped ₹ a player earns
  * (`payout.payoutPaise`, server-derived, arm-invariant) carries real spread, so it
  * is the primary outcome; `earnedAboveBar` (`payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`)
- * is the directional sign-binary companion (a fixed pre-registered bar chosen so the
- * population splits ~40–60%, NOT "≥1 claim"). The legacy `converted` stays a measure
+ * is the directional sign-binary companion (a fixed pre-registered bar at the ≈50/50
+ * split point, NOT "≥1 claim"). The legacy `converted` stays a measure
  * for back-compat but is no longer the primary. The metric is `conversion`.
  *
  * THE A/B LAYER ONLY CHANGES PRESENTATION (§8/§9): the arm re-sorts the feed,
@@ -685,7 +694,7 @@ export const BEAT_THE_CLOCK_TEMPLATE_V1: GameTemplate = {
     covariates: ["budgetPressure", "shoppingStyle", "riskAppetite"],
     // The curated deal pool the template is the TRUST ROOT for (lever dealIds must
     // reference these).
-    beatTheClockDeals: BEAT_THE_CLOCK_DEALS_V1,
+    beatTheClockDeals: BEAT_THE_CLOCK_DEALS_V2,
   },
 };
 

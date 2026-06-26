@@ -13,7 +13,7 @@ import {
   resolveBeatTheClockDeals,
   BEAT_THE_CLOCK_COMPREHENSION,
   BEAT_THE_CLOCK_PERSONA_ITEMS,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   type BeatTheClockSessionView,
   type BtcLever,
 } from "@senu/core";
@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 const items = [...BEAT_THE_CLOCK_PERSONA_ITEMS];
-const POOL = BEAT_THE_CLOCK_DEALS_V1;
+const POOL = BEAT_THE_CLOCK_DEALS_V2;
 
 /** A small, controllable session view (a short clock + a couple of cheap deals so
  * the claim countdown completes within a few fake-timer ticks). */

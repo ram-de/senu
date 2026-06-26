@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BEAT_THE_CLOCK_TEMPLATE_V1,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   BTC_DEFAULT_SESSION_DURATION_S,
   getGameTemplate,
   parseBeatTheClockSpec,
@@ -35,8 +35,8 @@ afterEach(cleanup);
  */
 
 /** A powered Beat-the-Clock form. The CONTINUOUS primary `earnedPaise` (Experiment 2)
- * is sized on the two-sample MEAN test at the registered σ + MDE 300 paise (₹3) ⇒
- * requiredN ≈ 544, so the default 800 N PASSES unless perturbed. */
+ * is sized on the two-sample MEAN test at the registered σ + MDE 450 paise (₹4.50, V2
+ * uplift) ⇒ requiredN ≈ 540, so the default 800 N PASSES unless perturbed. */
 const BTC_FORM: StudioForm = {
   ...DEFAULT_STUDIO_FORM,
   templateId: BEAT_THE_CLOCK_TEMPLATE_ID,
@@ -74,8 +74,8 @@ describe("studioSpec bridge — Beat the Clock dispatch & spec", () => {
       ["control", "baseline"],
       ["treatment", "manipulation"],
     ]);
-    // Default payout window ₹20 / ₹60.
-    expect(parsed.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 6000 });
+    // Default payout window ₹20 / ₹80 (V2 uplift — floor unchanged, cap raised).
+    expect(parsed.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 8000 });
     expect(parsed.sessionDurationS).toBe(BTC_DEFAULT_SESSION_DURATION_S);
   });
 
@@ -156,7 +156,7 @@ describe("StudioBuilder — Beat the Clock is selectable + renders the BTC surfa
     expect(screen.getByTestId("field-btcSessionDurationS")).toBeTruthy();
     // The curated deal pool renders (one row per deal).
     expect(screen.getByTestId("btc-preview")).toBeTruthy();
-    for (const d of BEAT_THE_CLOCK_DEALS_V1) {
+    for (const d of BEAT_THE_CLOCK_DEALS_V2) {
       expect(screen.getByTestId(`btc-deal-${d.id}`)).toBeTruthy();
     }
     // The real pre-flight gate is present and (default powered) launchable.

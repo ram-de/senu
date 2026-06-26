@@ -75,7 +75,7 @@ export interface BtcDeal {
  * The realized-payout bounds, in PAISE. `minPaise` is the GUARANTEED FLOOR (paid
  * even on near-zero play); `maxPaise` is the CAP (a near-optimal session can't
  * exceed it). The realized payout is `clamp(sum(claimed valuePaise), min, max)` —
- * arm-INVARIANT (the payout firewall). Defaults are ₹20 / ₹60 (2000 / 6000 paise).
+ * arm-INVARIANT (the payout firewall). Defaults are ₹20 / ₹80 (2000 / 8000 paise).
  */
 export interface BtcPayoutBounds {
   /** Guaranteed payout floor in paise (integer ≥ 0). */
@@ -174,7 +174,7 @@ export interface BeatTheClockSpec {
   behaviorSchema: string;
   /** The session duration in SECONDS (default 120 = 2 minutes, #130). */
   sessionDurationS: number;
-  /** The arm-invariant realized-payout bounds in paise (default ₹20 / ₹60). */
+  /** The arm-invariant realized-payout bounds in paise (default ₹20 / ₹80). */
   payoutBounds: BtcPayoutBounds;
   randomization: StudyRandomization;
   power: StudyPower;
@@ -187,17 +187,21 @@ export interface BeatTheClockSpec {
 // ---------------------------------------------------------------------------
 
 /** Default session duration: 2 minutes (#130). Retuned from the original 5 minutes
- * (300s) so the ₹20–₹60 payout range is HONESTLY reachable against the retuned
- * `BEAT_THE_CLOCK_DEALS_V1` pool: at 120s the floor is guaranteed, casual play lands
- * mid-range, and a near-optimal session just reaches the ₹60 cap. Stays well under
+ * (300s) so the payout range is HONESTLY reachable against the curated
+ * `BEAT_THE_CLOCK_DEALS_V2` pool: at 120s the floor is guaranteed, casual play lands
+ * mid-range, and a near-optimal session just reaches the cap. Stays well under
  * `BTC_MAX_SESSION_DURATION_S` (3600). */
 export const BTC_DEFAULT_SESSION_DURATION_S = 120;
-/** Default guaranteed floor: ₹20 (§8). */
+/** Default guaranteed floor: ₹20 (§8). UNCHANGED across the V2 payout uplift — the
+ * uplift is applied "from the top" (deal values + cap), never by raising the floor,
+ * so the loud→lower-earnings downside is never censored by floor-bunching. */
 export const BTC_DEFAULT_MIN_PAISE = 2000;
-/** Default payout cap: ₹60 (§8). */
-export const BTC_DEFAULT_MAX_PAISE = 6000;
+/** Default payout cap: ₹80 (§8). Raised ₹60→₹80 with the V2 pool uplift so the cap
+ * binds at roughly the SAME low rate (~5%) as before — raising deal values without
+ * raising the cap would re-introduce a top-ceiling and bunch mass at the cap. */
+export const BTC_DEFAULT_MAX_PAISE = 8000;
 /** Sane absolute ceiling on `payoutBounds.maxPaise` so a typo can't author an
- * unbounded payout (₹10,000 = 1,000,000 paise — well above the ₹60 design cap, but
+ * unbounded payout (₹10,000 = 1,000,000 paise — well above the ₹80 design cap, but
  * a hard backstop the validator enforces, codex defensive). */
 export const BTC_MAX_PAYOUT_CEILING_PAISE = 1_000_000;
 /** Sane absolute ceiling on `sessionDurationS` (1 hour) — a backstop against an
@@ -597,9 +601,9 @@ export const BEAT_THE_CLOCK_EXPERIMENT_1: BeatTheClockSpec = {
  * `earnedPaise` (the realized clamped ₹, server-derived from the arm-invariant
  * payout), scored on the SIGNED MEAN DIFFERENCE (treatment − control). The old binary
  * `converted = claims.length > 0` ceilinged at ≈100% (no variance). A binary
- * companion `earnedAboveBar` (`payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`, ₹30) is the
+ * companion `earnedAboveBar` (`payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`, ₹43) is the
  * directional sign-proportion read; the non-ceiling sim (`beatTheClockSim.test.ts`)
- * shows it splits ≈57% (NOT ~100%) with σ ≈ ₹12.48 spread.
+ * shows it splits ≈49% (NOT ~100%) with σ ≈ ₹18.64 spread.
  *
  * FLAW 2 (the obvious sanity-check lever) → FIX: the manipulation is the H2 LOUD
  * TIMER — a counter-intuitive lever whose direction humans can't reliably call —
@@ -636,9 +640,12 @@ export const BEAT_THE_CLOCK_EXPERIMENT_2: BeatTheClockSpec = {
   sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
   payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
   randomization: { blockSize: 2, allocation: [0.5, 0.5] },
-  // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (300 = ₹3), NOT a
-  // proportion. With σ = 1248 paise (the sim) ⇒ requiredN 544; planned 1116 clears it.
-  power: { mde: 300, n: 1116, alpha: 0.05 },
+  // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (450 = ₹4.50), NOT a
+  // proportion. After the V2 payout uplift the realized-₹ σ rose 1248→1864 paise (the
+  // mean rose ≈₹33→₹43, ~1.4×), so a PROPORTIONAL loud effect lands a larger absolute
+  // paise shift — the MDE scales with it (₹3→₹4.50). With σ = 1864 ⇒ requiredN 540;
+  // planned 1116 clears it comfortably.
+  power: { mde: 450, n: 1116, alpha: 0.05 },
   primaryOutcome: "earnedPaise",
 };
 

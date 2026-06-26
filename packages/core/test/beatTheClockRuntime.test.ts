@@ -19,10 +19,10 @@ import {
 } from "../src/beatTheClock.js";
 import {
   BEAT_THE_CLOCK_TEMPLATE_V1,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
 } from "../src/templates.js";
 
-const POOL = BEAT_THE_CLOCK_DEALS_V1;
+const POOL = BEAT_THE_CLOCK_DEALS_V2;
 
 describe("beatTheClockRuntime — default fixture spec", () => {
   it("builds a template-valid BeatTheClockSpec", () => {

@@ -3,7 +3,7 @@ import {
   getGameTemplate,
   GUESS_THE_PRICE_TEMPLATE_V1,
   BEAT_THE_CLOCK_TEMPLATE_V1,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   type GameTemplate,
 } from "../src/templates.js";
 import {
@@ -92,13 +92,13 @@ describe("beat_the_clock.v1 template", () => {
 
   it("carries the curated deal pool as the template trust root", () => {
     const t = BEAT_THE_CLOCK_TEMPLATE_V1;
-    expect(t.capabilities.beatTheClockDeals).toBe(BEAT_THE_CLOCK_DEALS_V1);
-    expect(BEAT_THE_CLOCK_DEALS_V1.length).toBeGreaterThanOrEqual(2);
+    expect(t.capabilities.beatTheClockDeals).toBe(BEAT_THE_CLOCK_DEALS_V2);
+    expect(BEAT_THE_CLOCK_DEALS_V2.length).toBeGreaterThanOrEqual(2);
     // Deal ids are unique.
-    const ids = BEAT_THE_CLOCK_DEALS_V1.map((d) => d.id);
+    const ids = BEAT_THE_CLOCK_DEALS_V2.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
     // Every deal has integral paise value (>=0) and a positive time cost.
-    for (const d of BEAT_THE_CLOCK_DEALS_V1) {
+    for (const d of BEAT_THE_CLOCK_DEALS_V2) {
       expect(Number.isInteger(d.valuePaise)).toBe(true);
       expect(d.valuePaise).toBeGreaterThanOrEqual(0);
       expect(d.timeCostS).toBeGreaterThan(0);

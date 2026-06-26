@@ -13,7 +13,7 @@ import {
 } from "../src/beatTheClock.js";
 import {
   BEAT_THE_CLOCK_TEMPLATE_V1,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
 } from "../src/templates.js";
 
 /** A minimal valid spec the tests mutate. Two-arm A/B: control (neutral lever) vs
@@ -45,7 +45,7 @@ describe("parseBeatTheClockSpec — structure", () => {
     const spec = parseBeatTheClockSpec(validSpec());
     expect(spec.templateId).toBe("beat_the_clock.v1");
     expect(spec.sessionDurationS).toBe(BTC_DEFAULT_SESSION_DURATION_S);
-    expect(spec.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 6000 });
+    expect(spec.payoutBounds).toEqual({ minPaise: 2000, maxPaise: 8000 });
   });
 
   it("accepts a well-formed spec against the template envelope", () => {
@@ -254,7 +254,7 @@ describe("effectiveLever — no-op normalization (the manipulation-check basis)"
 
 describe("opportunity-cost invariant", () => {
   it("rejects (against template) a session long enough to claim the whole pool", () => {
-    const total = BEAT_THE_CLOCK_DEALS_V1.reduce((s, d) => s + d.timeCostS, 0);
+    const total = BEAT_THE_CLOCK_DEALS_V2.reduce((s, d) => s + d.timeCostS, 0);
     const s = validSpec();
     s.sessionDurationS = total; // exactly equal — still claimable, must reject
     const r = safeParseBeatTheClockSpec(s, BEAT_THE_CLOCK_TEMPLATE_V1);
@@ -263,7 +263,7 @@ describe("opportunity-cost invariant", () => {
   });
 
   it("the curated pool's total time exceeds the default session", () => {
-    const total = BEAT_THE_CLOCK_DEALS_V1.reduce((s, d) => s + d.timeCostS, 0);
+    const total = BEAT_THE_CLOCK_DEALS_V2.reduce((s, d) => s + d.timeCostS, 0);
     expect(total).toBeGreaterThan(BTC_DEFAULT_SESSION_DURATION_S);
   });
 });

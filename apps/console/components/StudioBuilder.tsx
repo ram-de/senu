@@ -339,7 +339,7 @@ export function StudioBuilder() {
               )}
               <div className="hint">
                 {btc
-                  ? "mean ₹ difference to detect, in PAISE (e.g. 300 = ₹3)."
+                  ? "mean ₹ difference to detect, in PAISE (e.g. 450 = ₹4.50)."
                   : "absolute risk difference to detect."}
               </div>
             </div>

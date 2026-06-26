@@ -557,9 +557,10 @@ export function buildDefaultBeatTheClockSpec(): BeatTheClockSpec {
     sessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
     payoutBounds: { minPaise: BTC_DEFAULT_MIN_PAISE, maxPaise: BTC_DEFAULT_MAX_PAISE },
     randomization: { blockSize: 2, allocation: [0.5, 0.5] },
-    // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (300 = ₹3), not a
-    // proportion. With the sim σ (1248 paise) ⇒ requiredN 544; planned 1116 clears it.
-    power: { mde: 300, n: 1116, alpha: 0.05 },
+    // CONTINUOUS primary: `mde` is a MEAN DIFFERENCE in PAISE (450 = ₹4.50), not a
+    // proportion. After the V2 payout uplift the sim σ rose to 1864 paise ⇒ requiredN
+    // 540; planned 1116 clears it comfortably.
+    power: { mde: 450, n: 1116, alpha: 0.05 },
     primaryOutcome: "earnedPaise",
   };
 }
