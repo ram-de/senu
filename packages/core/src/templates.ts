@@ -694,6 +694,20 @@ export const BEAT_THE_CLOCK_TEMPLATE_V1: GameTemplate = {
     covariates: ["budgetPressure", "shoppingStyle", "riskAppetite"],
     // The curated deal pool the template is the TRUST ROOT for (lever dealIds must
     // reference these).
+    //
+    // V2 POOL ON THE v1 TEMPLATE ID — DELIBERATE, AND SAFE HERE (codex P1). Re-pointing
+    // an existing template id's pool would, in a DEPLOYED system, silently change the
+    // payouts of already-launched `beat_the_clock.v1` specs (which persist only
+    // templateId+bounds and resolve the pool from here). That risk does NOT apply: Senu
+    // is undeployed and NO `beat_the_clock.v1` study has ever launched (Experiment 1
+    // never ran; Experiment 2 is founder-gated, nothing deployed). The whole Experiment 2
+    // contract — the behavior-schema id, persona pairing, prereg, runtime, export — is
+    // built on `beat_the_clock.v1`; forking a v2 *template* id would cascade through all
+    // of it for zero real benefit while there are zero persisted specs to protect. The
+    // pool itself IS version-bumped (`…DEALS_V1 → …DEALS_V2`) as the trust-root record of
+    // the change. If Senu ever ships a `beat_the_clock.v1` study BEFORE this lands, the
+    // correct migration is a new template id (or persisting the pool in the spec) — not
+    // an in-place re-point.
     beatTheClockDeals: BEAT_THE_CLOCK_DEALS_V2,
   },
 };
