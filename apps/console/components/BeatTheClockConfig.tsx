@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   formatPaise,
   type BtcLever,
 } from "@senu/core/studio";
@@ -250,7 +250,7 @@ export function BeatTheClockConfig({
  * values render INK (a deal value is not confirmed participant money).
  */
 export function BeatTheClockPreview({ form }: { form: StudioForm }) {
-  const pool = BEAT_THE_CLOCK_DEALS_V1;
+  const pool = BEAT_THE_CLOCK_DEALS_V2;
   const totalTimeS = pool.reduce((s, d) => s + d.timeCostS, 0);
   const overByS = totalTimeS - form.btcSessionDurationS;
   return (

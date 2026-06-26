@@ -26,7 +26,7 @@ import {
   COUNTER_INTUITION_BATTERY_TEMPLATE_V1,
   COUNTER_INTUITION_BATTERY_ITEMS_V1,
   BEAT_THE_CLOCK_TEMPLATE_V1,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   BTC_DEFAULT_SESSION_DURATION_S,
   BTC_DEFAULT_MIN_PAISE,
   BTC_DEFAULT_MAX_PAISE,
@@ -117,19 +117,19 @@ export interface StudioForm {
   btcTreatmentLever: BtcLever;
   /** The arm-invariant realized-payout floor in PAISE (default ₹20 = 2000). */
   btcMinPaise: number;
-  /** The arm-invariant realized-payout cap in PAISE (default ₹60 = 6000). */
+  /** The arm-invariant realized-payout cap in PAISE (default ₹80 = 8000, V2 uplift). */
   btcMaxPaise: number;
   /** The session duration in SECONDS (default 120 = 2 minutes, #130). */
   btcSessionDurationS: number;
-  /** The curated deal pool. Defaults to `BEAT_THE_CLOCK_DEALS_V1`; the author may
+  /** The curated deal pool. Defaults to `BEAT_THE_CLOCK_DEALS_V2`; the author may
    * edit value/time WITHIN schema bounds, but the values are gated by parse + the
    * pre-flight (the deal pool is the ground truth the server-side payout reads). */
   btcDeals: BtcDeal[];
   /** Beat the Clock's CONTINUOUS primary (`earnedPaise`, Experiment 2) is sized on a
    * two-sample MEAN test, so its MDE is a MEAN DIFFERENCE in PAISE — NOT the shared
-   * proportion `mde` (which the single-outcome / battery paradigms use). Default 300
-   * (₹3). The pre-flight sizes power on this + the registered realized-₹ SD
-   * (`BTC_EARNED_PAISE_SD_PAISE`), never the proportion `mde`. */
+   * proportion `mde` (which the single-outcome / battery paradigms use). Default 450
+   * (₹4.50, the V2-uplift Experiment 2 MDE). The pre-flight sizes power on this + the
+   * registered realized-₹ SD (`BTC_EARNED_PAISE_SD_PAISE`), never the proportion `mde`. */
   btcMeanMdePaise: number;
 
   // -------------------------------------------------------------------------
@@ -183,10 +183,11 @@ export const DEFAULT_STUDIO_FORM: StudioForm = {
   btcSessionDurationS: BTC_DEFAULT_SESSION_DURATION_S,
   // The curated pool verbatim (copied so the form owns no shared reference); the
   // author may edit value/time within bounds. Deal copy/id/emoji are template-pinned.
-  btcDeals: BEAT_THE_CLOCK_DEALS_V1.map((d) => ({ ...d, name: { ...d.name } })),
-  // BTC's continuous-primary mean-difference MDE (paise) — ₹3 by default. The 800
-  // planned N default clears the resulting requiredN (≈544 at the registered σ).
-  btcMeanMdePaise: 300,
+  btcDeals: BEAT_THE_CLOCK_DEALS_V2.map((d) => ({ ...d, name: { ...d.name } })),
+  // BTC's continuous-primary mean-difference MDE (paise) — ₹4.50 by default (V2 uplift).
+  // The 800 planned N default clears the resulting requiredN (≈540 at the registered σ
+  // 1864 / window-adjusted for the ₹20–₹80 default bounds).
+  btcMeanMdePaise: 450,
   // No eligibility gate by default — an un-spec'd study is open to all (the
   // operator opts INTO a quality threshold; the absence of one gates no one).
   eligibilityMinimums: {},
@@ -367,7 +368,7 @@ export function runBatteryPreFlight(form: StudioForm): PreFlightResult {
 // Beat the Clock (epic #111/#115) — the Beat-the-Clock form↔spec bridge.
 //
 // A Beat-the-Clock form authors a `BeatTheClockSpec` over the CODE-OWNED curated
-// deal pool (default `BEAT_THE_CLOCK_DEALS_V1`, editable only within schema bounds
+// deal pool (default `BEAT_THE_CLOCK_DEALS_V2`, editable only within schema bounds
 // — the deal pool is the server-side payout's ground truth). The two role-named
 // arms are fixed by the template (`control`=baseline, `treatment`=manipulation):
 // the control arm ALWAYS runs `BTC_NEUTRAL_LEVER`, and ONLY the treatment arm

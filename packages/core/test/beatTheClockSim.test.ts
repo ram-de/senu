@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   computeBeatTheClockPayout,
   buildDefaultBeatTheClockSpec,
-  BEAT_THE_CLOCK_DEALS_V1,
+  BEAT_THE_CLOCK_DEALS_V2,
   BTC_DEFAULT_SESSION_DURATION_S,
   BTC_EARNED_ABOVE_BAR_PAISE,
   BTC_EARNED_PAISE_SD_PAISE,
@@ -21,7 +21,7 @@ import {
  *
  * This test plays a SPREAD of DETERMINISTIC synthetic participants (NO Math.random —
  * each player is a pure function of its integer index) against the REAL
- * `BEAT_THE_CLOCK_DEALS_V1` pool at the 120s default, computes the realized-₹
+ * `BEAT_THE_CLOCK_DEALS_V2` pool at the 120s default, computes the realized-₹
  * distribution through the SAME `computeBeatTheClockPayout` the server uses, and
  * ASSERTS the outcome is NOT ceilinged:
  *   (a) the `earnedPaise` distribution has REAL variance (not piled at one bound);
@@ -36,9 +36,9 @@ import {
  * effect at run time (correct, the signal — not modelled here).
  */
 
-const POOL = BEAT_THE_CLOCK_DEALS_V1;
+const POOL = BEAT_THE_CLOCK_DEALS_V2;
 const SESSION_S = BTC_DEFAULT_SESSION_DURATION_S; // 120
-const BOUNDS = buildDefaultBeatTheClockSpec().payoutBounds; // ₹20 / ₹60
+const BOUNDS = buildDefaultBeatTheClockSpec().payoutBounds; // ₹20 / ₹80 (V2 uplift)
 
 /**
  * A deterministic synthetic player, indexed (no RNG). Two integer-derived dials:
@@ -124,7 +124,7 @@ describe("Beat the Clock — non-ceiling outcome simulation (Experiment 2)", () 
 
   it("prints the registered distribution figures (BAR split %, earnedPaise SD)", () => {
     // These printed figures are what the prereg cites (§6 split %, §7 SD → power).
-    const sweep = [2500, 3000, 3300, 3500, 4000]
+    const sweep = [3500, 4000, 4300, 4500, 5000]
       .map(
         (bar) =>
           `₹${bar / 100}=${((pop.filter((p) => p >= bar).length / pop.length) * 100).toFixed(0)}%`,
@@ -146,6 +146,20 @@ describe("Beat the Clock — non-ceiling outcome simulation (Experiment 2)", () 
     expect(earnedSd).toBeGreaterThan(800); // > ₹8 SD — genuine spread
     expect(atFloor).toBeLessThan(0.5);
     expect(atCap).toBeLessThan(0.5);
+  });
+
+  it("the V2 uplift lifts the mean to ≈₹43 from the TOP, not by raising the floor", () => {
+    // The recruiting goal: lift the average realized payout from the V1 ≈₹33 to ≈₹43.
+    // The uplift is applied at the top (deal values + cap), so the FLOOR stays ₹20 and
+    // floor-bunching DROPS below the V1 ~28% — opening the downside the loud→lower
+    // hypothesis needs (a higher floor would censor it). The cap still binds at a low
+    // rate (≤8%), so the top isn't re-ceilinged.
+    expect(BOUNDS.minPaise).toBe(2000); // floor UNCHANGED at ₹20
+    expect(BOUNDS.maxPaise).toBe(8000); // cap raised to ₹80
+    expect(earnedMean).toBeGreaterThanOrEqual(4100); // ≈₹43 (≥ ₹41)
+    expect(earnedMean).toBeLessThanOrEqual(4500); // ≈₹43 (≤ ₹45)
+    expect(atFloor).toBeLessThan(0.28); // floor-bunch BELOW the V1 ~28%
+    expect(atCap).toBeLessThanOrEqual(0.08); // cap still binds at a low rate
   });
 
   it("(b) earnedAboveBar splits ~40–60% (NOT ~100% like the old `converted`)", () => {

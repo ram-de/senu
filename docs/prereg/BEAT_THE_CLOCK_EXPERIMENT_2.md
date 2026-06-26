@@ -19,8 +19,21 @@ The (re-baselined) inaugural Beat the Clock A/B. Beat the Clock is the single-se
 participant faces a feed of cash "deals" that each cost real in-session **time** to
 claim; the pool collectively needs more time than the session allows, so every claim
 is a real opportunity-cost decision. The realized payout is `clamp(sum(claimed
-valuePaise), ₹20, ₹60)`, computed server-side and **independent of the arm** (the
+valuePaise), ₹20, ₹80)`, computed server-side and **independent of the arm** (the
 payout firewall, design §9). The blinded A/B layer changes **only presentation**.
+
+> **Payout uplift (V2 pool, 2026-06-25).** The deal pool was version-bumped
+> `BEAT_THE_CLOCK_DEALS_V1 → BEAT_THE_CLOCK_DEALS_V2`: every deal value scaled ≈1.3×
+> (rounded clean) and the cap raised ₹60→₹80, lifting the **mean realized payout from
+> ≈₹33 to ≈₹43** to make recruiting more attractive. The uplift is applied **from the
+> top** (deal values + cap), NEVER by raising the **₹20 floor** — because the registered
+> hypothesis is *loud → lower earnings*, a higher floor would CENSOR the downside
+> (floored players can't show the drop). Raising from the top instead **reduces
+> floor-bunching** (sim: 28% → 24%), which OPENS the downside — strictly better for
+> detecting the effect. One constant scales every value, so the ₹/second **rank order
+> is preserved** (H1 value-vs-efficiency structure unchanged) and `timeCostS` are
+> untouched (total 292s ≫ 120s — opportunity-cost premise intact). The arm-invariant
+> clamp, firewall, and randomization are unchanged.
 
 Experiment 2 exists to fix **two scientific-validity flaws** an external review found
 in Experiment 1 BEFORE any data was collected:
@@ -33,9 +46,11 @@ in Experiment 1 BEFORE any data was collected:
    sanity check; a correct prediction is uninformative. **Fix:** a counter-intuitive
    lever whose direction humans cannot reliably call (§5).
 
-Everything else (the deal pool, the session length, the payout window, the leakage
-firewall, the server-side arm assignment, the arm-invariant payout function) is
-template-pinned and **UNCHANGED** from Experiment 1.
+Everything else (the session length, the leakage firewall, the server-side arm
+assignment, the arm-invariant payout function) is template-pinned and **UNCHANGED**
+from Experiment 1. The deal pool + payout window were re-baselined for the V2 uplift
+above (a recruiting-economics change applied from the top, not a change to the
+manipulation, the firewall, or the experimental design).
 
 ## 2. The three artifacts (read carefully — Experiment 1 conflated two of them)
 
@@ -83,9 +98,10 @@ structurally (`computeBeatTheClockPayout` takes no arm input).
   number is the server's payout computation. Scored on the **SIGNED MEAN DIFFERENCE**
   `mean(earnedPaise | treatment) − mean(earnedPaise | control)`.
 - **Sign-binary companion:** **`earnedAboveBar`** = `payoutPaise >= BTC_EARNED_ABOVE_BAR_PAISE`
-  (the **BAR = ₹30 / 3000 paise**, fixed + pre-registered in code). This is the
-  directional sign-proportion read alongside the continuous primary. It is **NOT**
-  "≥1 claim" (that ceilings at ~100%).
+  (the **BAR = ₹43 / 4300 paise**, fixed + pre-registered in code — the ≈50/50 split
+  point of the V2 realized-₹ distribution, re-centred from the V1 ₹30 bar after the
+  payout uplift lifted the mean to ≈₹43). This is the directional sign-proportion read
+  alongside the continuous primary. It is **NOT** "≥1 claim" (that ceilings at ~100%).
 - Both `earnedPaise` and `earnedAboveBar` are **server-derived** (from the trusted,
   arm-invariant payout), written to the behavior `values`, and exported.
 - **Metric:** `conversion` (carried verbatim, never relabelled).
@@ -113,8 +129,8 @@ firewall separation is preserved.
 > (and correspondingly **lower `P(earnedAboveBar)`**).
 
 **Grounding.** Under a loud / pulsing "Hurry!" timer, panic and cognitive load push a
-player to impulsively **START a big, slow deal** (Family Pack ₹30 / 90s, Mega Combo
-₹23 / 55s) and then **ABANDON it** when the clock expires (the trace's
+player to impulsively **START a big, slow deal** (Family Pack ₹45 / 90s, Mega Combo
+₹33 / 55s) and then **ABANDON it** when the clock expires (the trace's
 `abandonedDealId`) — burning session time for ₹0, plus a general choking / narrowed
 attention under pressure. Net: lower realized ₹ in the loud arm.
 
@@ -147,16 +163,22 @@ term differs, σ² for a mean vs p(1−p) for a proportion).
 
 | Parameter | Value |
 |-----------|-------|
-| Outcome SD `σ` (from the sim) | **1248 paise (₹12.48)** — measured by `beatTheClockSim.test.ts` over the real pool at 120s |
-| MDE (mean difference, paise) | **300 paise (₹3)** — a meaningful realized-₹ shift |
+| Outcome SD `σ` (from the sim) | **1864 paise (₹18.64)** — measured by `beatTheClockSim.test.ts` over the **V2** pool at 120s (rose from V1 ₹12.48 because the values scaled up) |
+| MDE (mean difference, paise) | **450 paise (₹4.50)** — re-scaled with σ: a *proportional* loud effect on the higher-mean (₹43) distribution lands a larger absolute paise shift (V1 was ₹3 on the ₹33 mean) |
 | Alpha (two-sided) | 0.05 |
 | Power | 0.80 |
 | Allocation | 50 / 50 (block size 2) |
-| **Required total N (gate)** | **544** (per-arm 272 = ⌈(1.96+0.8416)² · 2σ² / Δ²⌉) |
+| **Required total N (gate)** | **540** (per-arm 270 = ⌈(1.96+0.8416)² · 2σ² / Δ²⌉) |
 | **Planned total N** | **1116** (clears the gate with wide margin) |
 
+> **Why N barely moved.** σ rose ≈1.49× (1248→1864) but the MDE was re-scaled with it
+> (₹3→₹4.50, ≈1.5×); since requiredN ∝ σ²/Δ², the two scalings nearly cancel and the
+> required N stays ≈540 (V1 was 544). Had the MDE been held at the absolute ₹3, the
+> larger σ would have pushed requiredN to ≈1214 — so the proportional re-scale is what
+> keeps the planned N=1116 comfortably powered.
+
 The pre-flight test asserts the power gate **ACCEPTS** at the planned N=1116
-(`requiredN === 544`, `1116 ≥ 544`, `power` check status `pass`, whole checklist not
+(`requiredN === 540`, `1116 ≥ 540`, `power` check status `pass`, whole checklist not
 blocked) and **BLOCKS** when the `earnedPaise` SD is not supplied (a continuous primary
 can never be mis-sized as a proportion by accident). Single primary outcome ⇒ **no
 Bonferroni**.
@@ -165,18 +187,21 @@ Bonferroni**.
 
 The deterministic, seed-free simulation (`beatTheClockSim.test.ts`) plays a spread of
 synthetic players (an effort × greed grid — NO `Math.random`) against the REAL
-`BEAT_THE_CLOCK_DEALS_V1` pool at 120s, through the SAME `computeBeatTheClockPayout`
+`BEAT_THE_CLOCK_DEALS_V2` pool at 120s, through the SAME `computeBeatTheClockPayout`
 the server uses, and measures the `earnedPaise` distribution:
 
-- **`earnedAboveBar` (₹30 bar) splits ≈ 57%** — within 35–65%, **NOT ~100%** like the
-  old `converted`. (The same sim shows the old "≥1 claim" rate at > 90% — the ceiling
-  Experiment 2 removes.)
-- **`earnedPaise` SD ≈ ₹12.48 (1248 paise)**, mean ≈ ₹33 — genuine spread, with
+- **`earnedAboveBar` (₹43 bar) splits ≈ 49%** — within 35–65% (right at the 50/50
+  split point), **NOT ~100%** like the old `converted`. (The same sim shows the old
+  "≥1 claim" rate at > 90% — the ceiling Experiment 2 removes.)
+- **`earnedPaise` SD ≈ ₹18.64 (1864 paise)**, mean ≈ ₹43 — genuine spread, with
   neither the floor nor the cap holding a majority of the mass. This σ is the σ in §7.
+- **Floor-bunching ≈ 24%** (down from V1's ≈28%) and **cap-bunching ≈ 4.5%** (≤ ~8%) —
+  the uplift opened the downside without re-ceilinging the top (§1 uplift rationale).
 
-The ₹30 BAR was chosen *because* it sits near the centre of mass of the (left-skewed)
-realized-₹ distribution, giving the ~40–60% split; the ₹20–₹60 mid-point (₹40) sits in
-the right tail and splits too low (~30%).
+The ₹43 BAR was chosen *because* it is the ≈50/50 split point of the V2 realized-₹
+distribution (sim sweep: ₹42→50.8%, ₹43→49.0%, ₹44→47.8%), maximising the binary
+companion's variance. It was re-centred from the V1 ₹30 bar after the payout uplift
+shifted the whole distribution up (mean ₹33→₹43).
 
 ## 9. Randomization & blinding (UNCHANGED from Experiment 1)
 
@@ -255,4 +280,15 @@ single dated amendment line recording this supersession; it is otherwise unedite
 
 ## 14. Amendments
 
-_(none — locked at pre-registration)_
+- **2026-06-25 (pre-data, before any launch):** **Payout uplift, applied from the top.**
+  Bumped the trust-root deal pool `BEAT_THE_CLOCK_DEALS_V1 → BEAT_THE_CLOCK_DEALS_V2`
+  (every deal value scaled ≈1.3×, rounded clean; ₹/second rank order preserved;
+  `timeCostS` unchanged) and raised the payout cap **₹60 → ₹80**; the **₹20 floor is
+  unchanged**. This lifts the mean realized payout **≈₹33 → ≈₹43** for recruiting, while
+  *reducing* floor-bunching (sim 28% → 24%) so the loud→lower-earnings downside is less
+  censored — strictly better for detecting the registered effect. Re-derived from the
+  V2 sim at 120s: **σ 1248 → 1864 paise**, **BAR re-centred ₹30 → ₹43** (the new ≈50/50
+  split point), **MDE re-scaled ₹3 → ₹4.50** (proportional to the higher mean), so the
+  **required N stays ≈540** and the **planned N=1116** remains comfortably powered. The
+  arm-invariant clamp, the persona/behavior firewall, server-side arm assignment, and
+  randomization are **UNCHANGED**. Amended before unblinding and before any data.

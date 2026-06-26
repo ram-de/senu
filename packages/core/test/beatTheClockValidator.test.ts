@@ -251,9 +251,12 @@ describe("BEAT_THE_CLOCK_EXPERIMENT_1 — the inaugural config is launch-ready",
     // Payout firewall: no arm carries a payout knob; the spec's bounds are the
     // arm-invariant window (the realized ₹ is computed from claimed deals + these
     // bounds, never the arm).
+    // Experiment 1 is FROZEN at its original V1 ₹20–₹60 window — it does NOT inherit the
+    // V2 uplift's ₹80 default cap (codex P2). Asserted as literals so the historical
+    // config stays reproducible regardless of the live default.
     expect(BEAT_THE_CLOCK_EXPERIMENT_1.payoutBounds).toEqual({
-      minPaise: BTC_DEFAULT_MIN_PAISE,
-      maxPaise: BTC_DEFAULT_MAX_PAISE,
+      minPaise: 2000,
+      maxPaise: 6000,
     });
   });
 
@@ -269,13 +272,13 @@ describe("BEAT_THE_CLOCK_EXPERIMENT_1 — the inaugural config is launch-ready",
 // ---------------------------------------------------------------------------
 describe("requiredBeatTheClockMeanSampleSize — two-sample mean sizing", () => {
   it("sizes the CONTINUOUS primary on σ + the mean-difference MDE (paise)", () => {
-    // σ=1248, MDE=300, α=0.05, balanced: perArm = ceil((1.96+0.8416)^2 · 2 · 1248^2 / 300^2)
-    // = 272 → total ceil(272/0.5)=544 → already a multiple of blockSize 2.
+    // σ=1864, MDE=450, α=0.05, balanced: perArm = ceil((1.96+0.8416)^2 · 2 · 1864^2 / 450^2)
+    // = 270 → total ceil(270/0.5)=540 → already a multiple of blockSize 2.
     const { requiredN } = requiredBeatTheClockMeanSampleSize(
       BEAT_THE_CLOCK_EXPERIMENT_2,
       BTC_EARNED_PAISE_SD_PAISE,
     );
-    expect(requiredN).toBe(544);
+    expect(requiredN).toBe(540);
   });
 
   it("a larger σ (more spread) demands a larger N", () => {
@@ -307,9 +310,10 @@ describe("beatTheClockEarnedPaiseSdForBounds — window-adjusted σ (codex P2)",
   });
 
   it("SCALES σ UP for a WIDER window (more variance ⇒ a wider config needs more N)", () => {
-    // Double the clamp width (₹20–₹100 = 8000 vs the default 4000) ⇒ 2× σ.
+    // Double the clamp width vs the default ₹20–₹80 (= 6000 paise): ₹20–₹140 = 12000
+    // ⇒ ratio 2 ⇒ 2× σ.
     const wide = beatTheClockEarnedPaiseSdForBounds(
-      { minPaise: 2000, maxPaise: 10000 },
+      { minPaise: 2000, maxPaise: 14000 },
       BTC_EARNED_PAISE_SD_PAISE,
     );
     expect(wide).toBeCloseTo(BTC_EARNED_PAISE_SD_PAISE * 2, 5);
@@ -372,12 +376,12 @@ describe("BEAT_THE_CLOCK_EXPERIMENT_2 — the superseding config is launch-ready
     });
   });
 
-  it("the mean-difference power gate ACCEPTS at the planned N (1116 ≥ required 544)", () => {
+  it("the mean-difference power gate ACCEPTS at the planned N (1116 ≥ required 540)", () => {
     const { requiredN } = requiredBeatTheClockMeanSampleSize(
       BEAT_THE_CLOCK_EXPERIMENT_2,
       BTC_EARNED_PAISE_SD_PAISE,
     );
-    expect(requiredN).toBe(544);
+    expect(requiredN).toBe(540);
     expect(PLANNED_N).toBeGreaterThanOrEqual(requiredN);
     const r = preFlightCheckBeatTheClock(BEAT_THE_CLOCK_EXPERIMENT_2, exp2Opts());
     expect(byId(r, "power")?.status).toBe("pass");
